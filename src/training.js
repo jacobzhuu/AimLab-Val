@@ -1,31 +1,53 @@
 export const modes = [
   {
+    id: 'century',
+    title: '消灭 100 个',
+    detail: '计时 · 100 靶',
+    icon: 'aim',
+    info: '随机单靶，完成 100 个计时。',
+  },
+  {
+    id: 'fifty',
+    title: '消灭 50 个',
+    detail: '计时 · 50 靶',
+    icon: 'aim',
+    info: '随机单靶，完成 50 个计时。',
+  },
+
+  {
     id: 'free',
     title: '自由训练',
     detail: '固定靶 · 不限时',
     icon: 'target',
-    info: '8 个固定靶，击破后原地刷新。',
+    info: '10 个固定靶，可跳过矮墙。',
   },
   {
     id: 'move',
     title: '移动追踪',
     detail: '移动靶 · 不限时',
     icon: 'move',
-    info: '8 个靶机左右变向，练习持续跟踪。',
+    info: '10 个移动靶，左右变向。',
+  },
+  {
+    id: 'drill',
+    title: '单靶追踪',
+    detail: '移动靶 · 45 秒',
+    icon: 'aim',
+    info: '45 秒横移单靶，击破后换位。',
   },
   {
     id: 'time',
     title: '限时挑战',
     detail: '随机靶 · 60 秒',
     icon: 'timer',
-    info: '在 60 秒内尽可能多地击破随机出现的靶机。',
+    info: '60 秒内尽可能多地击破随机靶。',
   },
   {
     id: 'reflex',
     title: '反应测试',
     detail: '闪现靶 · 30 个',
     icon: 'bolt',
-    info: '30 个靶机依次出现，超时未击破将跳过。',
+    info: '30 个靶依次出现，超时跳过。',
   },
 ]
 export const defaults = {
@@ -33,23 +55,33 @@ export const defaults = {
   volume: 55,
   quality: 1,
   reticle: 0,
-  size: 100,
-  unlimited: false,
+  size: 80,
+  toggleADS: 0,
+  left: 0,
+  ivory: 1,
+  outline: 0,
+  armor: 0,
+  unlimited: true,
   level: 1,
 }
 export const lifetimes = [2.5, 1.55, 0.95]
 export const difficulty = ['简单', '普通', '困难']
 export const capacity = 25,
   refill = 1.35
+export const goals = { century: 100, fifty: 50 }
+export const limits = { time: 60, drill: 45 }
+export const second = (s) => (limits[s.mode] ? Math.ceil(limits[s.mode] - s.elapsed) : Math.floor(s.elapsed))
 export const lanes = [
-  [-7.9, 2],
-  [-7.55, -2.5],
-  [-7.0, -9.6],
-  [-2.05, 2.15],
-  [0, -5.3],
-  [4.42, -8.7],
-  [5.23, -1.1],
-  [8.18, 1.94],
+  [-5.43, -3.54],
+  [-2.46, -0.48],
+  [-3.55, -4.41],
+  [-1.54, 0.02],
+  [1.14, -3.9],
+  [1.32, 0.57],
+  [2.11, -3.69],
+  [3.41, -0.6],
+  [6.35, -3.64],
+  [-1.19, -3.15],
 ]
 export const formatTime = (n) =>
   [Math.floor(n / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, '0')).join(':')
@@ -82,10 +114,14 @@ export function beginReload(s, unlimited) {
 }
 export function advance(s, seconds) {
   if (s.finished) return
+  if (s.kills >= goals[s.mode]) {
+    s.finished = true
+    return 'end'
+  }
   s.elapsed += seconds
   s.cooldown = Math.max(s.cooldown - seconds, 0)
-  if (s.mode === 'time' && s.elapsed >= 60) {
-    s.elapsed = 60
+  if (limits[s.mode] && s.elapsed >= limits[s.mode]) {
+    s.elapsed = limits[s.mode]
     s.finished = true
     return 'end'
   }
@@ -114,7 +150,8 @@ export function advance(s, seconds) {
   }
 }
 export function shoot(s, target, zone, unlimited = false) {
-  if (s.finished || s.cooldown > 0 || s.reload > 0 || (!s.ammo && !unlimited)) return null
+  if (s.finished || s.kills >= goals[s.mode] || s.cooldown > 0 || s.reload > 0 || (!s.ammo && !unlimited))
+    return null
   s.cooldown = 0.112
   if (!unlimited) s.ammo--
   s.shots++
@@ -124,14 +161,14 @@ export function shoot(s, target, zone, unlimited = false) {
   }
   const head = zone === 'head'
   s.hits++
-  target.hp -= head ? 100 : zone === 'leg' ? 35 : 55
+  target.hp -= head ? 100 : zone === 'leg' ? (s.armor ? 26 : 35) : s.armor ? 39 : 55
   const down = target.hp <= 0
   if (down) {
     s.kills++
     if (head) s.heads++
     s.combo++
     s.bestCombo = Math.max(s.bestCombo, s.combo)
-    if (s.mode === 'time' || s.mode === 'reflex') s.delay = 0.25
+    if (goals[s.mode] || limits[s.mode] || s.mode === 'reflex') s.delay = 0.25
   }
   return { hit: true, down, head }
 }

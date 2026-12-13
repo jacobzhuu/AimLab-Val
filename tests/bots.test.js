@@ -23,19 +23,26 @@ test('invisible hit meshes distinguish each zone and gaps in the silhouette', ()
   assert.equal(cast(hitboxes, 0, 2.5), undefined)
 })
 
-test('all eight starting lanes have a clear sightline to the intended head', () => {
-  const eye = new Vector3(0, 1.8, 12)
-  assert.equal(lanes.length, 8)
+test('all ten starting lanes have a clear sightline to the intended head', () => {
+  const eye = new Vector3(0, 1.66, 12)
+  const scale = 0.84
+  assert.equal(lanes.length, 10)
   const bots = lanes.map(([x, z], i) => {
     const bot = createBot(i)
+    bot.group.scale.setScalar(scale)
     bot.group.position.set(x, 0, z)
     bot.group.rotation.y = Math.atan2(-x, eye.z - z)
+    bot.update(0, 0, 0, 1)
     bot.group.updateMatrixWorld()
     return bot
   })
   const meshes = bots.flatMap((bot) => bot.hitboxes)
   for (const bot of bots) {
-    const aim = bot.group.position.clone().setY(2.14).sub(eye).normalize()
+    const aim = bot.group.position
+      .clone()
+      .setY(2.14 * scale)
+      .sub(eye)
+      .normalize()
     const hit = new Raycaster(eye, aim).intersectObjects(meshes, false)[0]?.object
     assert.ok(bot.hitboxes.includes(hit))
     assert.equal(hit.userData.zone, 'head')

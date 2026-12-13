@@ -1,22 +1,35 @@
 import './style.css'
+import { floorStep } from './walk.js'
 import { MathUtils as math } from 'three'
 import { createScene } from './scene.js'
 import { createHUD } from './hud.js'
 import { createField } from './field.js'
 import { createSound } from './sound.js'
-import { advance, beginReload, capacity, defaults, refill, session, shoot } from './training.js'
+import { loadLocalModel } from './imports.js'
+import { setBotColor } from './bots.js'
+import {
+  advance,
+  beginReload,
+  capacity,
+  defaults,
+  goals,
+  limits,
+  refill,
+  session,
+  shoot,
+} from './training.js'
 
 const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
-    return JSON.parse(localStorage.getItem('summit.v1.' + key)) ?? fallback
+    return JSON.parse(localStorage.getItem('indoor.v2.' + key)) ?? fallback
   } catch {
     return fallback
   }
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('summit.v1.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v2.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -28,6 +41,7 @@ async function boot() {
   await Promise.all([
     document.fonts.load('700 20px "Barlow Condensed"'),
     document.fonts.load('700 20px Rajdhani'),
+    document.fonts.load('400 20px "Rajdhani Light"'),
   ])
   const view = createScene(canvas)
   const { camera, scene } = view
@@ -37,9 +51,10 @@ async function boot() {
   const pressed = new Set()
   let phase = 'lobby',
     panel = '',
-    s = session('free')
+    s = session('century')
   let yaw = 0,
     pitch = 0,
+    grounded = true,
     height = 0,
     dy = 0,
     crouch = 0,
@@ -86,11 +101,22 @@ async function boot() {
     record = null
     newRecord = false
     s = session(mode, settings.level)
+    grounded = true
     height = dy = crouch = step = yaw = pitch = 0
-    Object.assign(motion, { moving: 0, sprint: 0, ads: 0, recoil: 0, reload: 0, airborne: 0, charge: 1 })
-    camera.position.set(0, 1.8, 12)
+    Object.assign(motion, {
+      inspect: 0,
+      moving: 0,
+      sprint: 0,
+      ads: 0,
+      recoil: 0,
+      reload: 0,
+      airborne: 0,
+      charge: 1,
+    })
+    camera.position.set(0, 1.66, 12)
     camera.rotation.set(0, 0, 0, 'YXZ')
-    field.reset(mode)
+    motion.ads = 1
+    field.reset(goals[mode] ? 'free' : mode)
     paint()
   }
   function settingsChanged(key) {
@@ -101,6 +127,11 @@ async function boot() {
     if (phase === 'paused' && settings.unlimited) s.usedUnlimited = true
     dirty = true
     if (!key || key === 'quality') view.resize(settings.quality)
+    if (phase === 'paused' && s.initialArmor !== settings.armor) s.changedArmor = true
+    s.armor = settings.armor
+    motion.left = settings.left
+    view.prop.setIvory(!!settings.ivory)
+    setBotColor(settings.outline ? 'red' : 'yellow')
     sound.volume(settings.volume * 0.01)
     if (settings.volume) lastVolume = settings.volume
     save('settings', settings)
@@ -113,10 +144,14 @@ async function boot() {
   function start(reset = false) {
     if (reset) home()
     if (phase === 'lobby') {
+      if (goals[s.mode]) field.reset(s.mode)
       s.level = settings.level
+      s.initialArmor = settings.armor
       s.usedUnlimited = settings.unlimited
     }
+    s.armor = settings.armor
     phase = 'playing'
+    canvas.style.cursor = ''
     panel = ''
     paint()
     canvas.focus({ preventScroll: true })
@@ -147,13 +182,17 @@ async function boot() {
     panel = 'result'
     clearControls()
     sound.play('end')
-    if (s.finished) {
+    if (s.finished && !s.changedArmor) {
       const name =
         'best.' + s.mode + '.' + (s.mode === 'reflex' ? s.level : 0) + '.' + Number(s.usedUnlimited)
-      const best = read(name, 0)
-      newRecord = s.kills > best
-      record = Math.max(s.kills, best)
-      if (newRecord) save(name, record)
+      const k = name + '.' + Number(s.armor)
+      const timed = !!goals[s.mode]
+      const value = timed ? s.elapsed : s.kills
+      const best = read(k, timed ? Infinity : 0)
+      newRecord = timed ? value < best : value > best
+      const score = newRecord ? value : best
+      record = timed ? score.toFixed(2) + ' 秒' : score + ' 击破'
+      if (newRecord) save(k, score)
     }
     paint()
   }
@@ -177,6 +216,82 @@ async function boot() {
       hud.toast('当前浏览器不支持全屏')
     }
   }
+  function open(which) {
+    if (phase === 'playing') pause(which)
+    else {
+      panel = which
+      paint()
+    }
+  }
+  function modelChange(role, model, filename) {
+    if (role === 'bot') field.setBot(model)
+    else {
+      if (role === 'map') {
+        field.setMap(model)
+        camera.position.set(0, 1.66, 12)
+        camera.rotation.set(0, 0, 0, 'YXZ')
+        height = dy = crouch = yaw = pitch = 0
+        grounded = true
+      }
+      view.replace(role, model)
+    }
+    hud.imported[role] = filename
+    hud.sync()
+    dirty = true
+  }
+  $('app').addEventListener('change', async (e) => {
+    const role = e.target.dataset.file,
+      file = e.target.files?.[0]
+    if (!role || !file) return
+    const status = $('assetMessage')
+    status.textContent = '正在读取本地模型…'
+    e.target.disabled = true
+    try {
+      const model = await loadLocalModel(file, role)
+      modelChange(role, model, file.name)
+      status.textContent = '已应用 ' + file.name
+    } catch (error) {
+      status.textContent = error.message
+    } finally {
+      e.target.value = ''
+      e.target.disabled = false
+    }
+  })
+  function terminal(command) {
+    if (!command) return false
+    if (command === 'start') {
+      if (phase === 'playing') {
+        s = session(s.mode, settings.level)
+        s.usedUnlimited = settings.unlimited
+        s.initialArmor = s.armor = settings.armor
+        field.reset(s.mode)
+        fireHeld = false
+        pressed.delete('KeyF')
+        sound.play('start')
+        last = performance.now()
+      } else start()
+    } else if (command === 'faster' || command === 'slower') {
+      settings.sensitivity = math.clamp(
+        Math.round(20 * settings.sensitivity + (command === 'faster' ? 1 : -1)) / 20,
+        0.1,
+        3,
+      )
+      settingsChanged('sensitivity')
+      sound.unlock()
+      sound.play('click')
+    } else open(command)
+    return true
+  }
+  function deskAt(e) {
+    const rect = canvas.getBoundingClientRect()
+    return view.target({
+      x: (2 * (e.clientX - rect.left)) / rect.width - 1,
+      y: 1 - (2 * (e.clientY - rect.top)) / rect.height,
+    })
+  }
+  canvas.addEventListener('pointermove', (e) => {
+    if (phase === 'lobby') canvas.style.cursor = deskAt(e) ? 'pointer' : 'crosshair'
+  })
   const actions = {
     start: () => start(),
     resume: () => start(),
@@ -186,14 +301,11 @@ async function boot() {
     full: fullscreen,
     pause: () => pause(),
     finish,
-    settings: () => {
-      panel = 'settings'
-      paint()
-    },
-    mode: () => {
-      panel = 'mode'
-      paint()
-    },
+    settings: () => open('settings'),
+    equipment: () => open('equipment'),
+    equip: () => open('equipment'),
+    mode: () => open('mode'),
+    help: () => open(phase === 'playing' ? 'pause' : 'settings'),
     sound: () => {
       settings.volume = settings.volume ? 0 : lastVolume
       settingsChanged('volume')
@@ -218,7 +330,10 @@ async function boot() {
       )
     )
       sound.play('click')
-    if (mode) home(mode)
+    if (el.dataset.clear) {
+      modelChange(el.dataset.clear, null, '')
+      $('assetMessage').textContent = '已还原内置模型'
+    } else if (mode) home(mode)
     else if (setting) {
       settings[setting] = setting === 'unlimited' ? Boolean(+value) : +value
       settingsChanged(setting)
@@ -272,6 +387,11 @@ async function boot() {
       return
     }
     if (e.repeat) return
+    if (k === 'F2' || k === 'F3') {
+      e.preventDefault()
+      open(k === 'F2' ? 'equipment' : 'mode')
+      return
+    }
     if (k === 'KeyM' || k === 'KeyO') {
       const which = k === 'KeyM' ? 'mode' : 'settings'
       if (phase === 'playing') pause(which)
@@ -292,6 +412,7 @@ async function boot() {
       e.preventDefault()
       jump()
     }
+    if (k === 'KeyY' && !s.reload) motion.inspect = 0.001
     if (k === 'KeyR') reload()
     if (k === 'KeyF') fire()
     if (k === 'Tab') e.preventDefault()
@@ -305,7 +426,8 @@ async function boot() {
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
   }
   function jump() {
-    if (!height && !dy && crouch < 0.5) {
+    if (grounded && crouch < 0.5) {
+      grounded = false
       dy = 5.55
       sound.play('jump')
     }
@@ -315,9 +437,14 @@ async function boot() {
   }
   function fire() {
     if (phase !== 'playing' || s.cooldown > 0 || s.reload > 0) return
+    if (terminal(view.target({ x: 0, y: 0 }))) {
+      s.cooldown = 0.28
+      return
+    }
     const hit = field.cast()
     const result = shoot(s, hit?.object.userData.bot, hit?.object.userData.zone, settings.unlimited)
     if (!result) return
+    motion.inspect = 0
     motion.recoil = 1
     view.prop.fire()
     sound.play('pulse')
@@ -339,12 +466,12 @@ async function boot() {
     if (e.sourceCapabilities?.firesTouchEvents) return
     if (phase === 'lobby' && e.button === 0) {
       touch = false
-      start()
+      if (!terminal(deskAt(e))) start()
       return
     }
     if (phase !== 'playing') return
     if (e.button === 2) {
-      aim = true
+      aim = settings.toggleADS ? !aim : true
       return
     }
     if (e.button !== 0) return
@@ -366,7 +493,7 @@ async function boot() {
   }
   window.addEventListener('mousemove', (e) => dragLook(e, 'mouse'))
   window.addEventListener('mouseup', (e) => {
-    if (e.button === 2) aim = false
+    if (e.button === 2 && !settings.toggleADS) aim = false
     if (e.button !== 0) return
     fireHeld = false
     if (drag?.id === 'mouse') {
@@ -379,7 +506,7 @@ async function boot() {
     e.preventDefault()
     if (phase === 'lobby') {
       touch = true
-      start()
+      if (!terminal(deskAt(e))) start()
       return
     }
     if (phase !== 'playing') return
@@ -451,31 +578,60 @@ async function boot() {
     const p = camera.position
     const oldX = p.x,
       oldZ = p.z
-    p.x = math.clamp(p.x + (right * Math.cos(yaw) - forward * Math.sin(yaw)) * dist, -9.85, 9.85)
-    p.z = math.clamp(p.z - (forward * Math.cos(yaw) + right * Math.sin(yaw)) * dist, 5.1, 16.1)
-    if (height || dy) {
+    const next = floorStep(
+      p.x + (right * Math.cos(yaw) - forward * Math.sin(yaw)) * dist,
+      p.z - (forward * Math.cos(yaw) + right * Math.sin(yaw)) * dist,
+      oldX,
+      oldZ,
+      height,
+      s.mode === 'free' && !hud.imported.map,
+    )
+    p.x = next.x
+    p.z = next.z
+    if (!grounded || height > next.floor + 0.001) {
+      grounded = false
       height += dy * dt
       dy -= 16 * dt
-      if (height <= 0) {
-        height = dy = 0
+      if (height <= next.floor && dy <= 0) {
+        height = next.floor
+        dy = 0
+        grounded = true
         sound.play('land')
       }
     } else {
+      height = next.floor
       step += Math.hypot(p.x - oldX, p.z - oldZ)
       if (step > 1.9) {
         sound.play('step')
         step = 0
       }
     }
-    motion.airborne = math.damp(motion.airborne, height > 0 ? 1 : 0, 13, dt)
-    p.y = 1.8 + height - crouch * 0.61
+    motion.airborne = math.damp(motion.airborne, grounded ? 0 : 1, 13, dt)
+    p.y = 1.66 + height - crouch * 0.61
   }
+  let fpsFrames = 0,
+    fpsSince = performance.now()
   function frame(now) {
     requestAnimationFrame(frame)
     const delta = Math.max(0, (now - last) / 1000)
     if (phase === 'lobby' && delta < 1 / 45) return
-    if (panel && !dirty) return
+    if (panel && !dirty) {
+      fpsSince = now
+      fpsFrames = 0
+      return
+    }
     dirty = false
+    if (!panel) {
+      fpsFrames++
+      if (now - fpsSince > 640) {
+        $('fps').textContent = Math.max(1, Math.round((fpsFrames * 1000) / (now - fpsSince)))
+        fpsSince = now
+        fpsFrames = 0
+      }
+    } else {
+      fpsSince = now
+      fpsFrames = 0
+    }
     last = now
     const dt = Math.min(0.06, delta)
     if (phase === 'playing') {
@@ -492,10 +648,13 @@ async function boot() {
         sound.play('last')
       }
       if (prevReload && !s.reload) sound.play('ready')
-      if (s.mode === 'time' && Math.floor(s.elapsed) !== prevTime && s.elapsed >= 55) sound.play('last')
+      if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
+        sound.play('last')
       if (!s.ammo && !s.cooldown) reload()
       move(dt)
 
+      if (motion.inspect) motion.inspect += dt / 1.7
+      if (motion.inspect >= 1 || aim || s.reload) motion.inspect = 0
       motion.reload = s.reload ? 1 - s.reload / refill : 0
       motion.charge = s.ammo / capacity
       hud.update(s)
@@ -508,6 +667,11 @@ async function boot() {
       fire()
       motion.charge = s.ammo / capacity
     }
+    if (phase === 'playing') view.target({ x: 0, y: 0 })
+    const scoped = math.smoothstep(motion.ads, 0.56, 0.95)
+    $('brackets').style.opacity = scoped
+    $('crosshair').style.opacity = 1 - scoped
+    view.refresh(s, settings, phase)
     view.render(sim, clock, motion)
   }
   settingsChanged()
@@ -519,6 +683,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>SUMMIT</strong> <i>07</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>02</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

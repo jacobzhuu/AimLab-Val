@@ -8,6 +8,7 @@ import {
   lifetimes,
   percent,
   refill,
+  second,
   session,
   shoot,
 } from '../src/training.js'
@@ -77,6 +78,58 @@ test('timed mode spawns after a kill and ends exactly once at 60 seconds', () =>
   assert.equal(advance(s, 2), undefined)
   assert.equal(shoot(s, { hp: 100 }, 'head'), null)
   assert.equal(s.kills, 2)
+})
+
+test('single-target drill counts down from 45 and ends before a pending respawn', () => {
+  const s = session('drill')
+  assert.equal(second(s), 45)
+  assert.ok(shoot(s, { hp: 100 }, 'head').down)
+  assert.equal(advance(s, 0.25), 'spawn')
+  assert.equal(second(s), 45)
+  assert.equal(advance(s, 44.625), undefined)
+  assert.equal(second(s), 1)
+  assert.ok(shoot(s, { hp: 100 }, 'head').down)
+  assert.equal(advance(s, 0.5), 'end')
+  assert.deepEqual([s.elapsed, second(s), s.kills, s.round], [45, 0, 2, 2])
+  assert.equal(advance(s, 0.5), undefined)
+  assert.equal(shoot(s, { hp: 100 }, 'head'), null)
+})
+
+for (const [mode, goal] of [
+  ['fifty', 50],
+  ['century', 100],
+]) {
+  test(`${goal}-target challenge stops the clock on the final hit without another respawn`, () => {
+    const s = session(mode)
+    assert.equal(shoot(s, null, null, true).hit, false)
+    assert.equal(advance(s, 1), undefined)
+    for (let n = 1; n < goal; n++) {
+      assert.ok(shoot(s, { hp: 100 }, 'head', true).down)
+      assert.equal(advance(s, 0.5), 'spawn')
+    }
+    const time = s.elapsed
+    assert.ok(shoot(s, { hp: 100 }, 'head', true).down)
+    assert.equal(advance(s, 0.5), 'end')
+    assert.deepEqual([s.finished, s.kills, s.round, s.elapsed], [true, goal, goal, time])
+    assert.equal(advance(s, 1), undefined)
+    assert.equal(shoot(s, { hp: 100 }, 'head', true), null)
+  })
+}
+
+test('armor changes body and leg damage while preserving head and score rules', () => {
+  for (const armor of [0, 1]) {
+    const s = session('free')
+    s.armor = armor
+    const counts = { body: 2 + armor, leg: 3 + armor, head: 1 }
+    for (const [zone, hits] of Object.entries(counts)) {
+      const target = { hp: 100 }
+      for (let n = 1; n <= hits; n++) {
+        assert.equal(shoot(s, target, zone).down, n === hits)
+        advance(s, 0.2)
+      }
+    }
+    assert.deepEqual([s.kills, s.heads, s.hits], [3, 1, 6 + armor * 2])
+  }
 })
 
 test('each difficulty expires a target on its own timer, then resets target age', () => {

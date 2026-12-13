@@ -18,4 +18,4 @@ page = page.replace(
   () => '<script type="text/plain" id="third-party-notices">' + licenses + '</script>\n</body>',
 )
 writeFileSync('dist/THIRD-PARTY-NOTICES.txt', licenses)
-writeFileSync('dist/SummitRange.html', page)
+writeFileSync('dist/IndoorRange.html', page)

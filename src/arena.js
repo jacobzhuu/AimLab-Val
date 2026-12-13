@@ -1,21 +1,18 @@
 import * as T from 'three'
+import { createBarricade } from './barricade.js'
+import { createPanels } from './panels.js'
 
 // All static structures share one shaded mesh. Units are metres, +Y is up.
-const PI = Math.PI,
-  tau = PI * 2
-const white = 0xece8dc,
-  pale = 0xd7d5ca,
-  concrete = 0xb1b5b3,
-  cement = 0x969fa2,
-  dark = 0x273a48,
-  slate = 0x465c69,
-  trim = 0x657986,
-  ink = 0x1c2c37,
-  amber = 0xffb314,
-  gold = 0xffcb31,
-  ochre = 0xd88919,
-  blue = 0x36667b
-
+const PI = Math.PI
+const sandstone = 0xc2a18b,
+  limestone = 0xd2b398,
+  copper = 0xb36d43,
+  graphite = 0x25333b,
+  trim = 0x45535b,
+  ink = 0x292632,
+  timber = 0x834c3a,
+  lightWood = 0xc68858,
+  umber = 0x5b3a36
 export function createArena(scene) {
   let seed = 59328
   function random() {
@@ -30,8 +27,7 @@ export function createArena(scene) {
   const basis = new T.Matrix4()
   const cube = new T.BoxGeometry()
   const prism = new T.CylinderGeometry(1, 1, 1, 8)
-  const pine = new T.ConeGeometry(1, 1, 8)
-  const rock = new T.DodecahedronGeometry(1, 0)
+  const rivet = new T.CylinderGeometry(1, 1, 1, 12)
   const up = V(0, 1, 0),
     p = V(),
     n = V(),
@@ -138,446 +134,569 @@ export function createArena(scene) {
     g.fillRect(0, 0, 128, 128)
   })
   const shadow = (x, y, z, w, d) => panel(aoMap, x, y + 0.012, z, w, d, true, true)
-  function mark(s, color = '#f4eee0', italic = false) {
-    const w = s.length > 3 ? 1024 : 512
-    return texture(w, 256, (g) => {
-      g.fillStyle = color
-      g.textAlign = 'center'
-      g.textBaseline = 'middle'
-      g.font = (italic ? 'italic ' : '') + '1000 245px "Barlow Condensed",Impact,sans-serif'
-      const k = (w - 12) / g.measureText(s).width
-      g.scale(k, 1)
-      g.fillText(s, (w * 0.5) / k, 115)
+  const grey = 0x849490
+  const metal = 0x2c4d52
+  const brickColors = [0xbb8366, 0xb88466, 0xc98b6a, 0xc67b5d, 0xaf7861]
+  const pick = (a) => a[Math.floor(random() * a.length)]
+  const plank = () => pick([0xb87954, 0xa46646, 0xbd8563, 0xb47450, 0xb67456])
+
+  const glow = 0xfff5ca
+  function iron(a, b, r, c = metal) {
+    beam(a, b, r, c, true)
+  }
+  function pylon(x, y, z, w, h, d, col) {
+    box(x, y + h / 2, z, w, h, d, col, null, 0.32)
+    box(x, y + 0.13, z, w + 0.18, 0.26, d + 0.18, graphite)
+    box(x, y + h - 0.15, z, w + 0.15, 0.3, d + 0.15, copper)
+  }
+  function brickwork(x, y, z, num, rows) {
+    for (let k = 0; k < rows; k++) {
+      const count = Math.max(1, num - Math.floor(k * random() * 1.4))
+      for (let j = 0; j < count; j++)
+        box(
+          x + (j - count * 0.5) * 0.51 + (k % 2) * 0.26,
+          y + k * 0.207,
+          z,
+          0.497,
+          0.198,
+          0.035,
+          pick(brickColors),
+        )
+    }
+  }
+  function wallLight(x, y, z) {
+    box(x, y, z, 0.33, 0.7, 0.16, graphite)
+    box(x, y, z + 0.13, 0.25, 0.48, 0.18, glow)
+    for (const dy of [-0.3, 0.3]) box(x, y + dy, z + 0.1, 0.47, 0.12, 0.44, metal)
+    for (const dx of [-0.115, 0.115]) box(x + dx, y, z + 0.22, 0.025, 0.5, 0.026, copper)
+    const tex = texture(96, 96, (g) => {
+      const grd = g.createRadialGradient(48, 48, 1, 48, 48, 48)
+      grd.addColorStop(0, '#ffe8b994')
+      grd.addColorStop(0.4, '#ffcd8e49')
+      grd.addColorStop(1, '#ffbc7d00')
+      g.fillStyle = grd
+      g.fillRect(0, 0, 96, 96)
     })
+    panel(tex, x, y, z + 0.29, 2.04, 2.36, false, true).material.blending = T.AdditiveBlending
   }
-  const logo = texture(512, 300, (g) => {
-    g.fillStyle = '#fffbed'
-    const shape = new Path2D(
-      'M0 276L212 9L267 79L110 276ZM147 276L289 100L435 276H328L288 226L248 276ZM349 121L395 62L510 209H422Z',
-    )
-    g.fill(shape)
-  })
-  const label = mark('SUMMIT')
-  const sign = mark('07', '#283f4d')
-  const caution = texture(512, 64, (g) => {
-    g.fillStyle = '#253847'
-    g.fillRect(0, 0, 512, 64)
-    g.fillStyle = '#fab920'
-    for (let i = -1; i < 8; i++) {
-      const x = i * 66
-      g.beginPath()
-      g.moveTo(x, 64)
-      g.lineTo(x + 34, 0)
-      g.lineTo(x + 68, 0)
-      g.lineTo(x + 34, 64)
-      g.fill()
-    }
-  })
-  const glass = texture(512, 256, (g) => {
-    let grad = g.createLinearGradient(0, 0, 0, 256)
-    grad.addColorStop(0, '#152c3a')
-    grad.addColorStop(0.54, '#477889')
-    grad.addColorStop(1, '#84b6c4')
-    g.fillStyle = grad
-    g.fillRect(0, 0, 512, 256)
-    g.fillStyle = '#caebed24'
-    g.fill(new Path2D('M-50 256L150 0H300L100 256ZM120 256L320 0H353L153 256Z'))
-    g.fillStyle = '#1023394a'
-    g.fill(new Path2D('M0 159L60 130L82 138L161 90L194 108L270 54L394 141L440 104L512 148V256H0Z'))
-  })
-  const slats = texture(256, 256, (g) => {
-    g.fillStyle = '#20323e'
-    g.fillRect(0, 0, 256, 256)
-    for (let y = 0; y < 256; y += 16) {
-      g.fillStyle = '#415462'
-      g.fillRect(0, y, 256, 9)
-      g.fillStyle = '#60707a'
-      g.fillRect(0, y, 256, 2)
-    }
-  })
-  function railing(x, y, z, width, paint = gold) {
-    box(x, y + 0.12, z, width, 0.24, 0.09, slate)
-    for (let i = 0; i <= Math.ceil(width / 1.65); i++) {
-      const dx = x - width * 0.5 + (i * width) / Math.ceil(width / 1.65)
-      box(dx, y + 0.57, z, 0.082, 1.12, 0.082, paint)
-      box(dx, y + 0.22, z, 0.12, 0.38, 0.12, dark)
-    }
-    box(x, y + 1.13, z, width + 0.08, 0.082, 0.09, paint)
-    box(x, y + 0.64, z, width, 0.049, 0.06, paint)
-  }
-  function mast(x, y, z, height) {
-    dot(x, y + height * 0.5, z, 0.083, height, dark)
-    dot(x, y + 0.17, z, 0.24, 0.34, trim)
-    for (let i = 0; i < 3; i++) {
-      box(x, y + height * 0.76 - i * 0.29, z, 0.98 - i * 0.15, 0.05, 0.06, slate)
-    }
-    dot(x, y + height, z, 0.09, 0.19, 0xff542f)
-  }
-  function crate(x, y, z, w, h, d, paint = slate) {
-    box(x, y + h * 0.5, z, w - 0.05, h - 0.06, d - 0.05, paint, null, 0.34)
-    const a = z + d / 2
-    box(x, y + h * 0.5, a, w * 0.84, h * 0.67, 0.025, dark)
-    box(x, y + h * 0.5, a + 0.016, w * 0.72, h * 0.56, 0.016, paint)
-    for (const k of [-1, 1]) {
-      box(x + k * w * 0.42, y + h * 0.5, z, 0.12, h, d + 0.06, trim)
-      box(x + k * w * 0.42, y + h * 0.78, a + 0.04, 0.122, 0.22, 0.03, amber)
-    }
-    box(x, y + h - 0.055, z, w, 0.09, d, trim)
-    box(x, y + 0.04, z, w, 0.08, d, ink)
-    box(x + w * 0.18, y + h * 0.67, a + 0.03, w * 0.18, 0.1, 0.01, pale)
-    if (y === 0) shadow(x, 0, z, w * 1.95, d * 2.35)
-  }
-  function shutter(x, z, w, h) {
-    box(x, h * 0.5, z, w + 0.48, h + 0.19, 0.28, dark)
-    box(x, h * 0.49, z + 0.158, w, h * 0.99, 0.04, ink)
-    panel(slats, x, h * 0.49, z + 0.185, w * 0.96, h * 0.96)
-    for (const k of [-1, 1]) {
-      box(x + k * (w / 2 + 0.075), h * 0.5, z + 0.25, 0.24, h, 0.29, trim)
-      box(x + k * (w / 2 + 0.075), h * 0.29, z + 0.256, 0.245, h * 0.55, 0.3, amber)
-      box(x + k * (w / 2 + 0.075), h * 0.11, z + 0.26, 0.251, h * 0.19, 0.31, dark)
-    }
-    box(x, h + 0.06, z + 0.31, w + 0.85, 0.27, 0.78, slate)
-    box(x, h - 0.09, z + 0.56, w * 0.54, 0.075, 0.05, 0xfff9cd)
-    panel(caution, x, 0.2, z + 0.198, w * 0.98, 0.22)
-  }
-  function flood(x, y, z, angle = 0) {
-    dot(x, y + 1.36, z, 0.09, 2.72, dark)
-    dot(x, y + 0.26, z, 0.16, 0.52, trim)
-    box(x, y + 2.7, z, 1.96, 0.83, 0.28, dark, [0, angle, 0])
-    for (let i = 0; i < 4; i++) {
-      box(x - 0.735 + 0.49 * i, y + 2.7, z + 0.16, 0.41, 0.66, 0.055, 0xfff6db)
-    }
-  }
-  function windowRow(x, y, z, width, height, count) {
-    box(x, y, z, width + 0.26, height + 0.28, 0.24, ink)
-    for (let i = 0; i < count; i++) {
-      const w = width / count
-      panel(glass, x - width / 2 + (i + 0.5) * w, y, z + 0.13, w - 0.09, height)
-    }
-    box(x, y - height / 2 - 0.12, z + 0.06, width + 0.51, 0.14, 0.46, trim)
-    box(x, y + height / 2 + 0.11, z + 0.2, width + 0.55, 0.14, 0.74, dark)
-  }
-
-  // Concrete slabs, cut joints and recessed equipment tracks.
-  box(0, -0.26, -4, 38, 0.44, 57, slate)
-  for (let i = -4; i <= 4; i++)
-    for (let j = -7; j <= 4; j++) {
-      const x = i * 4,
-        z = 2 + j * 4
-      box(
-        x,
-        -0.08,
-        z,
-        3.986,
-        0.16,
-        3.984,
-        [0xbdbbb4, 0xb6b6b2, 0xb7b6b0, 0xbdbbb3, 0xb7b7b1][Math.floor(random() * 5)],
+  function crate(x, z, w, h, y = 0, paint = timber) {
+    const d = w * 0.84
+    box(x, y + h * 0.5, z, w, h, d, paint, null, 0.46)
+    for (const side of [-1, 1]) {
+      const face = z + side * (d / 2 + 0.024)
+      for (let k = 0; k < 5; k++)
+        box(x + ((k - 2) * w) / 5, y + h * 0.5, face, w / 5 - 0.019, h * 0.94, 0.049, plank(), null, 0.22)
+      iron(
+        [x - w * 0.43, y + 0.08, face + side * 0.058],
+        [x + w * 0.43, y + h - 0.08, face + side * 0.058],
+        0.114,
+        lightWood,
       )
-    }
-  for (const s of [-1, 1]) {
-    const x = s * 12.1
-    box(x, 0.008, -5, 0.46, 0.02, 49, dark)
-    for (let i = -27; i < 19; i += 0.26) box(x, 0.023, i, 0.39, 0.018, 0.095, trim)
-    for (const j of [-1, 1]) box(x + j * 0.28, 0.019, -5, 0.053, 0.038, 49, concrete)
-    for (let j = -6; j <= 4; j++) {
-      box(s * 11.5, 0.007, 4 * j + 1.99, 0.095, 0.012, 3.74, amber)
-      box(s * 10.87, 0.006, 4 * j + 1.99, 0.96, 0.01, 0.066, white)
-    }
-    for (let i = -1; i <= 5; i++) {
-      const z = 8 - i * 5
-      box(0, 0.003, z, 22.85, 0.006, 0.046, white)
-      for (let j = 0; j < 10; j++) box(s * (j + 1), 0.006, z, 0.04, 0.011, j % 5 === 4 ? 0.36 : 0.16, white)
-      if (i > 0) panel(mark(5 * i + ' M'), s * 9.4, 0.009, z + 0.61, 1.55, 0.98, true)
-    }
-    for (const i of [3, 7]) {
-      box(s * i, 0.006, -8, 0.052, 0.009, 31.5, white)
-      for (let j = 0; j < 6; j++) box(s * i, 0.013, 6 - j * 5, 0.105, 0.01, 0.86, amber)
-    }
-  }
-  // Start deck has worn charcoal plates, a yellow leading edge and inset lane lamps.
-  for (let j = 0; j < 3; j++)
-    for (let i = -3; i <= 3; i++) {
-      const x = i * 3.75,
-        z = 10.4 + j * 4.22
-      box(x, 0.012, z, 3.724, 0.024, 4.193, j === 0 ? 0x737f81 : slate)
-      box(x, 0.03, z, 3.6, 0.014, 4.07, j === 0 ? 0x818c8e : trim)
-      for (const k of [-1, 1]) {
-        for (const l of [-1, 1]) dot(x + k * 1.64, 0.04, z + 1.86 * l, 0.037, 0.009, dark)
-        box(x + 1.42 * k, 0.042, z, 0.046, 0.008, 4.06, concrete)
+      for (const b of [-1, 1]) {
+        box(x + w * 0.46 * b, y + h * 0.5, face + side * 0.06, 0.12, h, 0.16, umber)
+        box(x, y + h * 0.5 + (h / 2 - 0.095) * b, face + side * 0.06, w, 0.178, 0.14, timber)
+        box(x + b * w * 0.45, y + h * 0.5, z, 0.141, h + 0.027, d + 0.22, trim)
       }
     }
-  box(0, 0.042, 8.31, 25, 0.08, 0.36, dark)
-  box(0, 0.083, 8.31, 25, 0.012, 0.21, amber)
-  for (let i = -3; i <= 3; i++) {
-    box(i * 3.75, 0.08, 8.31, 0.82, 0.056, 0.33, ink)
-    box(i * 3.75, 0.112, 8.31, 0.53, 0.016, 0.085, 0xb3fcfb)
-    for (let j = 0; j < 3; j++)
-      for (const d of [-1, 1]) {
-        box(i * 3.75 + d * 0.245, 0.05, 9.05 + 0.37 * j, 0.585, 0.014, 0.12, j === 0 ? gold : pale, [
-          0,
-          -d * 0.53,
-          0,
-        ])
-      }
+    box(x + w * 0.26, y + h * 0.58, z + d * 0.5 + 0.07, 0.34, 0.21, 0.021, limestone)
+    if (y === 0) shadow(x, 0, z, 2 * w, 1.9 * w)
   }
-  // Rear stop wall and mechanical bays.
-  local(0, -27)
-  box(0, 2.55, -0.6, 36, 5.1, 1.1, concrete, null, 0.46)
-  for (let i = -4; i <= 4; i++) {
-    const x = i * 3.9
-    box(x, 2.72, 0.02, 3.84, 4.54, 0.2, pale, null, 0.38)
-    box(x, 0.85, 0.19, 3.84, 1.7, 0.2, slate, null, 0.52)
-    box(x, 1.73, 0.2, 3.84, 0.15, 0.21, amber)
-    box(x, 4.08, 0.15, 3.84, 0.052, 0.04, cement)
-    box(x - 1.9, 2.65, 0.22, 0.14, 4.95, 0.38, trim)
-    shadow(x, 0, 0.3, 7, 3.5)
-  }
-  box(0, 5.1, 0.06, 36, 0.31, 1.87, dark)
-  box(0, 5.3, 0.16, 36, 0.14, 1.9, trim)
-  box(0, 4.76, 0.4, 36, 0.32, 0.71, slate)
-  for (let i = -3; i <= 3; i++) box(4 * i, 4.63, 0.85, 2.9, 0.066, 0.084, 0xfffbe1)
-  shutter(-11.7, 0.34, 3.95, 3.95)
-  shutter(11.7, 0.34, 3.95, 3.95)
-  box(0, 3.51, 0.44, 6.5, 4.76, 0.45, dark)
-  box(0, 3.72, 0.69, 6.09, 3.56, 0.11, blue)
-  box(0, 5.84, 0.73, 6.72, 0.21, 0.59, amber)
-  panel(logo, 0, 3.7, 0.77, 3.48, 2)
-  for (const s of [-1, 1]) {
-    railing(s * 10.55, 5.36, 0.37, 12.5)
-    flood(s * 9.17, 5.34, 0)
-    for (let j = 0; j < 3; j++)
-      for (const k of [-1, 1]) {
-        box(s * (4.38 + j * 0.82), 3.08 + k * 0.4, 0.26, 0.34, 1.07, 0.12, ochre, [0, 0, s * k * 0.65])
-      }
-    crate(s * 13.3, 0, 2.58, 2.1, 1.8, 2.2)
-    crate(s * 14.36, 1.8, 2.58, 1.65, 1.3, 1.95, blue)
-    crate(s * 8.9, 0, 1.56, 1.92, 1.35, 1.55)
-  }
-  // Two terraces with open steel service galleries.
-  for (const side of [-1, 1]) {
-    local(side * 16, -4, (-side * PI) / 2)
-    box(0, 2.6, -1, 48, 5.2, 2, concrete, null, 0.48)
-    for (let i = -5; i <= 5; i++) {
-      const x = i * 4.24
-      box(x, 3.65, 0.02, 4.18, 3, 0.29, i % 4 === 0 ? amber : white, null, 0.3)
-      box(x, 1.2, 0.2, 4.2, 2.4, 0.22, slate, null, 0.52)
-      box(x, 2.28, 0.31, 4.2, 0.21, 0.15, ochre)
-      box(x - 2.09, 2.61, 0.38, 0.26, 5.22, 0.67, dark)
-      box(x - 2.09, 1, 0.42, 0.54, 2, 0.88, trim)
-      box(x - 2.09, 1.34, 0.42, 0.552, 0.43, 0.9, amber)
-      shadow(x, 0, 0.5, 8, 4.7)
-      if (i % 2 === 0) {
-        panel(slats, x, 3.76, 0.186, 2.72, 1.02)
-        box(x, 4.31, 0.34, 3.05, 0.14, 0.72, trim)
-      }
+  const steel = 0x535261,
+    brass = 0x9a6d42,
+    greyWood = 0x847066
+  const wall = 0xe2c39e,
+    foot = 0x936e55
+  // Light falloff, exposed masonry, crazing and patches in the old plaster.
+  const wash = texture(1024, 896, (g, w, h) => {
+    for (let j = 0; j < 3400; j++) {
+      const x = random() * w,
+        y = random() * h
+      g.fillStyle = pick(['#a55a3820', '#78463814', '#c8866525', '#fff5e21a'])
+      g.fillRect(x, y, 4 + random() * 16, random() * 3.1)
     }
-    box(0, 5.2, 0.24, 47.7, 0.46, 1.95, dark)
-    box(0, 5.32, 1.23, 47.7, 0.15, 0.1, trim)
-    box(0, 5.45, 0.24, 47.7, 0.1, 1.99, concrete)
-    railing(0, 5.49, 1, 46)
-    for (let i = -4; i < 6; i++) {
-      const x = i * 4.24
-      beam([x - 2.08, 4, 0.39], [x - 2.08, 5, 1.13], 0.14, dark, true)
-      if (i % 2 === 1) box(x, 4.91, 1, 2.81, 0.06, 0.095, 0xffffef)
-    }
-    for (const z of [-17, 15]) {
-      crate(z, 0, 2, 2.53, 2.1, 2.6, 0x53656a)
-      crate(z + 2.52, 0, 2, 2.16, 1.7, 2.5, 0xc28436)
-      crate(z, 2.1, 1.98, 2.19, 1.62, 2.23, 0x497889)
-    }
-  }
-  // West relay tower with a large number painted on its front.
-  local(-16.9, -7.7)
-  box(0, 6.75, -3.5, 7.7, 13.5, 7, white, null, 0.28)
-  box(2.75, 8.5, -3.46, 2.27, 10.09, 7.14, amber)
-  box(0, 2.44, 0, 7.87, 4.88, 0.68, slate, null, 0.48)
-  shutter(0.48, 0.41, 4.8, 4.12)
-  box(0, 5.01, 0.21, 8.42, 0.36, 1.32, dark)
-  box(0, 5.29, 0.28, 8.53, 0.18, 1.41, trim)
-  box(-3.68, 9.46, -3.36, 0.51, 8.15, 7.28, dark)
-  box(-3.02, 9.46, -3.36, 0.12, 8.15, 7.12, trim)
-  panel(sign, -0.48, 9.42, 0.06, 3.91, 4.22)
-  panel(mark('SECTOR', '#465866'), -0.49, 7.78, 0.062, 3.31, 0.76)
-  for (let i = 0; i < 4; i++) box(2.03 + i * 0.431, 6, 0.13, 0.22, 0.8, 0.12, ochre, [0, 0, -0.47])
-  box(0, 13.45, -3.45, 8.39, 0.39, 7.9, dark)
-  box(0, 13.7, -3.44, 8.6, 0.15, 7.95, trim)
-  railing(0, 13.77, -0.02, 7.85)
-  box(-0.54, 14.45, -3, 4.56, 1.78, 4.29, slate)
-  panel(slats, -0.48, 14.5, -0.84, 3.08, 1.22)
-  mast(-0.35, 15.28, -2.11, 4.72)
-  mast(2.07, 13.74, -0.56, 2.3)
-  flood(-2.58, 13.77, -0.39)
-  crate(2.19, 0, 1.8, 2.22, 1.95, 2.24, blue)
-  crate(-0.03, 0, 1.75, 1.78, 1.34, 2.02)
-  local(-13.04, -11.2, PI / 2)
-  box(0, 9.2, 0.05, 6.64, 5.07, 0.24, ochre)
-  windowRow(0, 10, 0.19, 5.92, 1.88, 4)
-  box(0, 6.3, 0.37, 7.19, 0.44, 1.73, dark)
-  railing(0, 6.52, 1.16, 6.97)
-  railing(0, 13.77, -0.13, 7.02)
-  for (let i = 0; i < 3; i++) box(-2.6 + i * 2.6, 5.32, 0.49, 0.28, 1.8, 0.26, trim, [0.54, 0, 0])
-  // East timing room, glazed gallery and projecting sun visor.
-  local(17.22, -9.32)
-  box(0, 5.18, -5.05, 8.51, 10.36, 10.1, pale, null, 0.45)
-  box(0, 2.56, 0.15, 8.67, 5.12, 0.5, 0xc7c8c3, null, 0.35)
-  box(0, 3.9, 0.41, 8.72, 2.58, 0.12, amber)
-  shutter(-1.15, 0.54, 4.58, 3.65)
-  box(0, 5.4, -4.96, 9.98, 0.74, 11.47, dark)
-  box(0, 5.63, -4.96, 10.02, 0.21, 11.5, amber)
-  windowRow(-0.19, 7.45, 0.1, 7.79, 2.45, 4)
-  box(0, 9.6, -4.8, 9.7, 1.24, 11.71, white)
-  box(0, 9.06, -4.81, 9.83, 0.24, 11.94, slate)
-  box(0, 10.23, -4.8, 9.97, 0.28, 12.1, trim)
-  railing(0, 10.38, 0.54, 9.45)
-  box(-0.5, 11.17, -4.83, 6.47, 1.86, 4.68, trim)
-  panel(slats, -0.5, 11.14, -2.47, 5.83, 1.13)
-  mast(-1.78, 11.98, -4, 4.38)
-  mast(-0.51, 11.98, -3.71, 2.35)
-  flood(-3.36, 10.4, -0.39)
-  crate(-3.69, 0, 1.74, 1.94, 1.91, 2.36)
-  local(12.96, -14.43, -PI / 2)
-  windowRow(0, 7.45, 0.057, 9.56, 2.47, 6)
-  box(0, 4.03, 0.1, 10.1, 2.03, 0.2, amber)
-  box(0, 2.31, 0.23, 10.3, 1.53, 0.36, trim)
-  railing(0, 10.38, 0, 10.7)
-  box(1.9, 6.88, 0.69, 2.58, 6.7, 0.16, blue)
-  panel(logo, 1.91, 8.49, 0.79, 2.05, 1.2)
-  panel(label, 1.9, 7.49, 0.79, 2, 0.83)
-  for (let j = 0; j < 3; j++) box(1.03 + 0.48 * j, 4.29, 0.79, 0.23, 1.11, 0.035, amber, [0, 0, -0.52])
-  // Cable runs, scenery behind the firing position, lights along the canopy.
-  local()
-  wire([-14, 15.77, -8.23], [-22, 9.7, 9], 2.18, 0.041)
-  wire([-14, 15.28, -8.23], [-22, 9.1, 9], 2.84)
-  wire([-14, 15.25, -9.3], [-11, 8.65, -28], 2.71)
-  wire([-14, 15.4, -9.3], [-11, 8.65, -28], 2.2)
-  wire([17, 14.29, -13.4], [14, 9.2, 8], 2.74, 0.036)
-  wire([17, 14.29, -13.4], [14, 9.2, 8], 3.6)
-  for (const i of [-1, 1]) {
-    mast(i * 11, 5.36, -27.51, 3.44)
-    box(i * 15.2, 4.42, 8.5, 4.81, 8.84, 6, slate)
-    box(i * 15.2, 6.02, 8.46, 5.21, 2.64, 6.43, ochre)
-    box(i * 12.57, 6.02, 8.5, 0.17, 1.73, 5.61, ink)
-    for (let z = 6; z < 12; z += 1.48) box(i * 12.43, 6.02, z, 0.19, 1.6, 1.32, blue)
-    box(i * 11.93, 2.62, 6.25, 1.01, 5.24, 1.15, slate)
-    box(i * 11.93, 1.39, 6.25, 1.08, 1.57, 1.2, amber)
-    for (let j = -1; j <= 1; j++) {
-      const x = 16.7 * i,
-        z = -23 + j * 3.83
-      dot(x, 6.75, z, 0.2, 4.02, trim)
-      box(x, 8.04, z, 0.46, 0.21, 0.41, amber)
-    }
-  }
-  local(0, 18.5, PI)
-  box(0, 4.52, -0.91, 36, 9.04, 1.81, pale, null, 0.42)
-  box(0, 1.91, 0.07, 36, 3.82, 0.21, slate)
-  shutter(0, 0.34, 5.2, 4.33)
-  windowRow(-8, 6.35, 0.2, 8.6, 2.5, 5)
-  windowRow(8, 6.35, 0.2, 8.6, 2.5, 5)
-  box(0, 8.68, 1.83, 32, 0.54, 5.32, dark)
-  for (let j = -3; j <= 3; j++) {
-    box(j * 4, 8.32, 1.28, 2.53, 0.11, 0.09, 0xfff4ce)
-    box(j * 4, 8.63, 4.51, 3.74, 0.25, 0.1, amber)
-  }
-  panel(logo, 0, 6.54, 0.04, 3.64, 2.06)
-  // Nearby rocks and conifers frame, but never obscure, the mountains.
-  local()
-  function tree(x, y, z, h) {
-    dot(x, y + 0.36 * h, z, h * 0.022, h * 0.72, 0x4f4236)
-    for (let k = 0; k < 5; k++) {
-      let rad = h * (0.195 - 0.024 * k)
-      add(
-        pine,
-        x,
-        y + h * (0.29 + 0.136 * k),
-        z,
-        rad,
-        0.374 * h,
-        rad,
-        [0x1c4948, 0x205651, 0x296558, 0x397660, 0x56896b][k],
-        [0.05, random(), 0.025],
-        0.16,
-      )
-    }
-  }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 30; i++) {
-      let x = (19 + random() * 9) * side,
-        z = -35 + random() * 54,
-        y = 1 + random() * 5
-      add(rock, x, 2.1, z, 3 + random() * 3, y, 3 + random() * 3, [0x778891, 0x848883, 0x606f75][i % 3], [
-        0.2,
-        random(),
-        0.4,
-      ])
-      tree(x, y * 0.78 + 1, z, 5 + random() * 8)
-    }
-    for (let i = 0; i < 20; i++)
-      tree(side * (7.5 + i * 0.79 + random()), 1 + random() * 1.75, -30 - random() * 7, 4 + random() * 6)
-    for (let i = 0; i < 10; i++) tree(side * (i * 2 + random()), 2, 21 + random() * 7, 6 + random() * 8)
-  }
-  const g = new T.BufferGeometry()
-  for (const [name, arr, size] of [
-    ['position', positions, 3],
-    ['normal', normals, 3],
-    ['color', colors, 3],
-    ['uv', uvs, 2],
-  ]) {
-    g.setAttribute(name, new T.Float32BufferAttribute(arr, size))
-  }
-  const batch = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, map: concreteMap }))
-  batch.receiveShadow = batch.castShadow = true
-  scene.add(batch)
-  // High louvres behind the player cast diagonal shadows across the entry deck.
-  const beams = new T.Group()
-  const shadeMat = new T.MeshBasicMaterial({ color: 0x263c49 })
-  for (let i = 0; i < 4; i++) {
-    const beam = new T.Mesh(cube, shadeMat)
-    beam.scale.set(7 - 0.55 * i, 0.35, i === 0 ? 1.2 : 0.45)
-    beam.position.set(-9, 8.84, 10 - i * 1.4)
-    beam.rotation.y = -0.38
-    beam.castShadow = true
-    beams.add(beam)
-  }
-  for (const x of [-11.4, -7.2]) {
-    const support = new T.Mesh(cube, shadeMat)
-    support.scale.set(0.32, 0.48, 9)
-    support.position.set(x, 9.12, 8)
-    support.castShadow = true
-    beams.add(support)
-  }
-  for (const z of [5.52, 10.9]) {
-    const support = new T.Mesh(cube, shadeMat)
-    support.scale.set(6.02, 0.46, 0.44)
-    support.position.set(-9.76, 9.12, z)
-    support.castShadow = true
-    beams.add(support)
-  }
-  scene.add(beams)
-
-  // Wind vanes, attached to the tall edge poles.
-  const flags = []
-  for (const side of [-1, 1]) {
-    const x = side * 11,
-      y = 8.55,
-      z = -27.5
-    const geom = new T.PlaneGeometry(2.51, 0.78, 15, 2)
-    geom.translate(1.255, 0, 0)
-    const flag = new T.Mesh(geom, new T.MeshLambertMaterial({ color: 0xff9f14, side: T.DoubleSide }))
-    flag.position.set(x, y, z)
-    flags.push(flag)
-    scene.add(flag)
-  }
-  return {
-    worldMesh: batch,
-    update(t) {
-      for (const f of flags) {
-        const pos = f.geometry.attributes.position
-        for (let j = 0; j < pos.count; j++) {
-          const x = pos.getX(j)
-          pos.setZ(j, 0.11 * x * Math.sin(3 * x - 3 * t + f.position.x))
+    for (let j = 0; j < 28; j++) {
+      const x = random() * w,
+        y = j < 20 ? random() * h * 0.26 : random() * h
+      const rad = random() * 97 + 28
+      for (let k = 0; k < 16; k++) {
+        const dy = (k - 8) * 16
+        for (let m = -7; m < 8; m++) {
+          const dx = (m + (k % 2) * 0.5) * 37
+          if (dx * dx + dy * dy < rad * rad * (0.3 + random())) {
+            g.fillStyle = pick(['#a960484a', '#93473561', '#97574942', '#a6654d42', '#ac735022'])
+            g.fillRect(x + dx, y + dy, 35, 14)
+          }
         }
-        pos.needsUpdate = true
       }
-    },
+    }
+    for (const [x1, y1, x2, y2] of [
+      [0, 0, 0, h * 0.58],
+      [0, h, 0, h * 0.85],
+      [0, 0, w * 0.2, 0],
+      [w, 0, w * 0.83, 0],
+    ]) {
+      let gr = g.createLinearGradient(x1, y1, x2, y2)
+      gr.addColorStop(0, '#201612a6')
+      gr.addColorStop(0.48, '#55392938')
+      gr.addColorStop(1, '#533a3600')
+      g.fillStyle = gr
+      g.fillRect(0, 0, w, h)
+    }
+  })
+  const windowGlass = texture(160, 512, (g, w, h) => {
+    const gradient = g.createLinearGradient(0, 0, 0, h)
+    gradient.addColorStop(0, '#f4f3ed')
+    gradient.addColorStop(0.6, '#c7d9e4')
+    gradient.addColorStop(1, '#8d9bab')
+    g.fillStyle = gradient
+    g.fillRect(0, 0, w, h)
+    for (let k = 0; k < 13; k++) {
+      g.fillStyle = pick(['#b9c9d865', '#889aa82c', '#fffddd48'])
+      g.fillRect(random() * w, random() * h, 50, 82)
+    }
+    g.globalCompositeOperation = 'destination-in'
+    g.fillStyle = '#fff'
+    g.beginPath()
+    g.arc(w / 2, w / 2, w / 2, PI, 0)
+    g.lineTo(w, h)
+    g.lineTo(0, h)
+    g.closePath()
+    g.fill()
+  })
+  function casement(x, base, z, height, blocked = false, w = 1.02) {
+    const top = base + height - w * 0.5
+    const segments = 12
+    box(x, base - 0.11, z + 0.12, w + 0.26, 0.18, 0.37, limestone)
+    box(x, base + 0.02, z + 0.16, w + 0.08, 0.12, 0.22, umber)
+    for (const d of [-1, 1]) {
+      box(x + d * (w / 2 + 0.07), (base + top) / 2, z + 0.09, 0.17, top - base, 0.26, sandstone)
+      box(x + d * w * 0.47, (base + top) / 2, z + 0.17, 0.089, top - base, 0.19, umber)
+    }
+    for (let i = 0; i < segments; i++) {
+      const a = ((i + 0.5) * PI) / segments
+      const r = w * 0.5 + 0.052
+      box(
+        x + r * Math.cos(a),
+        top + r * Math.sin(a),
+        z + 0.09,
+        0.171,
+        (PI * r) / segments + 0.009,
+        0.24,
+        pick([limestone, sandstone]),
+        [0, 0, a],
+      )
+      box(
+        x + 0.462 * w * Math.cos(a),
+        top + 0.462 * w * Math.sin(a),
+        z + 0.18,
+        0.104,
+        (PI * w * 0.49) / segments + 0.01,
+        0.125,
+        umber,
+        [0, 0, a],
+      )
+    }
+    panel(windowGlass, x, base + height / 2, z + 0.05, w, height, false, true, blocked ? 0.24 : 0.9)
+    for (let i = -1; i <= 1; i++)
+      box(x + i * w * 0.228, (base + top) / 2 + w * 0.181, z + 0.157, 0.04, height - 0.18, 0.09, 0x3c342e)
+    for (let i = 0; i < 6; i++)
+      box(x, base + 0.24 + (i * (height - 0.58)) / 5, z + 0.136, w, 0.044, 0.12, 0x453932)
+    if (!blocked) return
+    for (let i = 0; i < 5; i++) {
+      const y = top + 0.16 - 0.69 * i,
+        length = (i === 0 ? 1.39 : 1.9) * w
+      const x0 = x + (random() - 0.5) * 0.33
+      box(x0, y, z + 0.31, length, 0.53, 0.145, plank(), [0, 0, (random() - 0.5) * 0.17])
+    }
+    box(x, base + height * 0.53, z + 0.42, w * 2.95, 1.79, 0.155, greyWood, [0, 0, 0.034])
+    box(x, base + height * 0.53 + 0.05, z + 0.51, w * 2.94, 1.69, 0.046, 0xbc9675, [0, 0, 0.034], 0.16)
+    for (let j = 0; j < 4; j++) {
+      const xx = x + (j % 2 ? 1 : -1) * 1.34 * w,
+        yy = base + height * 0.53 + (j > 1 ? 0.73 : -0.66)
+      add(rivet, xx, yy, z + 0.55, 0.04, 0.021, 0.04, 0x684f43, [PI * 0.5, 0, 0])
+    }
   }
+  function post(x, z, h = 9.7) {
+    box(x, h / 2, z, 0.98, h, 0.82, timber, null, 0.29)
+    box(x, h / 2, z + 0.43, 0.92, h, 0.105, 0xac7952, null, 0.32)
+    box(x, 0.58, z, 1.17, 1.16, 1.19, 0x87766d, null, 0.39)
+    box(x, 1.19, z, 1.2, 0.125, 1.24, 0xb29c84)
+    box(x, 1.33, z, 1.06, 0.165, 1.03, greyWood)
+    for (const y of [5.48, 8.9]) {
+      box(x, y, z, 1.01, 0.185, 1.03, steel)
+      box(x, y + 0.41, z + 0.53, 0.51, 1.12, 0.11, trim)
+      for (let j = 0; j < 3; j++)
+        add(rivet, x, y + j * 0.37, z + 0.59, 0.053, 0.018, 0.054, 0xa6a4a2, [PI / 2, 0, 0])
+    }
+    for (const d of [-1, 1]) {
+      iron([x, 5.98, z], [x + d * 1.85, 8.9, z], 0.287, timber)
+      iron([x, 6.16, z + 0.12], [x + d * 1.8, 8.87, z + 0.12], 0.17, brass)
+    }
+    shadow(x, 0, z, 3.24, 2.54)
+  }
+  function rail(a, b) {
+    const d = V(...a).distanceTo(V(...b))
+    const count = Math.ceil(d / 1.1)
+    for (let i = 0; i <= count; i++) {
+      const p = V(...a).lerp(V(...b), i / count)
+      box(p.x, p.y + 0.49, p.z, 0.06, 0.98, 0.06, steel)
+    }
+    for (const y of [0.46, 0.99]) {
+      iron([a[0], a[1] + y, a[2]], [b[0], b[1] + y, b[2]], y > 0.9 ? 0.094 : 0.043, y > 0.9 ? brass : steel)
+    }
+  }
+  // Rear wall with a loading gallery, boarded windows and surface utilities.
+  const back = -6.84
+  local(0, back)
+  box(0, 5.8, -0.29, 37, 11.6, 0.54, wall)
+  for (const x of [-14.85, -4.95, 4.95, 14.85]) {
+    panel(wash, x, 4.73, 0.012, 9.93, 9.45, false, true, 0.87)
+    box(x, 0.152, 0.035, 9.91, 0.304, 0.21, foot)
+  }
+  for (const x of [-17.9, -9.9, 0, 9.9, 17.9]) post(x, 0.27)
+  casement(-5.33, 2.11, 0.035, 3.23, true, 1.26)
+  casement(5.57, 2.41, 0.035, 2.86, true, 1.17)
+  casement(-17.06, 1.64, 0.038, 3.52)
+  casement(-15.75, 1.64, 0.038, 3.52)
+  casement(14.98, 2.53, 0.035, 2.82)
+  brickwork(-11.2, 6.11, 0.02, 4, 4)
+  brickwork(3.72, 8.03, 0.02, 5, 3)
+  // A switchback stair wraps around the landing at the right of the room.
+  const landing = 2.26
+  local(2.84, back)
+  basis.scale(V(0.78, 1, 0.63))
+  box(17.89, 4.48, 2, 3.85, 0.28, 4, umber)
+  box(17.89, 4.65, 2, 3.85, 0.11, 4, lightWood)
+  box(17.89, 4.38, 4, 3.86, 0.34, 0.14, steel)
+  for (const x of [16.1, 17.86]) {
+    pylon(x, 0, 3.53, 0.36, 4.54, 0.36, umber)
+    iron([x, 2.9, 3.53], [x + 1.23, 4.3, 3.53], 0.21, timber)
+  }
+  rail([16, 4.69, 4.03], [19.76, 4.69, 4.03])
+  rail([16, 4.69, 1.83], [16, 4.69, 4.02])
+  box(12.91, landing / 2, 2.03, 1.32, landing, 3.78, 0xc49e79, null, 0.4)
+  box(12.91, landing - 0.08, 2.03, 1.49, 0.18, 3.85, 0xc09d78)
+  for (const z of [0.13, 3.95]) rail([12.19, landing, z], [13.63, landing, z])
+  rail([12.16, landing, 0.13], [12.16, landing, 3.95])
+  for (let k = 0; k < 2; k++) {
+    const z = k ? 1.03 : 3.05
+    const h0 = landing,
+      h1 = k ? 4.711 : 0
+    for (let j = 0; j < 11; j++) {
+      const y = h0 + ((h1 - h0) * (j + (k ? 1 : 0))) / 11
+      const x = 13.57 + (j + 0.5) * 0.224
+      box(x, y - 0.144, z, 0.223, 0.25, 1.8, 0xaa886d)
+      box(x - 0.013, y - 0.022, z, 0.259, 0.061, 1.87, 0xd8b18c)
+    }
+    for (const side of [-1, 1]) {
+      const face = z + side * 0.899
+      iron([13.5, h0 - 0.14, face], [16.04, h1 - 0.14, face], 0.242, 0x9d7857)
+      iron([13.5, h0 - 0.225, face], [16.04, h1 - 0.225, face], 0.139, 0xd0b290)
+      rail([13.54, h0, face], [16, h1, face])
+    }
+  }
+  shadow(14.4, 0, 2.85, 4.82, 4.23)
+  local(0, back)
+  crate(14.25, 0.69, 1.08, 1.41)
+  crate(16.98, 1.18, 1.91, 1.79)
+  crate(16.78, 1.18, 1.46, 1.22, 1.79)
+  for (const x of [-16.31, -13.93]) {
+    crate(x, 1.21, 2.19, 1.81, 0, greyWood)
+  }
+  box(-12.18, 0.91, 0.82, 1.93, 1.77, 0.15, 0x816c5c, [-0.17, 0.03, -0.11])
+  box(-12.18, 0.91, 0.91, 1.8, 1.66, 0.13, 0xab917b, [-0.17, 0.03, -0.11])
+  for (let i = 0; i < 5; i++) {
+    box(-8.76 + i * 0.28, 1.13, 0.66 + i * 0.019, 0.232, 1.96 + random() * 0.68, 0.16, plank(), [
+      0,
+      0,
+      -0.13 + i * 0.024,
+    ])
+  }
+  // Recessed utility cabinet and conduit on the far wall.
+  box(7.63, 7.28, 0.24, 4.12, 3.36, 0.4, 0x5c5650, null, 0.23)
+  box(7.61, 6.33, 0.52, 4.05, 1.41, 0.23, 0x706866)
+  for (let i = 0; i < 3; i++) {
+    box(7.11, 7.37 + 0.43 * i, 0.43, 3.2 - i * 0.39, 0.368, 0.82, 0x746760)
+    box(7.11, 7.4 + 0.43 * i, 0.858, 3.08 - i * 0.39, 0.24, 0.07, 0x9d9088)
+    const x = 8.79 + i * 0.099
+    beam([x, 7.55, 0.9], [x, 2.57, 0.56], 0.037, ink)
+    beam([x, 2.03, 0.56], [x, 0.59, 0.56], 0.035, ink)
+    beam([x, 0.58, 0.56], [12.15, 0.58, 0.56], 0.038, ink)
+  }
+  box(8.99, 2.25, 0.49, 0.73, 1.22, 0.51, trim)
+  for (let i = 0; i < 4; i++) box(8.99, 1.79 + i * 0.09, 0.77, 0.51, 0.041, 0.09, ink)
+  box(8.99, 2.49, 0.77, 0.48, 0.47, 0.08, 0xcedeeb)
+  box(9, 2.52, 0.83, 0.42, 0.19, 0.05, trim, [0, 0, -0.63])
+  for (let j = 0; j < 3; j++) box(10.44 + j * 0.81, 0.58, 0.57, 0.08, 0.21, 0.19, brass)
+  box(0, 9.03, 0.45, 36.33, 0.82, 0.82, umber)
+  box(0, 8.65, 0.52, 36.3, 0.074, 0.88, 0x4b3028)
+  for (const x of [-10.04, 10.04]) {
+    for (const d of [-1, 1]) iron([x, 7.05, 0.73], [x + 1.49 * d, 8.69, 0.73], 0.34, 0x754124)
+    box(x, 8.27, 0.62, 0.94, 0.62, 0.82, 0x825533)
+  }
+  // Recessed returns with tall windows.
+  for (const side of [-1, 1]) {
+    local(18.22 * side, 5.57, (-PI / 2) * side)
+    box(0, 5.45, -0.23, 26.4, 10.9, 0.46, sandstone)
+    for (let j = -1; j <= 1; j++) {
+      const x = j * 8.48
+      panel(wash, x, 4.61, 0.024, 8.52, 9.22, false, true)
+      for (const k of [-1, 0, 1]) casement(x + k * 1.41, 2.45, 0.047, 4.74, false, 1.17)
+      post(x - 4.24, 0.4)
+      wallLight(x - 4.24, 3.38, 0.91)
+      box(x, 0.46, 0.06, 8.49, 0.92, 0.14, foot)
+      for (const k of [-1, 1]) crate(x + 1.61 * k, 1.57, 2.29, 1.39)
+    }
+    box(0, 9.02, 0.38, 26, 0.54, 0.82, timber)
+  }
+  local(0, 18, PI)
+  box(0, 5.34, -0.31, 37, 10.68, 0.6, wall)
+  for (const x of [-15, -5, 5, 15]) {
+    panel(wash, x, 4.89, 0.018, 10, 9.7, false, true)
+    post(x - 5, 0.39)
+    casement(x, 3.84, 0.03, 3.59, false, 1.4)
+    casement(x + 1.64, 3.84, 0.03, 3.59, false, 1.4)
+    crate(x, 1.18, 1.52, 1.58)
+  }
+  box(0, 2.1, 0.48, 6.09, 4.2, 0.94, umber)
+  for (let k = 0; k < 19; k++) box(0, 0.115 + k * 0.216, 0.96, 5.75, 0.19, 0.15, greyWood)
+  box(0, 4.26, 0.92, 6.69, 0.24, 0.58, steel)
+  for (const x of [-4.65, 4.65]) wallLight(x, 3.4, 0.48)
+  // Separate the overhead mesh from the shadow atlas for indirect daylight.
+  local()
+  function flush(casts) {
+    const geo = new T.BufferGeometry()
+    for (const [name, arr, size] of [
+      ['position', positions, 3],
+      ['normal', normals, 3],
+      ['color', colors, 3],
+      ['uv', uvs, 2],
+    ]) {
+      geo.setAttribute(name, new T.Float32BufferAttribute(arr, size))
+      arr.length = 0
+    }
+    const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, map: concreteMap }))
+    mesh.castShadow = casts
+    mesh.receiveShadow = true
+    scene.add(mesh)
+    return mesh
+  }
+  const wallMesh = flush(true)
+  // Heavy horizontal roof timbers, orange battens, bolted steel tie trusses.
+  box(0, 10.48, 5.6, 37.1, 0.36, 26, 0x392f2c)
+  for (let j = 0; j < 39; j++) {
+    box(
+      0,
+      10.23,
+      17.75 - j * 0.65,
+      36.89,
+      0.17,
+      0.62,
+      pick([0x825139, 0x75452c, 0x844d33, 0x855437, 0x73503e]),
+    )
+  }
+  for (const x of [-17.75, -9.9, 0, 9.9, 17.75]) {
+    box(x, 9.59, 5.51, 0.91, 1.14, 25.11, timber)
+    box(x, 9, 5.51, 0.84, 0.09, 25.11, 0xbe8250)
+    for (let j = 0; j < 5; j++) {
+      box(x, 9.41, -5.72 + j * 5.21, 0.98, 0.91, 0.21, steel)
+    }
+  }
+  for (const z of [-6.17, -1.47, 3.23, 7.93, 12.63, 17.33]) {
+    box(0, 9.72, z, 36.3, 0.78, 0.76, 0x9a613b)
+    for (const x of [-9.9, 0, 9.9]) {
+      box(x, 8.86, z, 0.73, 0.96, 0.76, 0x935a39)
+      for (const s of [-1, 1]) {
+        iron([x + s * 0.14, 8.35, z], [x + s * 2.95, 9.45, z], 0.32, timber)
+        iron([x + s * 0.23, 8.46, z + 0.21], [x + s * 2.89, 9.46, z + 0.21], 0.109, brass)
+      }
+      box(x, 8.48, z, 0.97, 0.19, 0.86, steel)
+    }
+  }
+  for (const x of [-13.93, -5.17, 5.17, 13.93]) {
+    for (const y of [8.23, 9.69]) box(x, y, 5.4, 0.224, 0.17, 24.28, 0x858383)
+    for (let j = 0; j < 9; j++) {
+      const z = -6.36 + j * 2.71
+      iron([x, 8.24, z], [x, 9.65, z + 2.71], 0.14, 0x716c68)
+      iron([x, 9.65, z], [x, 8.24, z + 2.71], 0.14, 0x888177)
+    }
+  }
+  for (const z of [-1.19, 1.67, 5.94, 10.56]) {
+    for (const x of [-5.16, 5.16]) {
+      for (const y of [8.24, 9.42]) box(x, y, z, 10.3, 0.191, 0.23, 0x827976)
+      for (let k = 0; k < 3; k++) {
+        const dx = x - 5.1 + k * 3.42
+        iron([dx, 8.29, z], [dx + 3.42, 9.39, z], 0.157, 0x9f9892)
+        iron([dx, 9.39, z], [dx + 3.42, 8.29, z], 0.171, 0x948883)
+      }
+    }
+  }
+  for (const x of [-10.64, 10.64]) {
+    box(x, 7.69, 5.46, 0.37, 0.24, 24.56, greyWood)
+    box(x, 7.53, 5.46, 0.55, 0.13, 24.56, trim)
+    for (const z of [-5, -1, 3, 7, 11, 15]) {
+      box(x, 8.27, z, 0.26, 1.21, 0.26, steel)
+      box(x, 7.42, z, 0.78, 0.1, 0.48, greyWood)
+    }
+    wire([x, 7.55, -5], [x, 7.55, 4], 0.42)
+  }
+  wire([-16.4, 8.93, -5.4], [-10, 8.44, -4.74], 1.35)
+  wire([8.2, 7.74, -6], [15.1, 8.41, -4.52], 0.8)
+  for (const x of [-15.85, 15.85]) {
+    for (const z of [2.25, 10.81]) {
+      dot(x, 7.62, z, 0.035, 2.94, ink)
+      add(new T.CylinderGeometry(0.23, 0.61, 0.34, 12), x, 6.11, z, 1, 1, 1, metal)
+      dot(x, 5.943, z, 0.51, 0.054, glow)
+    }
+  }
+  for (const x of [-9.9, 0, 9.9]) {
+    box(x, 7.93, 0.2, 0.97, 1.02, 13.2, 0x905b35)
+    box(x, 7.423, 0.2, 0.95, 0.054, 13.18, 0xae7144)
+    for (let j = 0; j < 6; j++) {
+      const z = -6 + j * 2.25
+      box(x, 7.87, z, 1.01, 0.81, 0.135, 0x623a24)
+      for (const side of [-1, 1]) {
+        box(x + 0.49 * side, 8.02, z, 0.091, 1.21, 0.41, 0x403431)
+        add(rivet, x + 0.55 * side, 7.66, z, 0.119, 0.086, 0.119, 0x7d6c56, [0, 0, PI / 2])
+      }
+    }
+  }
+  const roof = flush(false)
+  // Faded practice lines and cracks in the poured concrete.
+  box(0, -0.21, 5.6, 36.7, 0.39, 25.45, greyWood)
+  for (let j = 0; j < 6; j++)
+    for (let i = -5; i <= 5; i++) {
+      const x = i * 3.5,
+        z = -5.55 + j * 2.58
+      box(x, -0.051, z, 3.495, 0.102, 2.575, pick([0xb49e8d, 0xba9f8b, 0xb9a18e, 0xbfa38c]))
+    }
+  const cracks = texture(768, 768, (g) => {
+    for (let j = 0; j < 13; j++) {
+      g.beginPath()
+      g.moveTo(381, 0)
+      let a = 0
+      for (let i = 0; i < 47; i++) {
+        a = a * 0.84 + (random() - 0.5) * 0.23
+        g.lineTo(381 + 190 * a + j * 0.24, i * 17)
+      }
+      g.strokeStyle = '#5c394128'
+      g.lineWidth = 2 + random() * 4
+      g.stroke()
+    }
+  })
+  for (let i = 0; i < 20; i++) {
+    const x = (random() > 0.5 ? 1 : -1) * (3.18 + random() * 11)
+    const c = panel(cracks, x, 0.008, random() * 11 - 5, 1 + random(), 1 + random() * 1.38, true)
+    c.rotateZ(random() * PI)
+  }
+  for (const s of [-1, 1]) {
+    box(6.94 * s, 0.008, 0.07, 0.085, 0.012, 13.42, 0xecd8b1)
+    box(7.11 * s, 0.007, 0.07, 0.023, 0.011, 13.42, copper)
+    for (let i = 0; i < 12; i++) box(s * 7.39, 0.008, -6 + i * 1.11, 0.55, 0.012, 0.044, 0xb58c6d)
+    for (let i = 0; i < 5; i++) {
+      const x = (1.61 + i * 3.45) * s
+      box(x, 0.008, 5.55, 3.36, 0.011, 0.037, 0x9a8172)
+    }
+  }
+  // Dark tiled apron, with a cool pool of light from the control terminal.
+  for (let j = 0; j < 9; j++)
+    for (let i = -12; i <= 12; i++) {
+      const x = 1.59 * i,
+        z = 8.12 + j * 1.21
+      box(x, -0.038, z, 1.582, 0.091, 1.204, Math.abs(i) < 2 ? 0x707780 : 0x685f60)
+    }
+  const spill = texture(128, 128, (g) => {
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+    grad.addColorStop(0, '#9eefff8c')
+    grad.addColorStop(0.4, '#9ecee659')
+    grad.addColorStop(1, '#7ebeff00')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 128, 128)
+  })
+  panel(spill, 0, 0.019, 8.7, 6.2, 6.4, true, true)
+  for (const s of [-1, 1]) {
+    box(s * 2.28, 0.018, 12.91, 0.061, 0.023, 10.51, 0x413c43)
+    box(s * 2.32, 0.021, 12.91, 0.019, 0.026, 10.51, 0x928981)
+    box(s * 10.06, 0.442, 7.81, 16.78, 0.538, 0.36, 0x251d22, null, 0.65)
+    box(s * 10.06, 0.718, 7.81, 16.78, 0.061, 0.41, 0x231f22)
+    for (let i = 0; i < 5; i++) {
+      const x = s * (1.78 + 3.58 * i)
+      box(x, 0.35, 7.81, 0.29, 0.7, 0.42, 0x473938)
+      box(x, 0.73, 7.81, 0.35, 0.088, 0.53, 0x352827)
+      box(x + s * 1.66, 0.144, 7.89, 3.47, 0.032, 0.22, 0xffbc78)
+    }
+    shadow(s * 4.16, 0, 8.65, 9, 2.99)
+  }
+  // Suspended display housing, rails and luminous corner caps.
+  const Y = 4.66,
+    Z = 1.62
+  box(0, Y, Z, 5.42, 1.49, 0.32, 0x363139)
+  box(0, Y, Z + 0.18, 5.29, 1.39, 0.09, 0x647078)
+  for (const s of [-1, 1]) {
+    box(2.6 * s, Y, Z + 0.17, 0.18, 1.12, 0.21, 0x3b4049)
+    box(2.604 * s, Y, Z + 0.291, 0.054, 0.78, 0.055, 0xb5fff6)
+    for (const d of [-1, 1]) {
+      box(s * 2.512, Y + 0.63 * d, Z + 0.214, 0.301, 0.155, 0.197, 0x4b4a4b)
+      box(s * 2.329, Y + 0.704 * d, Z + 0.18, 0.23, 0.074, 0.157, 0x897770)
+    }
+    box(s * 0.132, 6.48, Z, 0.146, 2.35, 0.24, 0x78512f)
+    box(s * 0.132, 5.41, Z, 0.238, 0.246, 0.28, steel)
+    box(s * 0.132, 7.45, Z, 0.28, 0.19, 0.33, grey)
+  }
+  wire([-0.13, 7.43, Z], [0.19, 5.27, Z - 0.14], 0.08, 0.023)
+  const strip = texture(96, 128, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, w, 0)
+    for (const [pos, c] of [
+      [0, '#84d9ff00'],
+      [0.36, '#b6f0ff38'],
+      [0.46, '#dbffffec'],
+      [0.54, '#eaffffec'],
+      [0.64, '#bcf4ff2a'],
+      [1, '#97e1ff00'],
+    ])
+      grad.addColorStop(pos, c)
+    g.fillStyle = grad
+    g.fillRect(0, 0, w, h)
+    g.globalCompositeOperation = 'destination-in'
+    const v = g.createLinearGradient(0, 0, 0, h)
+    v.addColorStop(0, '#fff0')
+    v.addColorStop(0.14, '#fff')
+    v.addColorStop(0.86, '#fff')
+    v.addColorStop(1, '#fff0')
+    g.fillStyle = v
+    g.fillRect(0, 0, w, h)
+  })
+  for (const s of [-1, 1])
+    panel(strip, s * 2.593, Y, Z + 0.34, 0.57, 1.14, false, true).material.blending = T.AdditiveBlending
+  local(0.046, -0.52)
+  // Sloped control table. The display is also raycast in play.
+  box(0, 0.39, 8.071, 2.97, 0.785, 0.48, 0x22272e)
+  box(0, 0.785, 8.09, 2.99, 0.072, 0.48, 0x535659)
+  box(0, 0.575, 8.418, 2.04, 0.84, 0.163, 0x182734, [-0.218, 0, 0])
+  box(0, 0.58, 8.5, 1.96, 0.794, 0.067, 0x708a91, [-0.218, 0, 0])
+  for (const s of [-1, 1]) {
+    panel(strip, s * 1.51, 0.61, 8.635, 0.38, 0.897, false, true, 0.77).material.blending = T.AdditiveBlending
+    box(s * 1.27, 0.462, 8.321, 0.44, 0.89, 0.31, 0x394045)
+    box(s * 1.25, 0.34, 8.51, 0.39, 0.55, 0.11, trim)
+    box(s * 1.29, 0.662, 8.52, 0.36, 0.069, 0.17, 0x829292)
+    box(s * 1.5, 0.537, 8.31, 0.167, 1.07, 0.4, 0x1c2229)
+    box(s * 1.51, 0.61, 8.552, 0.089, 0.787, 0.076, 0xe6fafd)
+    box(s * 1.51, 1.059, 8.337, 0.239, 0.121, 0.51, graphite)
+    box(s * 1.4, 0.128, 8.513, 0.45, 0.25, 0.34, 0x181e24)
+    for (let i = 0; i < 3; i++)
+      box(s * (1.15 + i * 0.09), 0.51, 8.586, 0.049, 0.018, 0.021, i < 2 ? 0x96eae3 : 0xff916d)
+  }
+  local()
+  const stage = flush(true)
+  const bags = createBarricade(scene)
+  bags.position.set(-0.245, 0, -0.234)
+  bags.scale.y = 0.903
+  // Contact fall-off at the bases of the desk and cases.
+  shadow(0, 0.01, 7.99, 5.08, 1.68)
+  for (const side of [-1, 1]) {
+    shadow(4.81 * side - 0.24, 0.018, 8.77, 8.11, 1.93)
+    shadow(3.1 * side - 0.28, 0.019, 8.91, 2.4, 1.16)
+  }
+  const screens = createPanels(scene, Y, Z + 0.243)
+  return { worldMesh: stage, walls: [wallMesh, roof, stage, bags], ...screens }
 }
