@@ -1,58 +1,78 @@
-// The clip clock is part of simulation time. Contacts and sounds remain
-// aligned in slow frames and freeze together in menus.
+// The clock advances with gameplay. Recovery can be interrupted after
+// 'ready', even if the hand is still looping back to catch the handle.
 export const tideTimings = {
   draw: {
     duration: 0.5,
+    ready: 0.5,
     cues: [
       [0.29, 'tideCatch', -1],
       [0.37, 'tideCatch', 1],
     ],
   },
   light: {
-    duration: 0.46,
-    contact: 0.15,
+    duration: 1.22,
+    ready: 0.49,
+    contact: 0.18,
     cues: [
-      [0.08, 'tideLight'],
-      [0.15, 'contact'],
+      [0.11, 'tideLight'],
+      [0.18, 'contact'],
+      [0.63, 'tideReel'],
+      [1.043, 'tideCatch'],
     ],
   },
   heavy: {
-    duration: 0.86,
-    contact: 0.342,
+    duration: 1.82,
+    ready: 1,
+    contact: 0.3,
     cues: [
-      [0.09, 'tideSpin', -1],
-      [0.272, 'tideHeavy'],
-      [0.342, 'contact'],
-      [0.59, 'tideCatch', 1],
+      [0.13, 'tideThrow'],
+      [0.23, 'tideHeavy'],
+      [0.3, 'contact'],
+      [1.02, 'tideReel'],
+      [1.61, 'tideCatch'],
     ],
   },
-  inspect: {
-    duration: 3.2,
-    cues: [
-      [0.53, 'tideSpin', -1],
-      [1.04, 'tideCatch', -1],
-      [1.46, 'tideSpin', 1],
-      [1.97, 'tideCatch', 1],
-      [2.5, 'tideSpin', -1],
-      [2.76, 'tideCatch', 1],
-    ],
-  },
+  // Duration refers to the wrist settling into place. Spin is unbounded.
+  inspect: { duration: 0.36, ready: 0, cues: [[0.115, 'tideSpin', 1]] },
 }
-export const createTrack = () => ({ clip: '', time: 0, side: 1, serial: 0, index: 0, chain: 0, queue: '' })
+export const orbitRates = [0, 2.38, 3.33, 4.45]
+export const createTrack = () => ({
+  clip: '',
+  time: 0,
+  side: 1,
+  serial: 0,
+  index: 0,
+  chain: 0,
+  queue: '',
+  stroke: 0,
+  tier: 0,
+  turns: 0,
+  rate: 0,
+})
 export function cancelTrack(track) {
   track.clip = track.queue = ''
-  track.index = track.time = track.chain = 0
+  track.index = track.time = track.chain = track.stroke = 0
+  track.tier = track.turns = track.rate = 0
 }
-export function startTrack(track, clip) {
+export function startTrack(track, clip, cue) {
   const timing = tideTimings[clip]
   if (!timing) throw new Error('Unknown animation ' + clip)
-  track.index = track.time = 0
   track.queue = ''
+  if (clip === 'inspect' && track.clip === clip) {
+    if (track.tier < orbitRates.length - 1) {
+      track.tier++
+      cue?.('tideBoost', 1, clip)
+    }
+    return 0
+  }
+  track.index = track.time = track.turns = track.rate = 0
+  track.tier = clip === 'inspect' ? 1 : 0
+  track.stroke = clip === 'light' && track.chain > 0 ? (track.stroke + 1) % 3 : 0
+  track.side = track.stroke === 1 ? -1 : 1
   track.clip = clip
-  track.side = clip === 'light' && track.chain > 0 ? -track.side : 1
-  track.chain = clip === 'light' ? timing.duration + 0.39 : 0
+  track.chain = clip === 'light' ? timing.ready + 0.34 : 0
   track.serial++
-  return timing.duration
+  return timing.ready
 }
 export function advanceTrack(track, dt, cue) {
   track.chain = Math.max(0, track.chain - dt)
@@ -64,13 +84,29 @@ export function advanceTrack(track, dt, cue) {
     cue(name, side, track.clip)
     if (!track.clip) return
   }
-  if (track.time + 1e-9 >= duration) track.clip = ''
+  if (track.clip === 'inspect') {
+    // Integral of exponential approach. A boost changes speed continuously
+    // without restarting the motion, even during the initial pickup.
+    const span = Math.max(0, Math.min(dt, track.time - 0.115))
+    const goal = orbitRates[track.tier],
+      delta = track.rate - goal
+    const decay = Math.exp(-span * 14)
+    const previous = track.turns
+    track.turns += goal * span + (delta * (1 - decay)) / 14
+    track.rate = goal + delta * decay
+    for (let pass = Math.floor(previous + 0.5) + 1; pass <= track.turns + 0.5; pass++)
+      cue('tideOrbit', 1, 'inspect')
+  } else if (track.time + 1e-9 >= duration) track.clip = ''
 }
 export function projectTrack(track, m) {
   m.tideId = track.serial
   m.tideClip = track.clip
   m.tidePhase = track.clip ? Math.min(1, track.time / tideTimings[track.clip].duration) : 0
+  m.tideTime = track.time
   m.tideSide = track.side
+  m.tideStroke = track.stroke
+  m.tideTurns = track.turns
+  m.tideRate = track.rate
   m.heavy = track.clip === 'heavy'
   m.cut = m.heavy || track.clip === 'light' ? m.tidePhase : 0
   m.swing = track.side * Math.sin(Math.PI * m.cut)

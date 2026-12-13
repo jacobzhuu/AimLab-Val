@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Scene, Vector3 } from 'three'
+import { advanceTrack, createTrack, projectTrack, startTrack } from '../src/actionTrack.js'
 import { createMarker } from '../src/marker.js'
 import { createViewmodel } from '../src/viewmodel.js'
 import { session, advance, beginReload, shoot, switchSlot, devices, refill } from '../src/training.js'
@@ -186,7 +187,7 @@ test('at 1280 by 720 the side slot stays compact, and both grips keep the sightl
   }
 })
 
-test('blade wakes follow each tip and the chains keep a fixed pitch through a swing', () => {
+test('only the lead blade leaves a heavy wake, and both pendants retain their pitch', () => {
   const model = rig()
   const pair = model.group.getObjectsByProperty('name', 'Tide')
   const tracks = model.group.getObjectsByProperty('name', 'Wake')
@@ -201,10 +202,13 @@ test('blade wakes follow each tip and the chains keep a fixed pitch through a sw
     for (let i = 0; i < 2; i++) {
       const tool = pair[i],
         trail = tracks[i]
-      if (step > 1) assert.ok(trail.visible)
-      point.fromBufferAttribute(trail.geometry.attributes.position, 1).applyMatrix4(trail.matrixWorld)
-      reference.set(0, 0, -429).applyMatrix4(tool.matrixWorld)
-      assert.ok(reference.distanceTo(point) < 1e-5)
+      if (i === 0) assert.equal(trail.visible, false)
+      else {
+        if (step > 1) assert.ok(trail.visible)
+        point.fromBufferAttribute(trail.geometry.attributes.position, 1).applyMatrix4(trail.matrixWorld)
+        reference.set(0, 0, -429).applyMatrix4(tool.matrixWorld)
+        assert.ok(reference.distanceTo(point) < 1e-5)
+      }
       const chain = tool.getObjectByName('pendant')
       for (let j = 0; j < chain.count; j++) {
         const m = chain.instanceMatrix.array
@@ -216,4 +220,45 @@ test('blade wakes follow each tip and the chains keep a fixed pitch through a sw
   }
   model.update(0.02, 1, { slot: 3 })
   assert.ok(tracks.every((t) => !t.visible))
+})
+
+test('full inspection keeps the reticle clear through all three speeds, and a cut drops the old trail', () => {
+  const model = rig(),
+    q = createTrack(),
+    m = { slot: 3 }
+  const [left, right] = model.group.getObjectsByProperty('name', 'Tide')
+  const [still, wake] = model.group.getObjectsByProperty('name', 'Wake')
+  const point = new Vector3()
+  const dt = 1 / 120
+  let time = 0,
+    leftmost = 1,
+    highest = 0
+  const step = () => {
+    time += dt
+    advanceTrack(q, dt, () => {})
+    projectTrack(q, m)
+    model.update(dt, time, m)
+    model.group.updateMatrixWorld(true)
+  }
+  for (let tier = 1; tier <= 3; tier++) {
+    startTrack(q, 'inspect')
+    for (let k = 0; k < 180; k++) {
+      step()
+      if (time < 0.4) continue
+      assert.ok(wake.visible && !still.visible)
+      point.set(0, 0, -429).applyMatrix4(left.matrixWorld)
+      assert.ok(point.y < -0.22)
+      point.set(0, 0, -429).applyMatrix4(right.matrixWorld)
+      const x = point.x / -point.z
+      leftmost = Math.min(leftmost, x)
+      highest = Math.max(highest, point.y)
+      assert.ok(x > 0.12 && point.z < -0.65)
+    }
+  }
+  assert.ok(highest > 0.25 && leftmost < 0.23)
+  startTrack(q, 'light')
+  step()
+  assert.ok(!wake.visible)
+  for (let i = 0; i < 20; i++) step()
+  assert.ok(wake.visible)
 })

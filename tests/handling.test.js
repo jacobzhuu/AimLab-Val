@@ -19,8 +19,9 @@ import { session, shoot, advance, devices, beginReload, switchSlot, defaults } f
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, actual + ' vs ' + expected)
 const rad = Math.PI / 180
-const pose = { ads: 0, crouch: 0 }
+const pose = { slot: 1, ads: 0, crouch: 0 }
 const zero = { radius: 0, movement: 0, repeat: 0 }
+const baseline = { ...zero, radius: 0.25 * rad }
 
 test('16:10 laptop and 16:9 desktop give the same horizontal view, no zoom-dependent gain jump', () => {
   for (const aspect of [16 / 10, 16 / 9, 4 / 3]) {
@@ -42,31 +43,129 @@ test('scope transition reverses mid-way and finishes at a definite time', () => 
   close(transition(0, true, 0.16, 0.16), 1)
 })
 
-test('first tap has no accumulated spread, sustained input rises, then returns to exact original aim', () => {
+test('primary base spread affects sampling and projection but stays out of the error chart', () => {
+  const h = handling()
+  for (const [ads, crouch, degrees] of [
+    [0, 0, 0.25],
+    [0, 1, 0.21],
+    [1, 0, 0.157],
+    [1, 1, 0.13],
+    [0.5, 0.5, 0.18675],
+  ]) {
+    const error = dispersion(h, { slot: 1, ads, crouch }, true, speed(1), true)
+    close(error.radius, degrees * rad)
+    close(error.movement, 0)
+    close(error.repeat, 0)
+  }
+})
+
+test('primary camera pulse falls before the remaining burst error starts recovering', () => {
   const h = handling()
   const error = () => dispersion(h, pose, true, speed(1), true)
   const resting = offsets(h, 0, true)
-  assert.deepEqual(error(), zero)
-  let previous = 0
-  for (let i = 0; i < 12; i++) {
-    impulse(h, 1, 0, 0, () => 0.8)
-    h.time += devices[0].delay
-    const kick = offsets(h, 0, true)
-    assert.ok(kick.pitch > 0 && kick.dy > 0)
-    assert.ok(error().repeat >= previous)
-    previous = error().repeat
-    close(offsets(h, 1, true).dy, 0)
-  }
-  assert.ok(h.side > 0 && h.side < 1.6)
-  assert.deepEqual(offsets(h, 0, false), resting)
-  h.time = h.duration
+  assert.deepEqual(error(), baseline)
+  impulse(h, 1, 0, 0, () => 0.8)
+  const tap = offsets(h, 0, true)
+  close(tap.pitch / rad, 0.6683)
+  const first = error().repeat
+  assert.ok(first > 0)
+  h.time = 0.0465
+  close(offsets(h, 0, true).pitch / rad, 0.3583)
+  h.time = devices[0].delay
+  close(offsets(h, 0, true).pitch / rad, 0.0483)
+  close(error().repeat, first)
+  h.time = (0.114 + 0.375) / 2
+  close(recovery(h), 0.5)
+  assert.ok(error().repeat > 0 && error().repeat < first)
+  impulse(h, 1, 0, 0)
+  close(h.stack, 1.5)
+  assert.ok(h.rise > 0.105 && h.rise < 0.44)
+  h.time = 0.375
   close(recovery(h), 0)
-  assert.deepEqual(error(), zero)
+  assert.deepEqual(error(), baseline)
   assert.deepEqual(offsets(h, 0, true), resting)
   impulse(h, 1, 0, 0)
+  close(h.stack, 1)
+  assert.deepEqual(offsets(h, 0, true), tap)
   releaseKick(h)
-  assert.deepEqual(error(), zero)
-  assert.deepEqual(offsets(h, 0, true), resting)
+  assert.deepEqual(h, handling())
+})
+
+test('primary sustained response settles into bounded horizontal runs and reverses in either direction', () => {
+  for (const sign of [-1, 1]) {
+    const h = handling()
+    const random = () => (sign < 0 ? 0.2 : 0.8)
+    const direction = []
+    let previous = 0
+    for (let i = 0; i < 25; i++) {
+      impulse(h, 1, 0, 0, random)
+      h.time = devices[0].delay
+      const kick = offsets(h, 0, true)
+      const error = dispersion(h, pose, true, speed(1), true)
+      assert.ok(kick.pitch > 0 && kick.dy > 0)
+      assert.ok(error.repeat >= previous)
+      previous = error.repeat
+      close(offsets(h, 1, true).dy, 0)
+      close(offsets(h, 1, true).dx, 0)
+      close(kick.dx - kick.yaw, h.side * rad)
+      assert.ok(Math.abs(h.side) <= 1.54)
+      direction.push(Math.sign(h.side))
+    }
+    assert.deepEqual(direction.slice(0, 6), [0, 0, sign, sign, sign, sign])
+    assert.ok(direction.slice(6, 12).includes(-sign))
+    assert.ok(direction.slice(12, 18).includes(sign))
+    close(h.rise, 4.45)
+    close(previous, 0.75 * rad)
+  }
+})
+
+test('primary speed penalty ramps through walk and run, with a landing floor and an airborne cap', () => {
+  const h = handling()
+  const sample = (ratio, ground = true) => {
+    h.velocity = speed(1) * ratio
+    return dispersion(h, pose, ground, speed(1), true)
+  }
+  for (const [ratio, degrees] of [
+    [0.275, 0],
+    [0.3075, 0.4],
+    [0.34, 0.8],
+    [0.52, 3],
+    [0.76, 4.5],
+    [1, 6],
+    [1.1, 6],
+  ]) {
+    const error = sample(ratio)
+    close(error.movement, degrees * rad)
+    close(error.radius, baseline.radius + error.movement)
+  }
+  h.landing = 0.1
+  close(sample(0).movement, 2.5 * rad)
+  close(sample(1).movement, 6 * rad)
+  close(sample(0, false).movement, 10 * rad)
+})
+
+test('secondary retains its own response, and disabling errors hides both base and accumulated terms', () => {
+  const h = handling()
+  const side = { ...pose, slot: 2 }
+  assert.deepEqual(dispersion(h, side, true, speed(2), true), zero)
+  impulse(h, 1, 1, 1)
+  close(h.impulse, 0.62 * 0.8 * 0.88)
+  for (const state of [pose, side]) {
+    if (state.slot === 2) {
+      impulse(h, 2, 0, 0)
+      assert.ok(!h.primary)
+      close(h.stack, 0)
+      close(h.heat, 0.21)
+      close(h.duration, 0.3052)
+      close(dispersion(h, side, true, speed(2), true).radius, 1.35 * 0.21 ** 1.45 * rad)
+    }
+    assert.deepEqual(dispersion(h, state, false, speed(state.slot), false), zero)
+    assert.deepEqual(offsets(h, 0, false), offsets(handling(), 0, true))
+  }
+  h.time = h.duration
+  assert.deepEqual(dispersion(h, side, true, speed(2), true), zero)
+  impulse(h, 1, 0, 0)
+  close(h.stack, 1)
 })
 
 test('movement error follows actual speed rather than otherwise unsettled hand or jump poses', () => {
@@ -81,7 +180,7 @@ test('movement error follows actual speed rather than otherwise unsettled hand o
   }
   assert.ok(sample(0.15, 1).movement > 0)
   assert.ok(sample(0.071, 0).movement > 0)
-  assert.deepEqual(sample(0.003, 0), zero)
+  assert.deepEqual(sample(0.003, 0), baseline)
   assert.ok(h.velocity > 0 && h.velocity < run * deadzone)
   assert.ok(dispersion(h, pose, false, run, true).movement > 0)
   h.landing = 0.2
@@ -104,7 +203,7 @@ test('equal angular offsets stay circular and independent of aspect and zoom', (
 
 test('held input uses the same deadlines under 30 to 240 Hz, mixed intervals and between-frame taps', () => {
   for (const ads of [0, 1]) {
-    const period = devices[0].delay / (1 - 0.1 * ads)
+    const period = 1 / (ads ? 8.775 : 9.75)
     for (const pattern of [
       [1 / 30],
       [1 / 60],

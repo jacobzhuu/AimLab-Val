@@ -1,4 +1,4 @@
-import { samplePose, flourish } from './tideMotion.js'
+import { samplePose, flourish, clipLength, loosePose } from './tideMotion.js'
 import * as T from 'three'
 const { sin, cos, PI } = Math
 const { smoothstep } = T.MathUtils
@@ -319,15 +319,66 @@ function grasp(parent, right, buildPart, sweep, fabric) {
           [-2, -2, 9, 43],
           [0, 0, 78, 48, 46],
           [0, 0, 125, 52, 50],
-          [2, -6, 198, 59],
-          [2, -14, 310, 69, 72],
-          [5, -17, 455, 79],
-          [6, -21, 654, 85],
+          [2, -5, 151, 54, 52],
         ],
         24,
       ),
       skin,
     )
+  })
+  // Stitched bracer with flexible folds. The cuff and trim move with the
+  // forearm, including during the cross-body follow-through.
+  buildPart(sleeve, fabric, ({ piece }) => {
+    const cross = (z, r) => [0.01 * z, -0.037 * z, z, r, 0.97 * r]
+    piece(
+      sweep(
+        [
+          [126, 53],
+          [134, 57],
+          [151, 57],
+          [193, 62],
+          [204, 64],
+          [216, 62],
+          [255, 66],
+          [282, 69],
+          [330, 73],
+          [393, 80],
+          [412, 77],
+          [446, 81],
+          [525, 86],
+          [654, 91],
+        ].map(([z, r]) => cross(z, r)),
+        24,
+      ),
+      0x1d253d,
+    )
+    for (const [z, r, col, w] of [
+      [125, 54, 0x10182a, 15],
+      [140, 57, 0x365d79, 5],
+      [146, 58, 0x4ed4d6, 3],
+      [178, 61, 0x32425c, 9],
+      [202, 65, 0x101827, 7],
+      [328, 74, 0x32425c, 12],
+    ]) {
+      piece(sweep([cross(z, r - 2), cross(z + 1, r + 2), cross(z + w - 1, r + 2), cross(z + w, r)], 24), col)
+    }
+    for (let n = 0; n < 5; n++) {
+      const a = (n * 2 * PI) / 5
+      const cord = (z, r, offset, w) => [
+        0.01 * z + r * cos(a + offset),
+        -0.037 * z + 0.97 * r * sin(a + offset),
+        z,
+        w,
+      ]
+      piece(
+        sweep(
+          [cord(211, 64, 0, 1), cord(223, 64, 0.16, 4), cord(291, 69, 0.46, 5), cord(322, 73, 0.56, 1)],
+          8,
+        ),
+        0x45516e,
+      )
+      piece(sweep([cord(225, 64, 0, 1), cord(241, 66, 0.12, 2), cord(282, 69, 0.28, 1)], 8), 0x4b9aa9)
+    }
   })
   buildPart(sleeve, leather, ({ piece, box }) => {
     const band = (col, z1, z2, r, r2 = r) =>
@@ -359,7 +410,7 @@ function grasp(parent, right, buildPart, sweep, fabric) {
 // The strand connects recent positions of the moving edge in camera space.
 // Sampling by elapsed time makes its length independent of refresh rate.
 function createWake(group) {
-  const count = 20
+  const count = 32
   const geo = new T.BufferGeometry()
   const vertices = new T.BufferAttribute(new Float32Array(count * 6), 3).setUsage(T.DynamicDrawUsage)
   const coords = new T.BufferAttribute(new Float32Array(count * 4), 2).setUsage(T.DynamicDrawUsage)
@@ -391,8 +442,8 @@ function createWake(group) {
         float wash=sin(38.*st.x-7.*st.y);
         float streak=.84+.16*cos(117.*st.x+1.8*sin(st.y*7.));
         lip+=.36*exp(-abs(st.x-.64-.024*sin(st.y*7.))*122.);
-        vec3 light=vec3(.01,.26,1.)*(.51*c+.13*c*wash)*streak+vec3(.57,.95,1.)*lip;
-        gl_FragColor=vec4(light,life*life*strength);
+        vec3 light=vec3(.012,.33,1.)*(.28*st.x+.58*c+.13*c*wash)*streak+vec3(.61,.96,1.)*lip;
+        gl_FragColor=vec4(light,life*(.52+.48*life)*strength);
       }`,
   })
   const band = new T.Mesh(geo, material)
@@ -401,30 +452,70 @@ function createWake(group) {
   band.frustumCulled = false
   band.visible = false
   let last = -10,
-    n = 0
+    n = 0,
+    previousId
   const ages = new Float64Array(count),
     tip = new T.Vector3(),
-    base = new T.Vector3()
-  return (item, t, strength) => {
-    if (strength < 0.01 || !item.visible || t - last > 0.12) {
+    base = new T.Vector3(),
+    prev = new T.Vector3(),
+    pivot = new T.Vector3(),
+    prevQ = new T.Quaternion(),
+    q = new T.Quaternion()
+  const normal = new T.Vector3()
+  let width = 0
+  function row(index, at, center, orientation, radius) {
+    ages[index] = at
+    tip
+      .set(0, 0, -429 - radius)
+      .applyQuaternion(orientation)
+      .add(center)
+    base
+      .set(0, 0, -156 - radius)
+      .applyQuaternion(orientation)
+      .add(center)
+    // During a slash the edge often travels along its own axis. Give the
+    // luminous crest width normal to that axis, even when viewed edge-on.
+    if (width > 0) {
+      normal.set(0, 1, 0).applyQuaternion(orientation)
+      base.lerp(tip, 0.69).addScaledVector(normal, width)
+    }
+    vertices.setXYZ(index * 2, base.x, base.y, base.z)
+    vertices.setXYZ(index * 2 + 1, tip.x, tip.y, tip.z)
+  }
+  let oldRadius = 0
+  const current = new T.Vector3()
+  return (item, t, strength, id, radius, life, crest) => {
+    width = crest
+    if (strength < 0.01 || !item.visible || t - last > 0.12 || t < last || previousId !== id) {
       n = 0
       band.visible = false
     }
+    previousId = id
     if (strength < 0.01 || !item.visible) return
-    if (t - last >= 0.005) {
+    // Reconstruct arcs around the hand between frames. Interpolating tip
+    // positions instead would draw straight chords at high spin speeds.
+    current.set(0, 0, radius).applyQuaternion(item.quaternion).add(item.position)
+    const elapsed = t - last
+    const add = n ? Math.min(count - 1, Math.floor(elapsed * 180 + 1e-8)) : 1
+    if (add > 0) {
+      ages.copyWithin(add, 0, count - add)
+      vertices.array.copyWithin(6 * add, 0, (count - add) * 6)
+      for (let j = 1; j < add; j++) {
+        const f = j / add
+        pivot.lerpVectors(current, prev, f)
+        q.slerpQuaternions(item.quaternion, prevQ, f)
+        row(j, t - elapsed * f, pivot, q, radius + (oldRadius - radius) * f)
+      }
+      n = Math.min(count, n + add)
       last = t
-      ages.copyWithin(1, 0, count - 1)
-      vertices.array.copyWithin(6, 0, count * 6 - 6)
-      ages[0] = t
-      n = Math.min(n + 1, count)
+      prev.copy(current)
+      prevQ.copy(item.quaternion)
+      oldRadius = radius
     }
-    tip.set(0, 0, -429).applyQuaternion(item.quaternion).add(item.position)
-    base.set(0, 0, -156).applyQuaternion(item.quaternion).add(item.position)
-    vertices.setXYZ(0, base.x, base.y, base.z)
-    vertices.setXYZ(1, tip.x, tip.y, tip.z)
+    row(0, t, current, item.quaternion, radius)
     let rows = 0
     for (; rows < n; rows++) {
-      const k = (t - ages[rows]) / 0.134
+      const k = (t - ages[rows]) / life
       coords.setXY(2 * rows, 0, k)
       coords.setXY(2 * rows + 1, 1, k)
       if (k >= 1) {
@@ -483,6 +574,8 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
     aim = new T.Vector3(),
     turn = new T.Quaternion()
   const axis = new T.Vector3(),
+    pivot = new T.Vector3(),
+    loose = new Float64Array(4),
     pose = new Float64Array(6)
   const rad = PI / 180
   function update(t, m, examine, roll, phase, custom) {
@@ -499,25 +592,33 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
     } = m
     const side = m.tideSide ?? Math.sign(swing)
     let name = m.tideClip ?? (cut ? 'light' : inspect ? 'inspect' : '')
-    if (name === 'light') name = heavy ? 'heavy' : side > 0 ? 'right' : 'left'
+    if (name === 'light') name = heavy ? 'heavy' : m.tideStroke === 2 ? 'flat' : side > 0 ? 'right' : 'left'
     const u = m.tidePhase ?? (cut || inspect)
+    const age = u * clipLength(name)
     const draw = name === 'draw',
       show = name === 'inspect',
-      both = name === 'heavy'
-    const check = show ? smoothstep(u, 0, 0.12) * (1 - smoothstep(u, 0.87, 1)) : 0
+      power = name === 'heavy'
+    const check = show ? smoothstep(u, 0, 0.72) : 0
     for (let i = 0; i < 2; i++) {
       const h = hands[i],
         { hand, sleeve } = h,
         sign = i ? 1 : -1
       const tool = tools[i],
         item = tool.node
-      const attack = both || name === (i ? 'right' : 'left')
+      const attack = i ? power || name === 'right' || name === 'flat' : name === 'left'
       const spin = flourish(name, i, u)
       const float = sin(PI * spin)
-      const fade = draw || show || both || attack ? 0.17 : 1
+      const fade = name ? 0.17 : 1
       const gait = sin(phase + sign * 0.55) * moving * fade
       const breath = sin(2.62 * t + sign * 0.53) * fade
       samplePose(name, i, u, pose)
+      loosePose(name, i, u, m.tideTurns ?? 0, loose)
+      const release = loose[3]
+      if (show && i) {
+        pose[0] += check * 8 * cos(loose[0])
+        pose[1] += check * 9 * sin(loose[0])
+        pose[5] += check * 6 * sin(loose[0] - 0.5)
+      }
       const drop = draw ? 0 : swap
       const a = (pose[3] - gait * 2.2 + breath * 1.3 - sign * swayX * 2) * rad
       const e = (pose[4] + gait * 1.6) * rad
@@ -529,6 +630,8 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
       if (h.lastSerial !== m.tideId) {
         h.blend = h.lastSerial !== -1 && t - h.lastTime < 0.095 && !!h.previous && h.previous !== 'draw'
         if (h.blend) {
+          h.fromAnchor = h.anchorMix ?? 0
+          h.fromOpen = h.fingers.morphTargetInfluences[0]
           h.p.copy(hand.position)
           h.q.copy(hand.quaternion)
           h.tp.copy(item.position)
@@ -536,7 +639,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         }
         h.lastSerial = m.tideId
       }
-      const fadeIn = h.blend && name ? smoothstep(u * (show ? 3.2 : both ? 0.86 : 0.46), 0, 0.078) : 1
+      const fadeIn = h.blend && name ? smoothstep(age, 0, power ? 0.099 : 0.082) : 1
       h.lastTime = t
       h.previous = name
       hand.position.set(
@@ -554,33 +657,79 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
       hand.scale.setScalar(i ? 0.946 : 0.932)
       item.position.copy(hand.position)
       item.quaternion.copy(hand.quaternion)
-      h.fingers.morphTargetInfluences[0] = float
       if (spin) {
-        // Two independent tosses. The pivot is above the palm, with a
+        // The two draw gestures overlap. The pivot is above the palm, with a
         // shallow forward arc. The hands follow through, then close again.
         axis.set(sign * 0.07, 0.105, 1).normalize()
         turn.setFromAxisAngle(axis, sign * 2 * PI * spin)
         item.quaternion.premultiply(turn)
-        item.position.x -= sign * float * (show ? 37 : 19)
-        item.position.y += float * (show ? 118 : 62)
-        item.position.z -= float * (show ? 82 : 46)
-        hand.position.y -= float * (show ? 71 : 44)
+        item.position.x -= sign * float * 19
+        item.position.y += float * 62
+        item.position.z -= float * 46
+        hand.position.y -= float * 44
         hand.rotateZ(-sign * float * 0.38)
       }
+      // The right blade traces a tilted circle around a nearly stationary
+      // fist. The left stays low throughout inspection. Attacks can instead
+      // pay out chain and swing past the wrist.
+      let radius = release * loose[2]
+      if (release > 0) {
+        const a = loose[0],
+          e = loose[1]
+        X.set(cos(a) * cos(e), sin(a) * cos(e), sin(e))
+        Y.set(-sin(a), cos(a), 0)
+        Z.set(-cos(a) * sin(e), -sin(a) * sin(e), cos(e))
+        turn.setFromRotationMatrix(M.makeBasis(X, Y, Z))
+        item.quaternion.slerp(turn, release)
+        item.rotateZ(release * (show ? 0.2 + 0.12 * sin(a) : -0.19 * sign))
+        aim.set(0, 0, -radius).applyQuaternion(item.quaternion)
+        item.position.add(aim)
+      }
+      let anchorMix = show ? release : smoothstep(radius, 42, 124)
+      let open = float + release * (show ? 0.095 : 0.15)
       if (fadeIn < 1) {
         hand.position.lerp(h.p, 1 - fadeIn)
         hand.quaternion.slerp(h.q, 1 - fadeIn)
         item.position.lerp(h.tp, 1 - fadeIn)
         item.quaternion.slerp(h.tq, 1 - fadeIn)
+        anchorMix += (h.fromAnchor - anchorMix) * (1 - fadeIn)
+        open += (h.fromOpen - open) * (1 - fadeIn)
+        radius *= fadeIn
       }
-      const center = both ? 0.398 : 0.326
-      const slice = attack
-        ? smoothstep(u, center - 0.175, center - 0.028) * (1 - smoothstep(u, center + 0.1, center + 0.32))
-        : 0
-      const strength = attack ? Math.max(0.014, slice * (both ? 1.23 : 1)) : float * (draw ? 0.58 : 0.41)
+      h.anchorMix = anchorMix
+      h.fingers.morphTargetInfluences[0] = open
+      const center = power ? 0.3 : 0.18
+      const slice =
+        smoothstep(age, center - 0.088, center - 0.012) *
+        (1 - smoothstep(age, center + 0.104, center + 0.259))
+      const reel = power
+        ? smoothstep(age, 0.95, 1.13) * (1 - smoothstep(age, 1.49, 1.644))
+        : smoothstep(age, 0.58, 0.737) * (1 - smoothstep(age, 0.967, 1.071))
+      const orbit = show && i
+      const strength = attack
+        ? Math.max(0.013, slice * (power ? 1.52 : 1.27), reel * 0.83)
+        : orbit
+          ? release * (0.41 + 0.106 * (m.tideRate ?? 0))
+          : float * 0.58
       item.visible = !custom.children.length
-      if (item.visible) tool.hang(t, strength, swayX, check, sign)
-      wakes[i](item, t, strength)
+      if (item.visible) {
+        if (anchorMix > 0)
+          pivot
+            .set(0, 0, 124)
+            .applyQuaternion(item.quaternion)
+            .add(item.position)
+            .lerp(hand.position, anchorMix)
+        tool.hang(t, strength, swayX, check, sign, anchorMix > 0 ? pivot : undefined)
+      }
+      wakes[i](
+        item,
+        t,
+        strength,
+        m.tideId,
+        radius,
+        orbit ? 0.138 : 0.166,
+        attack && age < center + 0.47 ? (power ? 112 : 85) * sign : 0,
+      )
       if (i) {
         custom.position.copy(item.position)
         custom.quaternion.copy(item.quaternion)
@@ -589,7 +738,8 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         .set(i ? -7 : 19, i ? 60 : 12, i ? 29 : 69)
         .applyQuaternion(hand.quaternion)
         .add(hand.position)
-      aim.set(sign * 571, i ? -367 : -408, -199).sub(sleeve.position)
+      const across = attack ? smoothstep(-sign * hand.position.x, 0, 410) : 0
+      aim.set(sign * (571 - 423 * across), (i ? -367 : -408) - 198 * across, -199).sub(sleeve.position)
       sleeve.scale.set(0.96, 0.96, Math.max(0.93, aim.length() / 620))
       sleeve.quaternion.setFromUnitVectors(along, aim.normalize())
       sleeve.rotateZ(sign * 0.4)

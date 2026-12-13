@@ -1549,19 +1549,54 @@ function makePulse(parent) {
       life = 1
       burst.rotation.z = Math.random() * PI
     },
-    update(dt, ads, compact, visible) {
+    update(dt, ads, compact, visible, shotAge, crimson) {
       if (!visible) life = 0
+      if (life && !compact && Number.isFinite(shotAge)) {
+        // Keep the white accent short. Only the soft fringe lasts beyond it.
+        life = 1 - smoothstep(shotAge, 0.013, 0.083)
+      }
       flash.visible = life > 0
       if (life <= 0) return
       // A brief accent on the first displayed frame, clear of the center dot.
       const size = compact ? 0.69 : 1 - 0.32 * ads
-      sprite.scale.setScalar(325 * life * size)
+      // Restrict the rose-colored fringe to the red crystal finish.
+      sprite.material.color.setHex(crimson ? 0xff456d : 0xffffff)
+      mat.color.setHex(crimson ? 0xff95be : 0xffffff)
+      sprite.scale.setScalar((crimson ? 427 : 325) * life * size)
       sprite.material.opacity = life * (1 - 0.24 * ads)
       burst.scale.set(size, size, size * (0.7 + 0.3 * life))
-      mat.opacity = sprite.material.opacity
-      life = Math.max(0, life - dt / 0.042)
+      mat.opacity = compact ? sprite.material.opacity : sprite.material.opacity * life
+      if (compact || !Number.isFinite(shotAge)) life = Math.max(0, life - dt / 0.042)
     },
   }
+}
+
+// The project recording shows two distinct timescales: a sharp dip under
+// the flash, then a diagonal sweep strongest on the camera-side ornament.
+// Evaluate from simulation age, so a long frame cannot weaken a new pulse.
+const sweepAt = (t) => smoothstep(t, 0.003, 0.095) * (1 - smoothstep(t, 0.104, 0.202))
+function primaryResponse(group, { shotAge: t, shotGap = Infinity, shotLean = 0 }, ads, offAxis) {
+  if (!(t >= 0 && t < 0.315)) return
+  const snap = 1 - smoothstep(t, 0.005, 0.062)
+  // Carry only the live part of the preceding sweep. The extra movement
+  // on close repeats is bounded even over a long uninterrupted sequence.
+  const sweep = sweepAt(t) + sweepAt(t + shotGap)
+  const chain = 1 - smoothstep(shotGap, 0.102, 0.253)
+  const follow = chain * smoothstep(t, 0.012, 0.064) * (1 - smoothstep(t, 0.068, 0.124))
+  const pressure = smoothstep(t, 0.002, 0.057) * (1 - smoothstep(t, 0.202, 0.315))
+  const settle = smoothstep(t, 0.077, 0.18) * (1 - smoothstep(t, 0.205, 0.311))
+  const drift = clamp(shotLean, -1, 1) * chain * (1 - smoothstep(t, 0.098, 0.255))
+  const { position, rotation } = group
+  position.x += offAxis * (-0.0015 * snap + 0.01 * sweep + 0.017 * follow + 0.006 * drift)
+  position.y -= offAxis * (0.008 * snap + 0.006 * pressure + 0.008 * settle + 0.002 * follow)
+  position.z += offAxis * (0.012 * snap + 0.013 * sweep + 0.026 * follow)
+  rotation.x -= offAxis * (0.006 * snap + 0.001 * sweep + 0.004 * settle + 0.005 * follow)
+  rotation.y += offAxis * (0.002 * snap - 0.002 * sweep - 0.005 * follow - 0.017 * drift)
+  rotation.z += offAxis * (-0.008 * snap - 0.007 * sweep + 0.017 * follow - 0.033 * drift)
+  // When centered, use depth and a slight pitch only. Moving the camera
+  // and the sight laterally here would double the apparent aim response.
+  position.z += ads * (0.011 * snap + 0.005 * sweep + 0.002 * pressure)
+  rotation.x += ads * (0.007 * snap + 0.002 * sweep)
 }
 
 export function createViewmodel() {
@@ -1684,7 +1719,8 @@ export function createViewmodel() {
     const roll = examine * sin(inspect * PI * 2.3 - 0.5)
     const sway = offAxis * (1 - examine) * (1 - swap)
     const side = (left ? -1 : 1) * sway
-    const kick = recoil * (1 - 0.58 * ads)
+    const timedPrimary = carrier.visible && motion.shotAge !== undefined
+    const kick = timedPrimary ? 0 : recoil * (1 - 0.58 * ads)
     const dip = land * (0.2 + 1.16 * sin(2 * PI * (1 - land))) * sway
     // Preserve the original centered view while giving each tool a distinct
     // idle balance. A swap travels below the frame before changing silhouette.
@@ -1751,6 +1787,7 @@ export function createViewmodel() {
         (0.014 * swayX + 0.018 * strafe) * side,
       'YXZ',
     )
+    if (timedPrimary) primaryResponse(group, motion, ads, offAxis)
     group.position.y -= 0.56 * drop
     group.rotation.x -= 0.16 * drop
     // The two free hands are animated in camera space, outside the carrier.
@@ -1770,7 +1807,7 @@ export function createViewmodel() {
       lit(elapsed, recoil)
     }
     if (isGrove) animateGrove(elapsed, recoil, examine, charge)
-    pulse.update(dt, ads, compact, !relay && !blades && swap < 0.58)
+    pulse.update(dt, ads, compact, !relay && !blades && swap < 0.58, motion.shotAge, isGrove)
     glow.color.setScalar(1 + 0.05 * cos(elapsed * 3) + recoil * 0.6 - 0.52 * reach)
   }
   update(0, 0)

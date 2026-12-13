@@ -55,7 +55,7 @@ const helpers = [
   ['Space', '跳跃'],
   ['左键', '发射'],
   ['右键', '开镜 / 特殊动作'],
-  ['Y', '检视'],
+  ['Y', '检视 · 连按加速'],
   ['R', '重新装填'],
   ['1 2 3', '切换装备'],
   ['G', '放下装备'],
@@ -317,7 +317,7 @@ export function createHUD(settings) {
       ${range('开镜倍率系数', 'adsScale', 0.1, 2, 0.001)}
       ${row('开镜方式', options('toggleADS', ['按住', '切换']))}
       ${row('鼠标滚轮', options('wheelJump', ['切换装备', '下滚跳', '上滚跳']))}
-      ${row('移动与连发误差', options('error', ['关闭', '开启']))}
+      ${row('射击误差与后坐力', options('error', ['关闭', '开启']))}
       ${range('游戏音量', 'volume', 0, 100)}
       ${row('画面质量', options('quality', ['流畅', '均衡', '高清']))}
       </div><div>

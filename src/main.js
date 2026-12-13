@@ -68,7 +68,10 @@ import {
 const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
-    const current = localStorage.getItem('indoor.v8.' + key) ?? localStorage.getItem('indoor.v7.' + key)
+    const current =
+      localStorage.getItem('indoor.v9.' + key) ??
+      localStorage.getItem('indoor.v8.' + key) ??
+      localStorage.getItem('indoor.v7.' + key)
     const previous =
       key === 'settings' && current === null
         ? (localStorage.getItem('indoor.v6.settings') ??
@@ -82,7 +85,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v8.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v9.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -136,6 +139,9 @@ async function boot() {
     ads: 0,
     airborne: 0,
     recoil: 0,
+    shotAge: Infinity,
+    shotGap: Infinity,
+    shotLean: 0,
     reload: 0,
     charge: 1,
     slot: 1,
@@ -251,6 +257,9 @@ async function boot() {
       land: 0,
       ads: 0,
       recoil: 0,
+      shotAge: Infinity,
+      shotGap: Infinity,
+      shotLean: 0,
       airborne: 0,
       swayX: 0,
       swayY: 0,
@@ -862,7 +871,7 @@ async function boot() {
     if (k === 'KeyY' && !s.reload && !swapTime && !skillsNow.lock && !skillsNow.armed) {
       aim = false
       if (s.slot === 3) {
-        if (!s.cooldown && !fireHeld && !heavyHeld) startTrack(tide, 'inspect')
+        if (!s.cooldown && !fireHeld && !heavyHeld) startTrack(tide, 'inspect', tideCue)
       } else {
         motion.inspect = 0.001
         sound.play('inspect', { slot: s.slot })
@@ -933,6 +942,8 @@ async function boot() {
   }
   function resetAim() {
     releaseKick(control)
+    motion.shotAge = motion.shotGap = Infinity
+    motion.shotLean = 0
     control.adsProgress = motion.ads = 0
     syncCamera()
   }
@@ -965,7 +976,11 @@ async function boot() {
   function tideCue(name, side, clip) {
     const pan = side * mirror()
     if (name !== 'contact') {
-      sound.play(name, { pan: pan * (name === 'tideLight' || name === 'tideHeavy' ? 0.48 : 0.35) })
+      sound.play(name, {
+        pan: pan * (name === 'tideCatch' ? 0.35 : 0.46),
+        tier: tide.tier || 1,
+        level: name === 'tideOrbit' ? 0.72 : 1,
+      })
       return
     }
     if (s.slot !== 3 || skillsNow.armed || s.finished) return
@@ -1042,7 +1057,9 @@ async function boot() {
     for (let n = 0; n < count; n++) {
       const phi = offset + n * 2.4
       const extra = n ? (storm ? 0.061 : 0.033) * (0.6 + Math.random() * 0.4) : 0
-      const spread = storm ? extra : Math.sqrt(Math.random()) * error.radius + extra
+      const spread = storm
+        ? extra
+        : (s.slot === 1 ? Math.random() ** 0.76 : Math.sqrt(Math.random())) * error.radius + extra
       const { dx, dy } = projectError(
         camera,
         kick.dx + spread * Math.cos(phi),
@@ -1069,6 +1086,11 @@ async function boot() {
       // Record the error that was actually sampled, before adding this impulse.
       hud.sample(error)
       if (settings.error) impulse(control, s.slot, motion.ads, motion.crouch)
+      if (s.slot === 1) {
+        motion.shotGap = motion.shotAge
+        motion.shotAge = 0
+        motion.shotLean = settings.error ? control.side / 1.54 : 0
+      }
       syncCamera()
     }
     if (storm) {
@@ -1305,6 +1327,7 @@ async function boot() {
   function simulate(dt) {
     timers(dt)
     clock += dt
+    motion.shotAge += dt
     control.time += dt
     swapTime = Math.min(s.cooldown, Math.max(0, swapTime - dt))
     motion.swap = Math.sin((swapTime / devices[s.slot - 1].equip) * 2.22)
@@ -1329,7 +1352,7 @@ async function boot() {
       }
     }
     if (s.slot !== 3 && motion.inspect) motion.inspect += dt / 1.7
-    if (motion.inspect >= 1 || aim || s.reload) motion.inspect = 0
+    if (s.slot !== 3 && (motion.inspect >= 1 || aim || s.reload)) motion.inspect = 0
     motion.reload = s.reload ? 1 - s.reload / devices[s.slot - 1].refill : 0
     motion.recoil = math.damp(motion.recoil, 0, 19, dt)
     field.update(dt, clock, s.elapsed)
@@ -1345,7 +1368,7 @@ async function boot() {
   }
   function repeatAction() {
     if (tide.queue === 'inspect' && !fireHeld && !heavyHeld) {
-      startTrack(tide, 'inspect')
+      startTrack(tide, 'inspect', tideCue)
     } else fire(tide.queue ? tide.queue === 'heavy' : heavyHeld)
   }
   function playTo(now) {
@@ -1359,6 +1382,7 @@ async function boot() {
       const frozen = tide.clip && s.slot === 3 ? s.cooldown : 0
       timers(delta - 0.15)
       if (frozen && tide.clip) s.cooldown = frozen
+      motion.shotAge += delta - 0.15
       control.time += delta - 0.15
     }
     playInterval(Math.min(delta, 0.15), simulate, untilReady, repeatAction)

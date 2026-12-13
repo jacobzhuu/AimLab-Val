@@ -10,14 +10,15 @@ import {
   startCasting,
   advanceCasting,
   tideTimings,
+  orbitRates,
 } from '../src/actionTrack.js'
-import { samplePose, flourish } from '../src/tideMotion.js'
+import { samplePose, flourish, loosePose } from '../src/tideMotion.js'
 import { playInterval } from '../src/handling.js'
 import { skillState, dashStep, trigger, dashDistance, dashDuration, dashWindow } from '../src/controller.js'
 
 test('held animations follow the same beats at 30 to 240Hz and on mixed frames', () => {
   for (const name of ['light', 'heavy']) {
-    const { duration, contact } = tideTimings[name]
+    const { ready: duration, contact } = tideTimings[name]
     for (const frame of [[1 / 30], [1 / 60], [1 / 120], [1 / 144], [1 / 240], [0.044, 0.014, 0.021, 0.085]]) {
       const q = createTrack()
       let wait = startTrack(q, name),
@@ -43,7 +44,7 @@ test('held animations follow the same beats at 30 to 240Hz and on mixed frames',
       crossings.forEach(([t, side], i) => {
         assert.ok(Math.abs(t - contact - i * duration) < 1e-8)
         assert.ok(Math.abs(t - cues[i] - 0.07) < 1e-8)
-        assert.equal(side, name === 'heavy' || i % 2 === 0 ? 1 : -1)
+        assert.equal(side, name === 'heavy' || i % 3 !== 1 ? 1 : -1)
       })
     }
   }
@@ -71,36 +72,67 @@ test('switching mid-gesture cancels all future cues and a new gesture starts on 
   advanceTrack(q, 0.14, cue)
   projectTrack(q, m)
   assert.equal(m.tideClip, 'light')
-  assert.ok(Math.abs(m.tidePhase - 0.14 / 0.46) < 1e-8)
+  assert.ok(Math.abs(m.tidePhase - 0.14 / tideTimings.light.duration) < 1e-8)
 })
-test('the animated edges cross the sightline on the contact frame and the heavy gesture forms an X', () => {
-  const deg = Math.PI / 180
-  for (const clip of ['right', 'left', 'heavy']) {
-    const timing = tideTimings[clip === 'heavy' ? 'heavy' : 'light']
-    const slopes = []
-    for (const i of clip === 'heavy' ? [0, 1] : [Number(clip === 'right')]) {
-      const [x, y, z, a, e] = samplePose(clip, i, timing.contact / timing.duration, [])
-      const dx = Math.cos(a * deg) * Math.sin(e * deg),
-        dy = Math.sin(a * deg) * Math.sin(e * deg)
-      const d = -x / dx
-      assert.ok(d > 150 && d < 415)
-      assert.ok(Math.abs(y + d * dy) < 7)
-      assert.ok(z < -600)
-      slopes.push(dy / dx)
-    }
-    if (clip === 'heavy') assert.ok(slopes[0] * slopes[1] < -0.25)
+test('a diagonal pair, a horizontal pass and a single heavy stroke cross the sightline on contact', () => {
+  const slopes = []
+  for (const name of ['right', 'left', 'flat', 'heavy']) {
+    const index = Number(name !== 'left')
+    const timing = tideTimings[name === 'heavy' ? 'heavy' : 'light']
+    const u = timing.contact / timing.duration
+    const [x, y, z] = samplePose(name, index, u, [])
+    const [a, e, r, w] = loosePose(name, index, u, 0, [])
+    assert.equal(w, 1)
+    const dx = Math.cos(a) * Math.sin(e),
+      dy = Math.sin(a) * Math.sin(e)
+    const dist = -x / dx - r
+    assert.ok(dist > 156 && dist < 429)
+    assert.ok(Math.abs(y + (dist + r) * dy) < 3)
+    assert.ok(z < -600)
+    const offhand = samplePose(name, 1 - index, u, [])
+    assert.ok(offhand[1] < -495)
+    assert.equal(loosePose(name, 1 - index, u, 0, [])[3], 0)
+    slopes.push(dy / dx)
+  }
+  assert.ok(slopes[0] > 0.3 && slopes[1] < -0.3 && Math.abs(slopes[2]) < 0.06 && slopes[3] < -0.45)
+})
+test('the follow-through can play out or be interrupted at the next input, with just one contact', () => {
+  for (const clip of ['light', 'heavy']) {
+    const q = createTrack()
+    const cues = []
+    const log = (event) => cues.push(event)
+    const ready = startTrack(q, clip)
+    advanceTrack(q, ready, log)
+    assert.equal(q.clip, clip)
+    assert.equal(cues.filter((n) => n === 'contact').length, 1)
+    assert.ok(!cues.includes('tideCatch'))
+    startTrack(q, 'inspect')
+    advanceTrack(q, 5, log)
+    assert.equal(q.clip, 'inspect')
+    assert.ok(!cues.includes('tideCatch'))
+    startTrack(q, clip)
+    advanceTrack(q, 2, log)
+    assert.equal(cues.filter((n) => n === 'tideCatch').length, 1)
+    assert.equal(cues.filter((n) => n === 'contact').length, 2)
+    assert.equal(q.clip, '')
   }
 })
-test('inspection turns each ornament separately and brings the pair back to rest', () => {
-  let turns = [false, false]
-  for (let frame = 0; frame < 500; frame++) {
+test('inspection holds a steady left wrist, right prop circles continuously with a short chain and no toss', () => {
+  let last = 0,
+    rotated = 0
+  for (let frame = 0; frame <= 500; frame++) {
     const p = frame / 500
-    const l = flourish('inspect', 0, p),
-      r = flourish('inspect', 1, p)
-    if (l > 0) turns[0] = true
-    if (r > 0) turns[1] = true
-    assert.ok(!l || !r)
-    for (const clip of ['light', 'heavy', 'draw', 'inspect', 'right', 'left']) {
+    assert.equal(flourish('inspect', 0, p), 0)
+    assert.equal(loosePose('inspect', 0, 1, p, [])[3], 0)
+    const [a, e, r, w] = loosePose('inspect', 1, 1, p, [])
+    assert.ok(e > 0 && w === 1 && r > 140 && r < 163)
+    if (frame > 0) {
+      const d = Math.atan2(Math.sin(a - last), Math.cos(a - last))
+      assert.ok(d > 0 && d < 0.03)
+      rotated += d
+    }
+    last = a
+    for (const clip of ['right', 'left', 'flat', 'heavy', 'draw', 'inspect']) {
       for (const i of [0, 1]) {
         const pose = samplePose(clip, i, p, [])
         assert.ok(pose.every(Number.isFinite))
@@ -108,12 +140,60 @@ test('inspection turns each ornament separately and brings the pair back to rest
       }
     }
   }
-  assert.ok(turns.every(Boolean))
+  assert.ok(Math.abs(rotated - 2 * Math.PI) < 1e-9)
   for (const i of [0, 1]) {
-    for (const clip of ['heavy', 'right', 'left', 'draw', 'inspect']) {
-      assert.deepEqual(samplePose(clip, i, 1, []), samplePose('idle', i, 0, []))
+    const rest = samplePose('idle', i, 0, [])
+    for (const clip of ['heavy', 'right', 'left', 'flat', 'draw']) {
+      const end = samplePose(clip, i, 1, [])
+      for (const [k, v] of end.entries()) assert.ok(Math.abs((v - rest[k]) % (k === 3 ? 360 : 1000)) < 1e-8)
     }
+    assert.notDeepEqual(samplePose('inspect', i, 1, []), rest)
   }
+})
+test('Y increases spin rate without a pose jump or restart, independent of frame rate, until interrupted', () => {
+  const results = []
+  for (const fps of [30, 60, 120, 144, 240]) {
+    const q = createTrack(),
+      m = {},
+      cues = []
+    const log = (e) => cues.push(e)
+    const run = (seconds) => {
+      for (let i = 0; i < seconds * fps; i++) advanceTrack(q, 1 / fps, log)
+    }
+    assert.equal(startTrack(q, 'inspect', log), 0)
+    run(6)
+    assert.equal(q.clip, 'inspect')
+    const id = q.serial
+    for (const tier of [2, 3, 3]) {
+      const { time, turns, rate } = q
+      startTrack(q, 'inspect', log)
+      assert.equal(q.tier, tier)
+      assert.equal(q.serial, id)
+      assert.equal(q.time, time)
+      assert.equal(q.turns, turns)
+      assert.equal(q.rate, rate)
+      run(1)
+      assert.ok(Math.abs(q.rate - orbitRates[tier]) < 0.00001)
+    }
+    projectTrack(q, m)
+    assert.equal(m.tidePhase, 1)
+    assert.equal(m.tideTurns, q.turns)
+    assert.equal(cues.filter((n) => n === 'tideBoost').length, 2)
+    assert.equal(cues.filter((n) => n === 'tideOrbit').length, Math.floor(q.turns + 0.5))
+    results.push(q.turns)
+    startTrack(q, 'heavy', log)
+    run(1)
+    assert.equal(q.turns, 0)
+    assert.equal(q.tier, 0)
+    assert.equal(cues.at(-1), 'contact')
+    startTrack(q, 'inspect', log)
+    assert.equal(q.tier, 1)
+    cancelTrack(q)
+    run(1)
+    assert.equal(q.time, 0)
+    assert.equal(q.tier, 0)
+  }
+  assert.ok(Math.max(...results) - Math.min(...results) < 1e-8)
 })
 test('summon, last release and stow leave no stray flight states, and re-equipping is shorter', () => {
   const m = {},

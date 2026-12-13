@@ -90,3 +90,62 @@ test('secondary and melee cannot inherit a fading primary ADS transform', () => 
     assert.ok(prop.group.position.distanceTo(initial) < 1e-9)
   }
 })
+
+// Measure image-space displacement at two depths. Simulated input, a fixed
+// camera and a frozen idle phase isolate the motion of the prop itself.
+test('primary flash dips immediately, travels diagonally on a repeat and settles without drift', () => {
+  const prop = createRig()
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
+  const sample = (shotAge, shotGap = Infinity, shotLean = 0, fps = 60) => {
+    prop.update(1 / fps, 0, { shotAge, shotGap, shotLean })
+    prop.group.updateMatrixWorld(true)
+    const project = (x, y, z) => {
+      const p = new Vector3(x, y, z).applyMatrix4(prop.group.matrixWorld).project(camera)
+      return [640 * p.x, -360 * p.y]
+    }
+    return [...project(0, 0, -660), ...project(-70, 25, 206)]
+  }
+  const rest = sample(Infinity)
+  const offset = (...args) => sample(...args).map((v, i) => v - rest[i])
+  const initial = offset(0.015)
+  assert.ok(initial[1] > 4 && initial[1] < 8)
+  assert.ok(initial[3] > 9 && initial[3] < 16)
+  const tap = offset(0.067)
+  const gap = 1 / 9.75
+  const follow = offset(0.067, gap)
+  assert.ok(tap[2] > initial[2] && tap[2] < 22)
+  assert.ok(follow[2] > 48 && follow[2] < 65)
+  assert.ok(follow[3] > 19 && follow[3] < 35)
+  assert.ok(follow[0] < follow[2] * 0.46 && follow[1] < follow[3] * 0.5)
+  assert.ok(offset(0.067, gap, -1)[0] < offset(0.067, gap, 1)[0])
+  assert.ok(Math.abs(offset(0.205, gap)[2]) < 2 && offset(0.205, gap)[3] > 8)
+  assert.deepEqual(sample(0.315, gap, -1), rest)
+  assert.deepEqual(sample(0.067, 0.35), sample(0.067))
+  for (const fps of [30, 60, 120, 144, 240]) assert.deepEqual(offset(0.067, gap, 0, fps), follow)
+})
+
+test('a timed primary impulse preserves scoped centering and does not move other slots', () => {
+  const prop = createRig()
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
+  const impulse = { recoil: 1, shotAge: 0.014, shotGap: 0.103, shotLean: -1 }
+  for (const skin of [0, 1, 2]) {
+    prop.setIvory(skin)
+    for (const shotAge of [0, 0.015, 0.067, 0.18, 0.3]) {
+      prop.update(1 / 60, 0, { ...impulse, ads: 1, shotAge })
+      prop.group.updateMatrixWorld(true)
+      assert.equal(prop.group.position.x, 0)
+      assert.equal(prop.group.rotation.y, 0)
+      assert.equal(prop.group.rotation.z, 0)
+      const top = nearestEdge(prop.group, camera)
+      assert.ok(top > 0.065 && top < 0.078, 'scope clearance ' + top)
+    }
+  }
+  for (const slot of [2, 3]) {
+    prop.update(1 / 60, 0, { slot, recoil: 1 })
+    const base = prop.group.position.clone()
+    const rotation = prop.group.quaternion.clone()
+    prop.update(1 / 60, 0, { slot, ...impulse })
+    assert.ok(prop.group.position.equals(base))
+    assert.ok(prop.group.quaternion.equals(rotation))
+  }
+})

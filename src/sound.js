@@ -6,26 +6,33 @@ function air(at, rise, decay, gain, bass, treble, start = 0.32, end = 0.26) {
 
 // A few loosely coupled, inharmonic resonances and a much smaller rebound.
 // One sound buffer, so even fast alternating gestures use one voice each.
-function links(at, gain, pitch = 1) {
+function links(at, gain, pitch = 1, ring = 0.055) {
   return [
     [at, -8700, 0.13 * gain, 0.008, 2200],
     [at, 2467 * pitch, 0.032 * gain, 0.04],
     [at + 0.001, 4079 * pitch, 0.018 * gain, 0.023],
     [at + 0.018, -6400, 0.085 * gain, 0.009, 1300],
-    [at + 0.02, 1887 * pitch, 0.023 * gain, 0.055],
+    [at + 0.02, 1887 * pitch, 0.023 * gain, ring],
   ]
 }
 
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
 // Negative Hz selects filtered noise. All times are in seconds.
 const cues = {
+  // Separate the click, short pressure wave, glass partials and rebound.
+  // Keep the low frequencies clear of the next pulse, even during a hold.
   pulse: [
-    [0, -6100, 0.26, 0.013, 1200],
-    [0, 380, 0.29, 0.058, 79, 0.008],
-    [0.002, 1780, 0.13, 0.029, 204, 0.013],
-    [0.004, 940, 0.095, 0.044, 160, 0.025],
-    [0.01, -1900, 0.31, 0.066, 250],
-    [0.019, 301, 0.081, 0.092, 147, 0.025],
+    [0, -10900, 0.52, 0.005, 1640],
+    [0, -5250, 0.49, 0.015, 410],
+    [0, 648, 0.26, 0.028, 89, 0.0039],
+    [0.001, -1490, 0.82, 0.025, 108],
+    [0.005, 277, 0.117, 0.023, 138, 0.008],
+    [0.007, -8060, 0.21, 0.008, 2450],
+    [0.009, 1766, 0.032, 0.038, 1759, 0.018],
+    [0.012, 2681, 0.023, 0.034],
+    [0.016, 3785, 0.012, 0.021],
+    air(0.019, 0.01, 0.025, 0.26, 205, 2260),
+    [0.044, -5200, 0.106, 0.009, 680],
   ],
   pulse2: [
     [0, -4000, 0.24, 0.017, 710],
@@ -214,6 +221,31 @@ const cues = {
     [0.108, 1726, 0.022, 0.074, 1624, 0.09],
     ...links(0.148, 0.55, 0.89),
   ],
+  // One pass per turn. No looping source survives an interrupted inspection.
+  tideOrbit: [
+    air(0, 0.048, 0.047, 0.218, 190, 2170, 0.15, 0.3),
+    air(0.009, 0.052, 0.032, 0.095, 985, 5570),
+    ...links(0.061, 0.276, 0.93, 0.038),
+  ],
+  tideBoost: [
+    ...links(0, 0.63, 1.02),
+    air(0, 0.029, 0.048, 0.217, 770, 4900, 0.15, 0.88),
+    [0.004, 422, 0.038, 0.058, 1155, 0.043],
+    [0.042, 1731, 0.019, 0.068],
+  ],
+  tideThrow: [
+    ...links(0, 0.72, 0.88),
+    air(0, 0.052, 0.073, 0.47, 145, 2140),
+    air(0.007, 0.064, 0.051, 0.278, 915, 5860, 0.22, 0.12),
+    [0.043, 265, 0.093, 0.063, 73, 0.037],
+    ...links(0.075, 0.51, 1.15),
+  ],
+  tideReel: [
+    air(0, 0.051, 0.046, 0.24, 339, 4120, 0.18, 0.71),
+    ...links(0.015, 0.38, 0.8),
+    ...links(0.057, 0.52, 0.96),
+    ...links(0.088, 0.61, 1.07),
+  ],
   tideCatch: [
     [0, -2020, 0.293, 0.035, 171],
     [0.002, 281, 0.084, 0.038, 118],
@@ -322,6 +354,14 @@ function synth(context, layers) {
       gain *= amplitudeStep
     }
   }
+  if (layers === cues.pulse) {
+    // Preserve headroom when a hit cue lands on the same frame.
+    let peak = 0
+    for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
+    if (peak > 0.78) {
+      for (let i = 0; i < samples.length; i++) samples[i] *= 0.78 / peak
+    }
+  }
   return buffer
 }
 
@@ -405,6 +445,10 @@ const motions = [
   'tideHeavy',
   'tideSpin',
   'tideCatch',
+  'tideOrbit',
+  'tideBoost',
+  'tideThrow',
+  'tideReel',
   'cloud',
   'cloudBloom',
   'lift',
@@ -418,6 +462,8 @@ const maxVoices = 24
 
 export function createSound() {
   let context, output, mix, room, breeze
+  let pulses,
+    nextPulse = 0
   let volume = 0.65,
     active = false,
     outside = false,
@@ -460,6 +506,8 @@ export function createSound() {
 
   function play(event, details = {}) {
     if (!context || !volume || !Object.hasOwn(cues, event)) return
+    const level = Number.isFinite(details.level) ? Math.max(0, Math.min(1, details.level)) : 1
+    if (!level) return
     const slot = details.slot === 2 || details.slot === 3 ? details.slot : 1
     const contact = event === 'step' || event === 'land'
     let key = event
@@ -473,10 +521,16 @@ export function createSound() {
       oldest.stop()
     }
     const source = context.createBufferSource()
-    source.buffer = cached(key)
+    if (key === 'pulse') {
+      source.buffer = pulses[nextPulse]
+      nextPulse = (nextPulse + 1) % pulses.length
+    } else source.buffer = cached(key)
     if (event === 'pulse' || contact) {
-      const spread = contact ? 0.089 : 0.028
+      const spread = contact ? 0.089 : key === 'pulse' ? 0.016 : 0.028
       source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
+    } else if (event === 'tideOrbit' || event === 'tideBoost') {
+      const tier = Number.isFinite(details.tier) ? Math.max(1, Math.min(3, details.tier)) : 1
+      source.playbackRate.value = 0.93 + 0.127 * (tier - 1) + 0.036 * Math.random()
     } else if (event === 'swap' || event === 'inspect' || event === 'ready') {
       source.playbackRate.value = [1, 1.13, 0.86][slot - 1]
     } else if (motions.includes(event)) {
@@ -490,11 +544,11 @@ export function createSound() {
     const direct = interfaceCues.has(event) || (details.outdoor ?? outside)
     let tail = source
     const nodes = [source]
-    if (details.quiet) {
-      const quiet = context.createGain()
-      quiet.gain.value = 0.26
-      nodes.push(quiet)
-      tail = tail.connect(quiet)
+    if (details.quiet || level < 1) {
+      const gain = context.createGain()
+      gain.gain.value = level * (details.quiet ? 0.26 : 1)
+      nodes.push(gain)
+      tail = tail.connect(gain)
     }
     if (pan && context.createStereoPanner) {
       const panner = context.createStereoPanner()
@@ -506,6 +560,12 @@ export function createSound() {
         panner.pan.setValueAtTime(pan, when)
         panner.pan.linearRampToValueAtTime(0, when + 0.07)
         panner.pan.linearRampToValueAtTime(-0.85 * pan, when + (event === 'tideHeavy' ? 0.21 : 0.15))
+      } else if (event === 'tideThrow' || event === 'tideReel' || event === 'tideOrbit') {
+        // The free end moves towards the centre and back on its own side.
+        const when = context.currentTime
+        panner.pan.setValueAtTime(event === 'tideReel' ? 0.12 * pan : pan, when)
+        if (event === 'tideOrbit') panner.pan.linearRampToValueAtTime(0.36 * pan, when + 0.05)
+        panner.pan.linearRampToValueAtTime(event === 'tideThrow' ? 0.12 * pan : pan, when + 0.114)
       }
       nodes.push(panner)
       tail = tail.connect(panner)
@@ -535,7 +595,9 @@ export function createSound() {
           room = roomBus(context, mix)
           // Warm the common cues before the first interaction. Synthesis
           // should never compete with the first tap or head contact.
-          for (const key of ['pulse', 'pulse2', 'head', 'hit', 'down']) cached(key)
+          // Each pass gets an independent noise texture, already rendered.
+          pulses = Array.from({ length: 4 }, () => synth(context, cues.pulse))
+          for (const key of ['pulse2', 'head', 'hit', 'down']) cached(key)
           warmMotion()
           ambience(active, outside, drifting)
         }

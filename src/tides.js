@@ -474,16 +474,27 @@ function mount(node, buildPart) {
 // the opposite strand is still settling. Use the same buffers every frame.
 function suspendedLinks(node) {
   const count = 13
+  // Keep the swinging end independent of the short span paid out at the
+  // palm. Only draw that second span when the two anchors separate.
+  const spacing = 17.1,
+    reserve = Math.ceil(430 / spacing)
   const linkShape = new T.TorusGeometry(8.4, 2.6, 6, 12).scale(0.86, 1.46, 1)
   const chainMat = new T.MeshPhongMaterial({ color: 0xbccbe0, specular: 0xb5cff8, shininess: 45 })
   const links = new T.InstancedMesh(linkShape, chainMat, count)
+  const tether = new T.InstancedMesh(linkShape, chainMat, reserve)
   links.name = 'pendant'
-  links.frustumCulled = false
-  links.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  node.add(links)
+  tether.name = 'tether'
   const tint = new T.Color()
-  for (let i = 0; i < count; i++) {
-    links.setColorAt(i, tint.setHex(i === count - 1 ? 0x5ceaff : i % 2 ? 0x98acd4 : 0x66789a))
+  for (const strand of [links, tether]) {
+    strand.frustumCulled = false
+    strand.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    node.add(strand)
+    for (let i = 0; i < strand.count; i++) {
+      strand.setColorAt(
+        i,
+        tint.setHex(strand === links && i === count - 1 ? 0x5ceaff : i % 2 ? 0x98acd4 : 0x66789a),
+      )
+    }
   }
   const points = Array.from({ length: count + 1 }, () => new T.Vector3())
   const velocities = points.map(() => new T.Vector3())
@@ -496,13 +507,55 @@ function suspendedLinks(node) {
     desired = new T.Vector3()
   const inverse = new T.Quaternion(),
     dummy = new T.Object3D()
-  const pitch = (i) => (i === 1 ? 9 : 17.1)
+  const pitch = (i) => (i === 1 ? 9 : spacing)
+  const span = new T.Vector3(),
+    sag = new T.Vector3(),
+    end = new T.Vector3(),
+    start = new T.Vector3()
+  function feedThroughPalm(t) {
+    const length = span.length()
+    if (length < 1e-5) return
+    // A shallow parabola, progressively pulled taut on extension. Project
+    // gravity off the span so vertical passes cannot fold back on themselves.
+    sag.copy(desired).applyQuaternion(inverse)
+    sag.addScaledVector(span, -sag.dot(span) / (length * length))
+    sag.multiplyScalar(0.14 * length * (1 - 0.82 * T.MathUtils.smoothstep(length, 80, 430)))
+    const stride = Math.max(spacing, length / reserve)
+    start.set(0, 0, 124)
+    for (let i = 0; i < reserve && i * stride < length; i++) {
+      const u = Math.min(1, ((i + 1) * stride) / length)
+      end
+        .set(0, 0, 124)
+        .addScaledVector(span, u)
+        .addScaledVector(sag, 4 * u * (1 - u))
+      segment.subVectors(end, start)
+      const extent = segment.length()
+      if (extent < 1e-5) break
+      // Feed only the last partial link out of the grasp. The preceding
+      // links retain their spacing and orientation as the count changes.
+      const width = T.MathUtils.smoothstep(extent, 0, 0.7 * spacing)
+      dummy.scale.set(width, extent / spacing, width)
+      dummy.position.lerpVectors(start, end, 0.5)
+      dummy.quaternion.setFromUnitVectors(up, segment.multiplyScalar(1 / extent))
+      dummy.rotateY((PI / 2) * (i % 2) + 0.45 + 0.23 * sin(t * 3 - i * 0.36))
+      dummy.updateMatrix()
+      tether.setMatrixAt(tether.count++, dummy.matrix)
+      start.copy(end)
+    }
+    tether.instanceMatrix.needsUpdate = true
+    tether.boundingBox = null
+    tether.boundingSphere = null
+  }
   let previous = -Infinity
-  return (t, turn, side) => {
+  return (t, turn, side, palm) => {
     const dt = t - previous
     previous = t
     inverse.copy(node.quaternion).invert()
     anchor.set(0, 0, 124).applyQuaternion(node.quaternion).add(node.position)
+    if (palm) {
+      span.subVectors(palm, anchor).applyQuaternion(inverse)
+      anchor.copy(palm)
+    }
     desired.set(-0.24 * turn + 0.016 * side * sin(t * 3), -1, 0.19).normalize()
     if (dt < 0 || dt > 0.115 || anchor.distanceToSquared(last) > 420 * 420) {
       // Re-entering the slot must not inherit a stale offscreen impulse.
@@ -550,7 +603,10 @@ function suspendedLinks(node) {
     last.copy(anchor)
     // Project only the displayed chain to an exact pitch. Feeding the final
     // positional correction back into velocity would add energy on turns.
+    tether.count = 0
+    dummy.scale.setScalar(1)
     dummy.position.set(0, 0, 124)
+    if (palm) dummy.position.add(span)
     for (let i = 1; i <= count; i++) {
       segment.subVectors(points[i], points[i - 1])
       if (segment.lengthSq() < 1e-8) segment.copy(desired)
@@ -564,6 +620,8 @@ function suspendedLinks(node) {
       dummy.updateMatrix()
       links.setMatrixAt(i - 1, dummy.matrix)
     }
+    if (palm) feedThroughPalm(t)
+    tether.visible = tether.count > 0
     links.instanceMatrix.needsUpdate = true
     links.boundingBox = null
     links.boundingSphere = null
@@ -577,11 +635,11 @@ export function buildTide(buildPart) {
   node.add(waveSurface(uniforms), edgeLight(uniforms))
   mount(node, buildPart)
   const settle = suspendedLinks(node)
-  function hang(t, swing = 0, turn = 0, inspect = 0, side = 1) {
+  function hang(t, swing = 0, turn = 0, inspect = 0, side = 1, palm) {
     uniforms.clock.value = t + side * 0.26
     uniforms.pulse.value = Math.min(1, Math.abs(swing))
     uniforms.study.value = inspect
-    settle(t, turn, side)
+    settle(t, turn, side, palm)
   }
   hang(0)
   return { node, hang }
