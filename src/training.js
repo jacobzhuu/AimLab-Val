@@ -95,7 +95,7 @@ export const devices = [
     equip: 0.75,
     refill: 1.75,
   },
-  { id: 3, name: '潮汐', title: '近战 · 玄银双刃', capacity: 0, delay: 0.49, equip: 0.5, refill: 0 },
+  { id: 3, name: '潮汐', title: '近战 · 玄银双刃', capacity: 0, delay: 0.49, equip: 0.6, refill: 0 },
 ]
 export function switchSlot(s, id) {
   if (!devices[id - 1] || id === s.slot) return false

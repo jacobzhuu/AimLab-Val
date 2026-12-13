@@ -6,6 +6,8 @@ import { createSound } from '../src/sound.js'
 function fixture(t) {
   const sources = []
   const shapers = []
+  const convolvers = []
+  let context
   function param() {
     return {
       changes: [],
@@ -32,18 +34,23 @@ function fixture(t) {
         this.outputs = []
       },
       start() {},
-      stop() {
+      stop(at) {
         this.stopped = true
+        this.stopAt = at
       },
     }
   }
   class AudioContext {
+    constructor() {
+      context = this
+    }
     state = 'running'
     currentTime = 0
+    sampleRate = 48000
     destination = node()
-    createBuffer(channels, length) {
+    createBuffer(channels, length, sampleRate) {
       const data = Array.from({ length: channels }, () => new Float32Array(length))
-      return { getChannelData: (index) => data[index] }
+      return { getChannelData: (index) => data[index], sampleRate }
     }
     createBufferSource() {
       const source = { ...node(), playbackRate: {} }
@@ -70,6 +77,11 @@ function fixture(t) {
       shapers.push(shaper)
       return shaper
     }
+    createConvolver() {
+      const convolver = node()
+      convolvers.push(convolver)
+      return convolver
+    }
   }
   const oldWindow = globalThis.window
   globalThis.window = { AudioContext }
@@ -79,7 +91,7 @@ function fixture(t) {
   })
   const sound = createSound()
   sound.unlock()
-  return { sources, shapers, sound }
+  return { sources, shapers, sound, context, convolvers }
 }
 
 test('synthesised cues are finite and cached, with distinct training tools and floor surfaces', (t) => {
@@ -205,6 +217,101 @@ test('hover brightens the looping ambience once and releases it on landing or pa
   sound.ambience(false)
   assert.equal(level.value, 0)
   assert.equal(filter.frequency.value, baseHz)
+})
+
+test('interrupted gestures fade once and preserve shot and break tails', (t) => {
+  const { sound, sources, context } = fixture(t)
+  const actions = [
+    'swap',
+    'equipLift',
+    'equipSnap',
+    'equipSettle',
+    'tideDraw',
+    'tideCatch',
+    'tideOrbit',
+    'inspect',
+    'reload',
+  ]
+  for (const event of actions) sound.play(event, { level: event === 'tideOrbit' ? 0.7 : 1 })
+  sound.play('pulse')
+  sound.play('down')
+  context.currentTime = 1
+  sound.stopAction()
+  context.currentTime = 1.01
+  sound.stopAction()
+  assert.equal(sources.length, actions.length + 2)
+  for (const source of sources.slice(0, -2)) {
+    assert.deepEqual(source.outputs[0].gain.changes, [[0, 1, 0.003]])
+    assert.equal(source.stopAt, 1.018)
+    source.onended()
+    assert.equal(source.outputs.length, 0)
+  }
+  assert.ok(sources.slice(-2).every((s) => !s.stopped))
+})
+
+test('three passes, alternate pulse and slot accents use separate cached sounds', (t) => {
+  const { sound, sources } = fixture(t)
+  for (let pass = 0; pass < 2; pass++) {
+    for (const stroke of [0, 1, 2]) sound.play('tideLight', { stroke })
+    for (const burst of [false, true]) sound.play('pulse', { slot: 2, burst })
+    for (const slot of [1, 2]) {
+      sound.play('equipSnap', { slot })
+      sound.play('equipSettle', { slot })
+    }
+  }
+  assert.equal(sources.length, 18)
+  assert.equal(new Set(sources.map((s) => s.buffer)).size, 9)
+  sources.slice(0, 9).forEach(({ buffer }, index) => {
+    assert.equal(buffer, sources[index + 9].buffer)
+    assert.ok(buffer.getChannelData(0).every((s) => Math.abs(s) < 0.9))
+  })
+})
+
+test('blade contact rings distinctly from an ordinary hit and outlives a cancelled swing', (t) => {
+  const { sound, context, sources } = fixture(t)
+  for (const fx of [undefined, 'slash', 'heavy']) {
+    context.currentTime += 0.5
+    sound.play('hit', { fx })
+  }
+  sound.stopAction()
+  const [hit, light, heavy] = sources
+  assert.notEqual(hit.buffer, light.buffer)
+  assert.equal(light.buffer, heavy.buffer)
+  assert.ok(heavy.playbackRate.value < light.playbackRate.value)
+  assert.ok(sources.every((s) => !s.stopped))
+})
+
+test('simultaneous contacts share the break transient and the streak pitch is bounded', (t) => {
+  const { sound, context, sources } = fixture(t)
+  for (const combo of [1, 2, 3, 4, 5, 99]) {
+    context.currentTime += 0.12
+    for (let n = 0; n < 3; n++) sound.play('down', { combo })
+  }
+  assert.equal(sources.length, 6)
+  const pitch = sources.map((s) => s.playbackRate.value)
+  assert.ok(pitch.slice(1, 5).every((v, i) => v > pitch[i]))
+  assert.equal(pitch[4], pitch[5])
+  assert.ok(pitch[5] < 1.3)
+  const { buffer } = sources[0]
+  assert.equal(power(buffer, 0, 20), 0)
+  assert.ok(power(buffer, 45, 75) > 5 * power(buffer, 150, 250))
+})
+
+test('one shared stereo room tail uses the current sample rate without delaying direct sound', (t) => {
+  const { context, sound, convolvers } = fixture(t)
+  for (let i = 0; i < 12; i++) sound.play('pulse')
+  assert.equal(convolvers.length, 1)
+  const { buffer, normalize } = convolvers[0]
+  assert.equal(normalize, false)
+  assert.equal(buffer.sampleRate, context.sampleRate)
+  const left = buffer.getChannelData(0)
+  const right = buffer.getChannelData(1)
+  assert.ok(left.subarray(0, 0.04 * context.sampleRate).every((v) => v === 0))
+  assert.ok(left.some((v, index) => v !== right[index]))
+  for (const samples of [left, right]) {
+    const energy = samples.reduce((sum, x) => sum + x * x, 0)
+    assert.ok(energy > 0.01 && energy < 0.1)
+  }
 })
 
 test('outdoor audio bypasses reflections, pan is bounded and voices are released', (t) => {

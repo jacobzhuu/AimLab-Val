@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { createContactFx } from './contactFx.js'
+import { createContactFx, createBreakFx } from './contactFx.js'
 import { batchBots, createBot } from './bots.js'
 import { cloneLocalModel, disposeLocalModel } from './imports.js'
 import { lanes, goals } from './training.js'
@@ -17,6 +17,7 @@ const { clamp, damp, randFloat } = T.MathUtils
 // One batch for tapered flakes and sparks, one for soft, expanding dust.
 // Per-instance RGBA lets each particle fade independently without extra draws.
 function effects(scene, camera) {
+  const breaks = createBreakFx(scene, camera)
   function batch(geometry, count, map = null) {
     const color = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
     geometry.setAttribute('color', color.setUsage(T.DynamicDrawUsage))
@@ -45,85 +46,46 @@ function effects(scene, camera) {
     ctx.fillStyle = grad
     ctx.fillRect(0, 0, 96, 96)
   }
-  const bloom = batch(new T.PlaneGeometry(), 32, new T.CanvasTexture(canvas))
-  bloom.material.blending = T.AdditiveBlending
-  bloom.renderOrder = 3
-  const amber = new T.Color(0xffae4c),
-    white = new T.Color(0xfff9cf)
   const dust = batch(new T.PlaneGeometry(), 64, new T.CanvasTexture(canvas))
   const shards = batch(new T.OctahedronGeometry(1), 384)
   dust.renderOrder = 1
   shards.renderOrder = 2
   const ember = [0xff9c34, 0xffed8e, 0xfff4ca, 0xff722e].map((c) => new T.Color(c))
-  const flake = [0xf74434, 0xff5842, 0xffce38, 0xff9c40, 0xe73430].map((c) => new T.Color(c))
   const smoke = new T.Color(0x99a7b1)
   const dummy = new T.Object3D()
   const axis = new T.Vector3()
   const particles = []
   const spread = (n) => randFloat(-n, n)
 
-  function burst(point, normal, defeated) {
-    if (defeated) {
-      for (let i = 0; i < 5; i++) {
-        particles.push({
-          p: i === 0 ? point.clone() : defeated.clone().setY(0.2 + i * 0.32),
-          v: new T.Vector3(0, 0.7, 0),
-          mesh: bloom,
-          color: i === 0 ? white : amber,
-          t: 0,
-          life: i === 0 ? 0.15 : 0.23,
-          width: i === 0 ? 1.47 : 1.08,
-        })
-      }
-    }
-    // Contact sparks shoot out from the surface. On a defeat, thinner flakes
-    // disperse throughout the former silhouette, with more mass at the torso.
-    for (let i = 0; i < (defeated ? 39 : 9); i++) {
-      const chip = i >= 11
-      const p = point.clone()
+  function burst(point, normal) {
+    for (let i = 0; i < 9; i++) {
       const v = new T.Vector3(spread(3), spread(2.4) + 0.9, spread(2.6))
-      if (chip) {
-        p.copy(defeated)
-        p.y += randFloat(0.13, botHeight)
-        p.x += spread(p.y < 1.6 ? 0.35 : 0.15)
-        p.z += spread(0.15)
-        v.multiplyScalar(0.63)
-        v.y += randFloat(0.3, 1.8)
-      } else {
-        v.addScaledVector(normal, randFloat(1.5, 3.8) - Math.min(0, v.dot(normal)))
-      }
-      const palette = chip ? flake : ember
+      v.addScaledVector(normal, randFloat(1.5, 3.8) - Math.min(0, v.dot(normal)))
       particles.push({
-        p,
+        p: point.clone(),
         v,
-        chip,
         mesh: shards,
-        color: palette[i % palette.length],
+        color: ember[i % ember.length],
         t: 0,
-        life: chip ? randFloat(0.25, 0.51) : randFloat(0.11, 0.24),
-        width: chip ? randFloat(0.024, 0.052) : randFloat(0.011, 0.021),
+        life: randFloat(0.11, 0.24),
+        width: randFloat(0.011, 0.021),
         length: randFloat(0.075, 0.2),
-        spin: spread(6),
       })
     }
-    for (let i = 0; i < (defeated ? 5 : 1); i++) {
-      const p = defeated
-        ? defeated.clone().setY(randFloat(0.4, 1.7))
-        : point.clone().addScaledVector(normal, 0.09)
-      particles.push({
-        p,
-        v: new T.Vector3(spread(0.54), randFloat(0.5, 1.1), spread(0.45)),
-        mesh: dust,
-        color: smoke,
-        t: 0,
-        life: randFloat(0.43, 0.73),
-        width: defeated ? randFloat(0.72, 1.36) : 0.46,
-        spin: spread(3),
-      })
-    }
+    particles.push({
+      p: point.clone().addScaledVector(normal, 0.09),
+      v: new T.Vector3(spread(0.54), randFloat(0.5, 1.1), spread(0.45)),
+      mesh: dust,
+      color: smoke,
+      t: 0,
+      life: randFloat(0.43, 0.73),
+      width: 0.46,
+      spin: spread(3),
+    })
   }
   function step(dt) {
-    bloom.count = shards.count = dust.count = 0
+    breaks.update(dt)
+    shards.count = dust.count = 0
     for (let i = particles.length - 1; i >= 0; i--) {
       const a = particles[i]
       const { mesh, color } = a
@@ -136,20 +98,15 @@ function effects(scene, camera) {
       const age = a.t / a.life
       const fade = 1 - age
       let alpha = Math.min(1, fade * 1.8)
-      if (mesh === bloom) {
-        dummy.quaternion.copy(camera.quaternion)
-        dummy.scale.set(a.width * (0.5 + age), a.width * (1.1 + 0.6 * age), 1)
-        alpha = fade * fade
-      } else if (mesh === dust) {
+      if (mesh === dust) {
         dummy.quaternion.copy(camera.quaternion)
         dummy.rotateZ(a.spin * (1 + a.t * 0.36))
         dummy.scale.setScalar(a.width * (0.36 + age))
         alpha = 0.34 * fade * Math.min(1, age * 6)
       } else {
         a.v.multiplyScalar(Math.exp(-dt * 2.2))
-        a.v.y -= (a.chip ? 6 : 10) * dt
+        a.v.y -= 10 * dt
         dummy.quaternion.setFromUnitVectors(up, axis.copy(a.v).normalize())
-        if (a.chip) dummy.rotateZ(a.spin * (1 + a.t * 3))
         dummy.scale.set(a.width * fade, a.length * (0.28 + 0.72 * fade), a.width * fade * 0.75)
       }
       dummy.position.copy(a.p.addScaledVector(a.v, dt))
@@ -157,7 +114,7 @@ function effects(scene, camera) {
       mesh.setMatrixAt(mesh.count, dummy.matrix)
       mesh.geometry.attributes.color.setXYZW(mesh.count++, color.r, color.g, color.b, alpha)
     }
-    for (const mesh of [shards, dust, bloom]) {
+    for (const mesh of [shards, dust]) {
       if (!mesh.count) continue
       mesh.instanceMatrix.needsUpdate = true
       mesh.geometry.attributes.color.needsUpdate = true
@@ -165,9 +122,11 @@ function effects(scene, camera) {
   }
   return {
     burst,
+    defeat: breaks.play,
     step,
     clear() {
-      particles.length = bloom.count = shards.count = dust.count = 0
+      breaks.clear()
+      particles.length = shards.count = dust.count = 0
     },
   }
 }
@@ -539,7 +498,8 @@ export function createField(scene, camera, worldMesh) {
       b.group.visible = false
     } else b.flinch = 1
     if (type) seaFx.play(hit, type, side)
-    if (!type || down) fx.burst(hit.point, surfaceNormal(hit), down ? b.group.position : null)
+    if (down) fx.defeat(hit.point, b.group.position, hit.object.userData.zone === 'head')
+    else if (!type) fx.burst(hit.point, surfaceNormal(hit))
   }
   return {
     reset,

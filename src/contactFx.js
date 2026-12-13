@@ -221,3 +221,180 @@ export function createContactFx(scene, camera) {
   }
   return { play, update, clear }
 }
+
+// An instant, warm fracture at the old target position. The white core falls
+// away first, leaving a few curling filaments and tumbling dark shell pieces.
+// Each event is evaluated from age so dropped frames cannot integrate debris
+// into a different trajectory or pull a spark along with the next target.
+const [hot, honey, orange, copper, charcoal, slate] = [
+  0xfffbe0, 0xffd24e, 0xff691c, 0x8b3927, 0x392937, 0x63515b,
+].map((color) => new T.Color(color))
+const clusters = [
+  [-0.045, 0.34, 0.36, 0.285],
+  [0.036, 0.91, 0.365, 0.33],
+  [-0.038, 1.36, 0.275, 0.23],
+]
+
+// An irregular hot core, warm edge and a much softer outer halo. The edge
+// uses normal blending to stay orange even against a sunlit wall.
+function flare(shell, glow, e, x, y, z, rx, ry, alpha) {
+  if (alpha <= 0) return
+  const c = shell.add(e, x, y, z, hot, alpha)
+  const g = glow.add(e, x, y, z, honey, alpha)
+  for (let i = 0; i <= 14; i++) {
+    const a = (2 * PI * i) / 14
+    const r = 1 + 0.09 * sin(5 * a + y * 3 + e.seed) + 0.14 * sin(3 * a + y * 5 + e.seed)
+    const dx = rx * r * cos(a),
+      dy = ry * r * sin(a)
+    const p = shell.add(e, x + 0.59 * dx, y + 0.59 * dy, z, hot, alpha)
+    shell.add(e, x + dx, y + dy, z, orange, 0.19 * alpha)
+    const q = glow.add(e, x + 1.28 * dx, y + 1.28 * dy, z, orange, 0)
+    if (i) {
+      shell.triangle(c, p - 2, p)
+      shell.triangle(p - 2, p - 1, p)
+      shell.triangle(p - 1, p + 1, p)
+      glow.triangle(g, q - 1, q)
+    }
+  }
+}
+
+// A sharp tapered highlight with a shaded base. Head contacts have an
+// upright central ray. Other contacts produce shorter, oblique glints.
+function glint(mesh, e, dx, dy, width, alpha, color) {
+  const { x, y, z } = e.hit
+  const k = width / Math.hypot(dx, dy)
+  const bx = x + dx * 0.31,
+    by = y + dy * 0.31
+  const p = mesh.add(e, x - 0.23 * dx, y - 0.23 * dy, z, orange, 0)
+  mesh.add(e, bx + k * dy, by - k * dx, z, orange, 0)
+  mesh.add(e, bx - k * dy, by + k * dx, z, orange, 0)
+  mesh.add(e, bx, by, z, color, alpha)
+  mesh.add(e, x + dx, y + dy, z, honey, alpha * 0.82)
+  mesh.triangle(p, p + 1, p + 3)
+  mesh.triangle(p, p + 3, p + 2)
+  mesh.triangle(p + 1, p + 4, p + 3)
+  mesh.triangle(p + 3, p + 4, p + 2)
+}
+
+function filament(mesh, e, side, alpha) {
+  const { age, seed, scale } = e
+  for (let i = 0; i <= 16; i++) {
+    const u = i / 16
+    const a = u * (5.3 + 0.6 * side) + age * 21 + seed + 0.36 * side
+    const r = (0.19 + 0.09 * sin(a * 3 + side + seed) + 0.48 * age) * scale
+    const x = side * (r * cos(a) + 0.073 * sin(76 * u + seed + 13 * age * side))
+    const z = side * r * sin(a)
+    const y = 0.07 + u * 1.58 + age * 0.34
+    const w = (0.012 + 0.01 * sin(a * 8)) * scale
+    const p = mesh.add(e, x - w, y, z, honey, alpha * sin(u * PI))
+    mesh.add(e, x + w, y, z, hot, alpha * sin(u * PI))
+    if (i) {
+      mesh.triangle(p - 2, p, p + 1)
+      mesh.triangle(p - 2, p + 1, p - 1)
+    }
+  }
+}
+
+function fragment(mesh, e, i) {
+  const { seed, scale, age } = e
+  const a = i * 2.39996 + seed
+  const k = sin(i * 15.1 + seed)
+  const t = age / (0.44 + 0.08 * k)
+  if (t >= 1) return
+  const r = scale * (0.08 + (1 - exp(-age * 5.6)) * (0.41 + k * 0.26))
+  const x = cos(a) * r
+  const z = sin(a) * r
+  const y = 0.19 + (i % 7) * 0.24 + 0.12 * sin(a * 8.3) + age * (0.92 + 1.14 * cos(a * 3) - 4.9 * age)
+  if (y < 0.025) return
+  const alpha = 1 - smoothstep(t, 0.68, 1)
+  const angle = a + age * (13 + 16 * k)
+  const length = scale * (0.077 + 0.031 * cos(a * 5)) * (1 - t * 0.39)
+  const dx = cos(angle) * length,
+    dy = sin(angle) * length
+  const w = 0.77 * cos(angle * 1.72)
+  const base = age < 0.09 ? copper : charcoal
+  const p = mesh.add(e, x + dx, y + dy, z, base, alpha)
+  mesh.add(e, x - dx, y - dy, z - 0.038 * scale, base, alpha)
+  mesh.add(e, x + w * dy, y - w * dx, z, age < 0.17 ? orange : slate, alpha)
+  mesh.add(e, x - dy * 0.4, y + dx * 0.4, z + 0.028 * scale, slate, alpha)
+  mesh.triangle(p, p + 1, p + 2)
+  mesh.triangle(p, p + 1, p + 3)
+}
+
+export function createBreakFx(scene, camera) {
+  // Max per event: four flares, five glints, two filaments and 16 fragments.
+  const shell = batch(scene, 'Target shell', capacity * 224, capacity * 232, false)
+  const glow = batch(scene, 'Target flash', capacity * 176, capacity * 152, true)
+  const pool = Array.from({ length: capacity }, () => ({
+    center: new T.Vector3(),
+    right: new T.Vector3(),
+    normal: new T.Vector3(),
+    up: new T.Vector3(0, 1, 0),
+    hit: new T.Vector3(),
+    age: Infinity,
+  }))
+  let cursor = 0
+  function update(dt) {
+    for (const e of pool) {
+      if (e.age >= 0.52) continue
+      const t = (e.age += dt)
+      const { head, scale, strength, seed, hit } = e
+      for (let i = 0; i < 16; i++) fragment(shell, e, i)
+      const body = strength * (1 - smoothstep(t, 0.073, 0.17))
+      if (body > 0) {
+        const size = (0.89 + 0.21 * smoothstep(t, 0, 0.065)) * scale
+        for (const [x, y, rx, ry] of clusters) {
+          const off = sin(y * 6.5 + seed + t * 26)
+          flare(shell, glow, e, x + 0.08 * off, y + t * 0.36, 0, rx * size, ry * size, body)
+        }
+      }
+      const flash = strength * (1 - smoothstep(t, 0.04, head ? 0.18 : 0.12))
+      flare(shell, glow, e, hit.x, hit.y, hit.z, 0.29 * scale, 0.28 * scale, flash)
+      if (t < 0.252) {
+        const wire = strength * smoothstep(t, 0.05, 0.125) * (1 - smoothstep(t, 0.155, 0.252))
+        for (const side of [-1, 1]) filament(glow, e, side, wire)
+      }
+      const ray = strength * (1 - smoothstep(t, 0.11, head ? 0.37 : 0.17))
+      if (ray > 0) {
+        const reach = scale * (0.78 + 0.22 * smoothstep(t, 0, 0.05))
+        for (let i = 0; i < (head ? 5 : 4); i++) {
+          const upright = head && i === 0
+          const a = upright ? 0 : (i % 2 ? 1 : -1) * (0.46 + i * 0.28 + sin(seed + i) * 0.23)
+          const length = reach * (upright ? 0.69 : 0.37 + 0.08 * sin(i * 2.7 + seed))
+          const x = sin(a) * length,
+            y = cos(a) * length
+          const width = (upright ? 0.092 : 0.055) * scale
+          const alpha = upright ? ray : ray * (1 - smoothstep(t, 0.09, 0.22))
+          glint(shell, e, x, y, width, alpha, honey)
+          glint(glow, e, x, y, width * 0.72, alpha, t > 0.095 ? honey : hot)
+        }
+      }
+    }
+    shell.finish()
+    glow.finish()
+  }
+  function play(point, base, head) {
+    const e = pool[cursor++ % capacity]
+    e.age = 0
+    e.seed = cursor * 2.39996
+    e.head = head
+    e.center.copy(base)
+    e.normal.copy(camera.position).sub(base).setY(0)
+    if (e.normal.lengthSq() < 1e-8) e.normal.set(0, 0, 1)
+    e.normal.normalize()
+    e.right.crossVectors(e.up, e.normal)
+    e.hit.copy(point).sub(base)
+    e.hit.set(e.hit.dot(e.right), e.hit.y, e.hit.dot(e.normal))
+    // Limit the screen coverage at close range without moving the contact.
+    const k = smoothstep(camera.position.distanceTo(point), 0.45, 6)
+    e.scale = 0.32 + 0.68 * k
+    e.strength = 0.58 + 0.42 * k
+    update(0)
+  }
+  function clear() {
+    for (const e of pool) e.age = Infinity
+    cursor = 0
+    update(0)
+  }
+  return { play, update, clear }
+}

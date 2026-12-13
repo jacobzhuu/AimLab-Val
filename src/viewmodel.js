@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { skyHands, castDrop } from './skyKit.js'
 import { createGrove } from './grove.js'
 import { addPrisms } from './prism.js'
+import { applyEquip } from './equipMotion.js'
 import { createFieldKit } from './fieldKit.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -1630,6 +1631,7 @@ export function createViewmodel() {
     box(slate, 0, -218, 66, 96, 16, 98, 5)
   })
   const poseKit = createFieldKit(group, buildPart, sweep, paint)
+  const equipPose = new Float64Array(6)
   const pulse = makePulse(group)
   let phase = 0,
     custom = null
@@ -1787,6 +1789,7 @@ export function createViewmodel() {
         (0.014 * swayX + 0.018 * strafe) * side,
       'YXZ',
     )
+    if (!blades) applyEquip(group, motion, false, equipPose)
     if (timedPrimary) primaryResponse(group, motion, ads, offAxis)
     group.position.y -= 0.56 * drop
     group.rotation.x -= 0.16 * drop

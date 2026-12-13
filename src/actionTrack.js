@@ -1,12 +1,15 @@
+import { devices } from './training.js'
+
 // The clock advances with gameplay. Recovery can be interrupted after
 // 'ready', even if the hand is still looping back to catch the handle.
 export const tideTimings = {
   draw: {
-    duration: 0.5,
-    ready: 0.5,
+    duration: 0.755,
+    ready: devices[2].equip,
     cues: [
-      [0.29, 'tideCatch', -1],
-      [0.37, 'tideCatch', 1],
+      [0.15, 'tideReel', 1],
+      [0.405, 'tideCatch', -1],
+      [0.478, 'tideCatch', 1],
     ],
   },
   light: {

@@ -10,6 +10,7 @@ import {
   tideTimings,
 } from './actionTrack.js'
 import './style.css'
+import { projectEquip } from './equipMotion.js'
 import { createMouseLock } from './mouseLock.js'
 import { guardCanvas, protectGameplayKeys } from './gameKeys.js'
 import { createClouds } from './wind.js'
@@ -69,6 +70,7 @@ const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
     const current =
+      localStorage.getItem('indoor.v10.' + key) ??
       localStorage.getItem('indoor.v9.' + key) ??
       localStorage.getItem('indoor.v8.' + key) ??
       localStorage.getItem('indoor.v7.' + key)
@@ -85,7 +87,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v9.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v10.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -120,6 +122,7 @@ async function boot() {
     checkpoint = 0,
     report = null
   let swapTime = 0,
+    queuedTap = '',
     cloudDelay = 0,
     queuedDash = false,
     heavyHeld = false,
@@ -151,6 +154,7 @@ async function boot() {
     heavy: false,
     wind: 0,
     focus: 0,
+    equipAge: Infinity,
     swap: 0,
     ability: 0,
     swayX: 0,
@@ -211,8 +215,9 @@ async function boot() {
     if (panel === 'map') drawMap($('mapView'), camera, field.obstacles(), !!hud.imported.map)
   }
   function clearControls() {
+    sound.stopAction()
+    queuedTap = tide.queue = ''
     pressed.clear()
-    tide.queue = ''
     queuedDash = heavyHeld = false
     measuring = false
     body.jumpBuffer = 0
@@ -237,7 +242,9 @@ async function boot() {
     Object.assign(body, locomotion())
     Object.assign(control, handling())
     skillsNow.dash = skillsNow.lift = 0
-    cancelTrack(tide)
+    sound.stopAction()
+    queuedTap = ''
+    if (tide.clip !== 'draw') cancelTrack(tide)
     resetCasting(motion)
     heavyHeld = queuedDash = false
     cloudDelay = 0
@@ -291,6 +298,9 @@ async function boot() {
     fireHeld = aim = false
     $('aim').classList.remove('active')
     clouds.clear()
+    sound.stopAction()
+    motion.equipAge = Infinity
+    queuedTap = ''
     swapTime = cloudDelay = 0
     queuedDash = heavyHeld = false
     cancelTrack(tide)
@@ -433,6 +443,7 @@ async function boot() {
     for (const k of ['slot', 'capacity', 'charges', 'reserve', 'ammo', 'reload', 'cooldown']) s[k] = ended[k]
     field.expire()
     fireHeld = heavyHeld = false
+    queuedTap = ''
     cancelTrack(tide)
     hud.toast('挑战完成 · ' + ended.kills + ' 击破' + (newRecord ? ' · 新纪录' : '') + '　Tab 查看成绩')
     paint()
@@ -504,7 +515,7 @@ async function boot() {
   function terminal(command) {
     if (!command) return false
     fireHeld = heavyHeld = false
-    tide.queue = ''
+    queuedTap = tide.queue = ''
     if (command === 'start') begin(practice(s.mode) ? settings.challenge : freeMode())
     else if (command === 'practice') begin(freeMode())
     else if (command === 'settings') open('settings')
@@ -518,6 +529,20 @@ async function boot() {
       sound.play('click')
     }
     return true
+  }
+  function equipCue(name, pan) {
+    sound.play(name, { slot: s.slot, pan: pan * mirror() })
+  }
+  function beginEquip(id) {
+    sound.stopAction()
+    queuedTap = ''
+    swapTime = s.cooldown = phase === 'lobby' ? 0 : devices[id - 1].equip
+    motion.equipAge = swapTime ? 0 : Infinity
+    if (!swapTime) return
+    if (id === 3) {
+      startTrack(tide, 'draw')
+      sound.play('tideDraw', { pan: 0.12 * mirror() })
+    } else equipCue('swap', 0.15)
   }
   function equip(id) {
     if (marker.missing(id)) {
@@ -533,7 +558,6 @@ async function boot() {
     heavyHeld = false
     if (wasStorm) {
       skillsNow.armed = false
-      s.cooldown = devices[id - 1].equip
       if (motion.castKind === 'storm') {
         motion.castKind = ''
         skillsNow.lock = 0
@@ -545,15 +569,9 @@ async function boot() {
     aim = fireHeld = false
     resetAim()
     motion.inspect = motion.reload = motion.recoil = 0
-    swapTime = devices[id - 1].equip
-    motion.swap = phase === 'lobby' ? 0 : 0.78
-    if (phase === 'lobby') swapTime = s.cooldown = 0
+    beginEquip(id)
     $('aim').classList.remove('active')
     hud.showSlot(id)
-    if (id === 3 && phase !== 'lobby') {
-      startTrack(tide, 'draw')
-      sound.play('tideDraw')
-    } else sound.play('swap', { slot: id })
     dirty = true
     hud.update(s, skillsNow)
   }
@@ -586,6 +604,11 @@ async function boot() {
           ][i],
         )
       return
+    }
+    if (kind !== 'prime') {
+      sound.stopAction()
+      queuedTap = ''
+      motion.equipAge = Infinity
     }
     startCasting(motion, kind, r, f, resume)
     sound.play(kind === 'dash' ? 'wind' : skills[i].sound, {
@@ -871,8 +894,9 @@ async function boot() {
     if (k === 'KeyY' && !s.reload && !swapTime && !skillsNow.lock && !skillsNow.armed) {
       aim = false
       if (s.slot === 3) {
-        if (!s.cooldown && !fireHeld && !heavyHeld) startTrack(tide, 'inspect', tideCue)
+        if (!s.cooldown && !fireHeld && !heavyHeld) inspectTide()
       } else {
+        sound.stopAction()
         motion.inspect = 0.001
         sound.play('inspect', { slot: s.slot })
       }
@@ -969,15 +993,21 @@ async function boot() {
     if (!skillsNow.armed && !swapTime && !skillsNow.lock && beginReload(s, settings.unlimited)) {
       if (settings.toggleADS) aim = false
       motion.inspect = 0
+      sound.stopAction()
       sound.play('reload', { slot: s.slot })
       if (s.resupplying) hud.toast('备用能量不足 · 自动补给')
     }
   }
+  function inspectTide() {
+    if (tide.clip !== 'inspect') sound.stopAction()
+    startTrack(tide, 'inspect', tideCue)
+  }
   function tideCue(name, side, clip) {
-    const pan = side * mirror()
+    const pan = side * mirror() * (clip === 'draw' && name === 'tideCatch' ? -1 : 1)
     if (name !== 'contact') {
       sound.play(name, {
         pan: pan * (name === 'tideCatch' ? 0.35 : 0.46),
+        stroke: tide.stroke,
         tier: tide.tier || 1,
         level: name === 'tideOrbit' ? 0.72 : 1,
       })
@@ -999,14 +1029,21 @@ async function boot() {
       return
     }
     field.impact(hit, result.down, fx, side)
-    sound.play(result.head ? 'head' : 'hit')
+    sound.play(result.head ? 'head' : 'hit', { fx })
     if (result.down) {
-      sound.play('down')
+      sound.play('down', { combo: s.combo, head: result.head, slot: s.slot })
       onBreak(skillsNow)
     }
     hud.feedback(result, s.combo)
   }
   function pressAction(alt = false) {
+    // A short tap just before the end of a draw survives mouse-up. Never
+    // queue ordinary inter-shot inputs, or carry a tap into another slot.
+    if (s.slot !== 3 && swapTime > 0 && swapTime <= 0.065 && !skillsNow.lock) {
+      if (!s.ammo && !settings.unlimited) return
+      queuedTap = alt ? 'alt' : 'primary'
+      return
+    }
     if (!skillsNow.armed && s.slot === 3) {
       if (alt) heavyHeld = true
       if (s.cooldown > 0 && s.cooldown <= 0.105 && !skillsNow.lock) tide.queue = alt ? 'heavy' : 'light'
@@ -1023,6 +1060,7 @@ async function boot() {
       burst = !storm && alt && s.slot === 2
     if (melee) {
       motion.inspect = 0
+      sound.stopAction()
       s.cooldown = startTrack(tide, alt ? 'heavy' : 'light')
       return
     }
@@ -1045,8 +1083,10 @@ async function boot() {
       view.prop.fire()
     }
     if ((!storm && s.slot === 2) || alt) fireHeld = false
+    if (motion.inspect) sound.stopAction()
     motion.inspect = 0
     sound.play(storm ? 'blade' : 'pulse', {
+      burst,
       slot: s.slot,
       outdoor: surface.outdoor,
       pan: storm ? motion.volleySide * 0.28 * mirror() : 0,
@@ -1100,8 +1140,7 @@ async function boot() {
         sound.play('stormReturn')
       }
       if (!skillsNow.armed) {
-        swapTime = s.cooldown = devices[s.slot - 1].equip
-        if (s.slot === 3) startTrack(tide, 'draw')
+        beginEquip(s.slot)
         fireHeld = false
       }
     }
@@ -1136,6 +1175,7 @@ async function boot() {
     if (!activeInput() || measuring || e.altKey || e.metaKey) return
     if (e.button === 2 && (skillsNow.armed || s.slot !== 1)) return pressAction(true)
     if (e.button === 2) {
+      if (motion.inspect) sound.stopAction()
       motion.inspect = 0
       aim = settings.toggleADS ? !aim : true
       return
@@ -1330,7 +1370,7 @@ async function boot() {
     motion.shotAge += dt
     control.time += dt
     swapTime = Math.min(s.cooldown, Math.max(0, swapTime - dt))
-    motion.swap = Math.sin((swapTime / devices[s.slot - 1].equip) * 2.22)
+    projectEquip(motion, swapTime, equipCue)
     move(dt)
     recover(skillsNow, dt, settings.autoSkills)
     if (queuedDash && skillsNow.wind <= dashWindow + 1e-9) {
@@ -1363,12 +1403,18 @@ async function boot() {
     const next = event ? event[0] - tide.time : Infinity
     const dashWait = queuedDash ? Math.max(0, skillsNow.wind - dashWindow) : Infinity
     const remaining =
-      fireHeld || heavyHeld || tide.queue ? Math.max(s.cooldown, s.reload, skillsNow.lock) : Infinity
+      fireHeld || heavyHeld || queuedTap || tide.queue
+        ? Math.max(s.cooldown, s.reload, skillsNow.lock)
+        : Infinity
     return Math.min(next, dashWait, cloudDelay || Infinity, remaining)
   }
   function repeatAction() {
-    if (tide.queue === 'inspect' && !fireHeld && !heavyHeld) {
-      startTrack(tide, 'inspect', tideCue)
+    if (queuedTap) {
+      const alt = queuedTap === 'alt'
+      queuedTap = ''
+      fire(alt)
+    } else if (tide.queue === 'inspect' && !fireHeld && !heavyHeld) {
+      inspectTide()
     } else fire(tide.queue ? tide.queue === 'heavy' : heavyHeld)
   }
   function playTo(now) {
@@ -1468,6 +1514,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>07</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>10</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

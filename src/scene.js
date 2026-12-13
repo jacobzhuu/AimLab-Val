@@ -4,6 +4,7 @@ import { hallYaw, hallX, hallZ } from './walk.js'
 import { verticalFov } from './controller.js'
 import { createArena } from './arena.js'
 import { disposeLocalModel } from './imports.js'
+import { stowDuration } from './equipMotion.js'
 import { createViewmodel } from './viewmodel.js'
 
 export function createScene(canvas) {
@@ -113,10 +114,19 @@ export function createScene(canvas) {
       camera.updateProjectionMatrix()
     }
   }
+  let exit = 0
   function render(dt, time, motion) {
     handed.scale.x = motion.left ? -1 : 1
-    handed.position.y = -0.19 * (motion.desk || 0)
-    prop.update(dt, time, motion, handFovScale)
+    // Keep the actual last rendered pose (even mid-inspect or mid-swing)
+    // while it clears the bottom edge. A second switch cannot revive it.
+    if (motion.equipAge < stowDuration) {
+      exit = Math.max(exit, T.MathUtils.smoothstep(motion.equipAge, 0, stowDuration))
+    } else {
+      exit = 0
+      prop.update(dt, time, motion, handFovScale)
+    }
+    handed.position.y = -0.19 * (motion.desk || 0) - 0.79 * exit
+    handed.rotation.x = -0.41 * exit
     gust.update(time, motion)
     renderer.clear()
     renderer.render(scene, camera)

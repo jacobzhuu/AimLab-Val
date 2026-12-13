@@ -1,3 +1,4 @@
+import { applyEquip } from './equipMotion.js'
 import { createGrips, createTriggerPalm } from './grips.js'
 import { buildTide } from './tides.js'
 import { createSkyKit, skyHands, windWake } from './skyKit.js'
@@ -310,6 +311,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
     .map((cuff, i) => windWake(cuff, i ? 1 : -1))
   const inverse = new T.Quaternion(),
     world = new T.Vector3()
+  const supportPose = new Float64Array(7)
   const handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
   function update(time, m, examine, roll, reach, seat, phase, ivory) {
@@ -359,6 +361,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       0.13 * roll + 0.42 * reach,
       0.19 * tuck - 0.32 * reach - 0.07 * roll,
     )
+    const extension = applyEquip(hand, m, true, supportPose)
     const blend = Math.max(ability, free)
     if (blend > 0) {
       // Pin the lifted hand to camera space while the other arm dips.
@@ -374,14 +377,21 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       handOrientation.setFromEuler(rotation).premultiply(inverse)
       hand.quaternion.slerp(handOrientation, blend)
     }
-    const spread = Math.min(1, 0.09 * examine + 0.25 * reach + 0.17 * free + ability)
+    const spread = Math.min(1, extension + 0.09 * examine + 0.25 * reach + 0.17 * free + ability)
+    // Move the elbow out to the side as the glove reaches up, then
+    // tuck it under the resting pose again before the last settling beat.
+    const lift =
+      slot === 1 && Number.isFinite(m.equipAge)
+        ? T.MathUtils.smoothstep(m.equipAge, 0.08, 0.31) *
+          (1 - T.MathUtils.smoothstep(m.equipAge, 0.63, 0.89))
+        : 0
     support.pose(
       spread,
       time,
       seat + 0.12 * recoil,
       examine + 0.38 * ability,
       0.18 * reach + 0.15 * roll,
-      (slot === 1 ? 1 : 0.7) * (1 - ability) * (1 - ads) * (1 - examine) * (1 - reach),
+      (slot === 1 ? 1 - 0.84 * lift : 0.7) * (1 - ability) * (1 - ads) * (1 - examine) * (1 - reach),
     )
   }
   update.setCustom = (role, model) => {

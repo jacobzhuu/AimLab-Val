@@ -84,7 +84,7 @@ const hudTemplate = `
     <div class="errorKey"><span>移动</span><span>连发</span></div>
   </div>
   <div class="ribbon">
-    <div class="teal"><span id="portrait"></span><b id="countWin">0</b></div>
+    <div class="teal"><span id="streak"></span><span id="portrait"></span><b id="countWin">0</b></div>
     <div class="notch"><span></span></div>
     <div class="coral"><b id="countLoss">0</b>${icon('target')}</div>
   </div>
@@ -229,6 +229,9 @@ export function createHUD(settings) {
     $('hud').inert = !!panel
     if (panel || phase === 'lobby') {
       clearTimeout(msgId)
+      clearTimeout(hitId)
+      $('streak').textContent = $('hitname').textContent = ''
+      $('countWin').className = $('marker').className = ''
       $('toast').classList.remove('visible')
       $('slots').classList.remove('visible')
     }
@@ -371,27 +374,33 @@ export function createHUD(settings) {
       $('toast').classList.remove('visible')
     }, 2200)
   }
+  function pulse(el, style) {
+    el.className = style
+    el.getAnimations?.().forEach((animation) => {
+      animation.currentTime = 0
+    })
+  }
   function feedback(result, combo) {
     clearTimeout(hitId)
-    $('marker').className = result.down ? 'down' : 'hit'
-    $('marker')
-      .getAnimations?.()
-      .forEach((a) => {
-        a.currentTime = 0
-      })
-    setText(
-      $('hitname'),
-      result.down ? (result.head ? '爆头' : '击破') + (combo > 1 ? '  ×' + combo : '') : '',
-    )
-    $('hitname').className = result.head ? 'head' : ''
-    hitId = setTimeout(() => {
-      $('marker').className = ''
-      $('hitname').textContent = ''
-    }, 320)
+    $('hitname').textContent = ''
+    if (!result.down) {
+      pulse($('marker'), result.head ? 'hit high' : 'hit')
+      return
+    }
+    // Keep the next target visible even during a fast streak. Confirmation
+    // comes from the target itself and a brief accent on the existing score.
+    $('marker').className = ''
+    const kind = result.head ? 'high' : 'scored'
+    pulse($('countWin'), kind)
+    setText($('streak'), combo > 1 ? '×' + combo : '')
+    pulse($('streak'), kind)
   }
   function ring(r) {
     feedback({ hit: true }, 0)
     setText($('hitname'), r.points + ' 环')
+    hitId = setTimeout(() => {
+      $('hitname').textContent = ''
+    }, 320)
   }
   function showSlot(slot) {
     clearTimeout(slotTimer)

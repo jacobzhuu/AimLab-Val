@@ -16,178 +16,161 @@ function grasp(parent, right, buildPart, sweep, fabric) {
   parent.add(hand)
   const leather = new T.MeshPhongMaterial({ vertexColors: true, shininess: 21, specular: 0x303a45 })
   const flesh = new T.MeshPhongMaterial({ vertexColors: true, shininess: 14, specular: 0x271d1d })
-  buildPart(hand, fabric, ({ piece, box, panel }) => {
-    if (!right) {
-      piece(
-        sweep(
-          [
-            [23, 9, 99, 34, 42],
-            [23, 11, 71, 42, 51],
-            [22, 12, 32, 45, 57],
-            [22, 13, -26, 47, 61],
-            [20, 13, -59, 41, 57],
-            [14, 12, -73, 33, 46],
-          ],
-          20,
-        ),
-        dark,
-      )
-      piece(
-        sweep(
-          [
-            [20, 11, 88, 42, 48],
-            [20, 9, 72, 44, 54],
-            [21, 8, 65, 43, 52],
-          ],
-          20,
-        ),
-        ink,
-      )
-      panel(
-        teal,
-        62,
-        6,
-        [
-          [51, 28],
-          [29, 51],
-          [-24, 50],
-          [-48, 20],
-          [-20, -18],
-          [25, -19],
-          [48, -3],
-        ],
-        3,
-      )
-      panel(
-        ink,
-        66,
-        3,
-        [
-          [53, 16],
-          [40, 42],
-          [-10, 51],
-          [-20, 47],
-          [27, 40],
-          [51, 14],
-        ],
-        1,
-      )
-      panel(thread, 68, 1, [
-        [42, 6],
-        [30, -12],
-        [-16, -14],
-        [-32, 1],
-        [-16, -10],
-        [32, -9],
-      ])
-      panel(
-        0xe6f8fa,
-        68,
-        3,
-        [
-          [-31, 12],
-          [18, 2],
-          [3, 13],
-          [20, 32],
-        ],
-        0.6,
-      )
-      panel(teal, 70, 1, [
-        [-15, 13],
-        [17, 7],
-        [25, 22],
-      ])
-      for (let i = 0; i < 4; i++) {
-        const z = -56 + 34 * i
+  // Model both ends of the finger curl with matching sections. Sweeping
+  // the opened fingers with the same topology also gives us normal targets,
+  // so light can move down the knuckles as each hand receives its prop.
+  function shape(hand, open) {
+    buildPart(hand, fabric, ({ piece, box, panel }) => {
+      if (!right) {
         piece(
           sweep(
             [
-              [40, 27, z, 29, 16],
-              [21, 44, z, 24, 17],
-              [0, 54, z, 21, 18],
-              [-22, 48, z, 19, 17],
-              [-37, 28, z, 17, 16],
+              [23, 9, 99, 34, 42],
+              [23, 11, 71, 42, 51],
+              [22, 12, 32, 45, 57],
+              [22, 13, -26, 47, 61],
+              [20, 13, -59, 41, 57],
+              [14, 12, -73, 33, 46],
             ],
-            14,
+            20,
+          ),
+          dark,
+        )
+        piece(
+          sweep(
+            [
+              [20, 11, 88, 42, 48],
+              [20, 9, 72, 44, 54],
+              [21, 8, 65, 43, 52],
+            ],
+            20,
           ),
           ink,
         )
-        box(teal, 17, 65, z, 28, 13, 26, 6, 0, 0.06, 0.2)
-        box(thread, 22, 71, z, 14, 3, 16, 1, 0, 0, 0.2)
-      }
-      piece(
-        sweep(
+        panel(
+          teal,
+          62,
+          6,
           [
-            [27, -20, 43, 27],
-            [37, -32, 18, 27],
-            [33, -42, -10, 25],
-            [29, -45, -44, 23],
-            [21, -44, -62, 20],
+            [51, 28],
+            [29, 51],
+            [-24, 50],
+            [-48, 20],
+            [-20, -18],
+            [25, -19],
+            [48, -3],
           ],
-          16,
-        ),
-        dark,
-      )
-      box(ink, 54, -37, -23, 10, 24, 49, 5, 0.17, 0.25, 0.14)
-      box(teal, 59, -36, -22, 8, 20, 41, 4, 0.17, 0.25, 0.14)
-      piece(
-        sweep([
-          [29, -45, -43, 24],
-          [24, -45, -53, 23],
-          [22, -43, -63, 22],
-        ]),
-        ink,
-      )
-    } else {
-      piece(
-        sweep(
+          3,
+        )
+        panel(
+          ink,
+          66,
+          3,
           [
-            [-23, 10, -62, 28, 47],
-            [-21, 21, -29, 35, 52],
-            [-22, 25, 12, 43, 54],
-            [-22, 21, 57, 34, 46],
-            [-20, 21, 71, 29, 39],
+            [53, 16],
+            [40, 42],
+            [-10, 51],
+            [-20, 47],
+            [27, 40],
+            [51, 14],
           ],
-          18,
-        ),
-        dark,
-      )
-      piece(
-        sweep(
+          1,
+        )
+        panel(thread, 68, 1, [
+          [42, 6],
+          [30, -12],
+          [-16, -14],
+          [-32, 1],
+          [-16, -10],
+          [32, -9],
+        ])
+        panel(
+          0xe6f8fa,
+          68,
+          3,
           [
-            [-33, 12, 5, 41],
-            [-29, 34, 18, 49],
-            [-10, 59, 30, 51],
-            [-5, 84, 41, 43],
+            [-31, 12],
+            [18, 2],
+            [3, 13],
+            [20, 32],
           ],
-          16,
-        ),
-        ink,
-      )
-      piece(
-        sweep(
-          [
-            [-25, 22, -60, 33],
-            [-6, 24, -48, 32],
-            [15, 36, -29, 29],
-            [26, 46, 0, 25],
-            [34, 50, 16, 23],
-          ],
-          16,
-        ),
-        teal,
-      )
-      for (let i = 0; i < 4; i++) {
-        const z = 53 - i * 33,
-          f = 1 - i * 0.04
+          0.6,
+        )
+        panel(teal, 70, 1, [
+          [-15, 13],
+          [17, 7],
+          [25, 22],
+        ])
+        for (let i = 0; i < 4; i++) {
+          const z = -56 + 34 * i
+          piece(
+            sweep(
+              open
+                ? [
+                    [28, 27, z, 23, 16],
+                    [22, 46, z, 20, 17],
+                    [16, 63, z * 1.07, 18, 17],
+                    [10, 75, z * 1.12, 17, 16],
+                    [3, 81, z * 1.15, 16, 15],
+                  ]
+                : [
+                    [40, 27, z, 29, 16],
+                    [21, 44, z, 24, 17],
+                    [0, 54, z, 21, 18],
+                    [-22, 48, z, 19, 17],
+                    [-37, 28, z, 17, 16],
+                  ],
+              14,
+            ),
+            ink,
+          )
+          box(teal, open ? 34 : 17, open ? 64 : 65, z, 28, 13, 26, 6, 0, 0.06, open ? 1.96 : 0.2)
+          box(thread, open ? 41 : 22, open ? 65 : 71, z, 14, 3, 16, 1, 0, 0, open ? 1.96 : 0.2)
+        }
         piece(
           sweep(
             [
-              [-36, 4, z, 19 * f],
-              [-31, -21, z + 5, 19 * f],
-              [-13, -38, z + 4, 20 * f],
-              [5, -42, z, 21 * f],
-              [18, -39, z - 1, 19 * f],
+              [27, -20, 43, 27],
+              [37, -32, 18, 27],
+              [33, -42, -10, 25],
+              [29, -45, -44, 23],
+              [21, -44, -62, 20],
+            ],
+            16,
+          ),
+          dark,
+        )
+        box(ink, 54, -37, -23, 10, 24, 49, 5, 0.17, 0.25, 0.14)
+        box(teal, 59, -36, -22, 8, 20, 41, 4, 0.17, 0.25, 0.14)
+        piece(
+          sweep([
+            [29, -45, -43, 24],
+            [24, -45, -53, 23],
+            [22, -43, -63, 22],
+          ]),
+          ink,
+        )
+      } else {
+        piece(
+          sweep(
+            [
+              [-23, 10, -62, 28, 47],
+              [-21, 21, -29, 35, 52],
+              [-22, 25, 12, 43, 54],
+              [-22, 21, 57, 34, 46],
+              [-20, 21, 71, 29, 39],
+            ],
+            18,
+          ),
+          dark,
+        )
+        piece(
+          sweep(
+            [
+              [-33, 12, 5, 41],
+              [-29, 34, 18, 49],
+              [-10, 59, 30, 51],
+              [-5, 84, 41, 43],
             ],
             16,
           ),
@@ -196,104 +179,198 @@ function grasp(parent, right, buildPart, sweep, fabric) {
         piece(
           sweep(
             [
-              [1, -41, z, 22 * f],
-              [14, -42, z, 22 * f],
-              [22, -39, z, 20 * f],
+              [-25, 22, -60, 33],
+              [-6, 24, -48, 32],
+              [15, 36, -29, 29],
+              [26, 46, 0, 25],
+              [34, 50, 16, 23],
             ],
-            14,
+            16,
           ),
-          dark,
+          teal,
         )
-        box(teal, -13, -57, z + 3, 24, 8, 26, 3, -0.04, 0, 0.1)
-      }
-      piece(
-        sweep(
-          [
-            [-3, 52, 53, 25],
-            [14, 48, 37, 29],
-            [26, 43, 22, 26],
-            [35, 39, 12, 24],
-          ],
-          18,
-        ),
-        ink,
-      )
-    }
-  })
-  buildPart(hand, flesh, ({ piece }) => {
-    if (right) {
-      for (let i = 0; i < 4; i++) {
-        const z = 56 - i * 34,
-          f = 0.976 - i * 0.05
+        for (let i = 0; i < 4; i++) {
+          const z = 53 - i * 33,
+            f = 1 - i * 0.04
+          piece(
+            sweep(
+              open
+                ? [
+                    [-36, 4, z, 19 * f],
+                    [-34, -19, z, 19 * f],
+                    [-26, -37, z * 1.03, 18 * f],
+                    [-21, -54, z * 1.1, 18 * f],
+                    [-13, -67, z * 1.16, 16 * f],
+                  ]
+                : [
+                    [-36, 4, z, 19 * f],
+                    [-31, -21, z + 5, 19 * f],
+                    [-13, -38, z + 4, 20 * f],
+                    [5, -42, z, 21 * f],
+                    [18, -39, z - 1, 19 * f],
+                  ],
+              16,
+            ),
+            ink,
+          )
+          piece(
+            sweep(
+              open
+                ? [
+                    [-20, -54, z * 1.1, 18 * f],
+                    [-13, -65, z * 1.16, 18 * f],
+                    [-10, -71, z * 1.19, 16 * f],
+                  ]
+                : [
+                    [1, -41, z, 22 * f],
+                    [14, -42, z, 22 * f],
+                    [22, -39, z, 20 * f],
+                  ],
+              14,
+            ),
+            dark,
+          )
+          box(teal, open ? -42 : -13, open ? -42 : -57, z + 3, 24, 8, 26, 3, -0.04, 0, open ? -1.18 : 0.1)
+        }
         piece(
           sweep(
             [
-              [15, -42, z + 1, 17 * f],
-              [25, -38, z, 18 * f],
-              [36, -21, z - 2, 18 * f],
-              [43, -2, z - 5, 16.9 * f],
-              [39, 15, z - 9, 16.5 * f],
-              [30, 31, z - 12, 15 * f],
-              [23, 35, z - 13, 9 * f],
-              [20, 35, z - 12, 2 * f],
+              [-3, 52, 53, 25],
+              [14, 48, 37, 29],
+              [26, 43, 22, 26],
+              [35, 39, 12, 24],
             ],
             18,
           ),
-          [0xec9b80, 0xd78868, 0xc77c62, 0xb4705a][i],
+          ink,
         )
       }
-      piece(
-        sweep(
-          [
-            [28, 42, 19, 19],
-            [41, 37, 13, 23],
-            [54, 23, 2, 23],
-            [61, 7, -9, 21],
-            [61, -9, -20, 20],
-            [60, -20, -27, 17],
-            [58, -26, -31, 11],
-            [56, -29, -32, 2],
-          ],
-          20,
-        ),
-        skin,
-      )
-      piece(new T.SphereGeometry(1, 14, 10).scale(3, 12, 9), 0xf4b29a, 79, -12, -22, 0.55, 0.13, -0.14)
-    } else {
-      for (let i = 0; i < 4; i++) {
-        const z = -56 + i * 34
+    })
+    buildPart(hand, flesh, ({ piece }) => {
+      if (right) {
+        for (let i = 0; i < 4; i++) {
+          const z = 56 - i * 34,
+            f = 0.976 - i * 0.05
+          piece(
+            sweep(
+              open
+                ? [
+                    [-16, -60, z * 1.12, 15 * f],
+                    [-10, -71, z * 1.16, 16 * f],
+                    [0, -89 * f, z * 1.25, 15 * f],
+                    [12, -110 * f, z * 1.42, 14 * f],
+                    [25, -126 * f, z * 1.55, 13 * f],
+                    [37, -137 * f, z * 1.69, 12 * f],
+                    [44, -142 * f, z * 1.75, 8 * f],
+                    [48, -144 * f, z * 1.78, 2 * f],
+                  ]
+                : [
+                    [15, -42, z + 1, 17 * f],
+                    [25, -38, z, 18 * f],
+                    [36, -21, z - 2, 18 * f],
+                    [43, -2, z - 5, 16.9 * f],
+                    [39, 15, z - 9, 16.5 * f],
+                    [30, 31, z - 12, 15 * f],
+                    [23, 35, z - 13, 9 * f],
+                    [20, 35, z - 12, 2 * f],
+                  ],
+              18,
+            ),
+            [0xec9b80, 0xd78868, 0xc77c62, 0xb4705a][i],
+          )
+        }
+        piece(
+          sweep(
+            open
+              ? [
+                  [28, 42, 19, 19],
+                  [41, 37, 18, 23],
+                  [59, 30, 16, 22],
+                  [74, 25, 11, 20],
+                  [89, 17, 4, 18],
+                  [97, 11, -5, 15],
+                  [100, 7, -11, 11],
+                  [102, 5, -15, 2],
+                ]
+              : [
+                  [28, 42, 19, 19],
+                  [41, 37, 13, 23],
+                  [54, 23, 2, 23],
+                  [61, 7, -9, 21],
+                  [61, -9, -20, 20],
+                  [60, -20, -27, 17],
+                  [58, -26, -31, 11],
+                  [56, -29, -32, 2],
+                ],
+            20,
+          ),
+          skin,
+        )
+        piece(
+          new T.SphereGeometry(1, 14, 10).scale(3, 12, 9),
+          0xf4b29a,
+          open ? 107 : 79,
+          open ? 19 : -12,
+          open ? 0 : -22,
+          0.55,
+          0.13,
+          -0.14,
+        )
+      } else {
+        for (let i = 0; i < 4; i++) {
+          const z = -56 + i * 34,
+            f = [0.97, 1.04, 0.97, 0.84][i]
+          piece(
+            sweep(
+              open
+                ? [
+                    [8, 73, z * 1.11, 15],
+                    [0, 85, z * 1.19, 15],
+                    [-16, 104 * f, z * 1.35, 14],
+                    [-32, 121 * f, z * 1.48, 13],
+                    [-50, 131 * f, z * 1.65, 11],
+                    [-59, 136 * f, z * 1.73, 3],
+                  ]
+                : [
+                    [-34, 34, z, 15],
+                    [-42, 19, z, 16],
+                    [-40, -8, z, 16],
+                    [-31, -25, z, 15],
+                    [-14, -32, z, 12],
+                    [-6, -32, z, 3],
+                  ],
+              14,
+            ),
+            0xbc735a,
+          )
+        }
         piece(
           sweep(
             [
-              [-34, 34, z, 15],
-              [-42, 19, z, 16],
-              [-40, -8, z, 16],
-              [-31, -25, z, 15],
-              [-14, -32, z, 12],
-              [-6, -32, z, 3],
+              [25, -45, -55, 19],
+              [23, -43, -67, 20],
+              [20, -37, -90, 18],
+              [15, -31, -108, 16],
+              [13, -26, -119, 11],
+              [12, -24, -123, 3],
             ],
-            14,
+            16,
           ),
-          0xbc735a,
+          skin,
         )
+        piece(new T.SphereGeometry(1, 14, 10).scale(3, 9, 13), 0xf2b29a, 31, -33, -101, 0.25, 0.2, -0.12)
       }
-      piece(
-        sweep(
-          [
-            [25, -45, -55, 19],
-            [23, -43, -67, 20],
-            [20, -37, -90, 18],
-            [15, -31, -108, 16],
-            [13, -26, -119, 11],
-            [12, -24, -123, 3],
-          ],
-          16,
-        ),
-        skin,
-      )
-      piece(new T.SphereGeometry(1, 14, 10).scale(3, 9, 13), 0xf2b29a, 31, -33, -101, 0.25, 0.2, -0.12)
-    }
-  })
+    })
+  }
+  const spread = new T.Group()
+  shape(hand, false)
+  shape(spread, true)
+  for (let i = 0; i < hand.children.length; i++) {
+    const mesh = hand.children[i],
+      lifted = spread.children[i].geometry
+    for (const key of ['position', 'normal']) mesh.geometry.morphAttributes[key] = [lifted.attributes[key]]
+    mesh.updateMorphTargets()
+  }
   if (right) {
     // Contact shading around the bent finger pads, baked in grip space.
     const geo = hand.children[1].geometry
@@ -539,22 +616,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
   const wakes = tools.map(() => createWake(group))
   const hands = tools.map((_, i) => {
     const h = grasp(group, !!i, buildPart, sweep, fabric)
-    // Relax the curled fingertips when the prop leaves the hand. Use the
-    // bind pose, never the previous frame, as the reference for this morph.
     const fingers = h.hand.children[1]
-    const geo = fingers.geometry
-    const open = geo.attributes.position.clone()
-    for (let j = 0; j < open.count; j++) {
-      const x = open.getX(j),
-        y = open.getY(j),
-        z = open.getZ(j)
-      const f = i
-        ? smoothstep(y, -23, 32) * (1 - smoothstep(x, 46, 57))
-        : smoothstep(-y, -24, 32) * (1 - smoothstep(z * -1, 66, 90))
-      open.setXYZ(j, x + (i ? 29 : -35) * f, y + (i ? 20 : -22) * f, z + z * 0.11 * f)
-    }
-    geo.morphAttributes.position = [open]
-    fingers.updateMorphTargets()
     return {
       ...h,
       fingers,
@@ -628,7 +690,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
       Z.set(-cos(a) * sin(e), -sin(a) * sin(e), cos(e))
       // Allow a short blend only when a live action was interrupted.
       if (h.lastSerial !== m.tideId) {
-        h.blend = h.lastSerial !== -1 && t - h.lastTime < 0.095 && !!h.previous && h.previous !== 'draw'
+        h.blend = h.lastSerial !== -1 && t - h.lastTime < 0.095 && !!h.previous && !draw
         if (h.blend) {
           h.fromAnchor = h.anchorMix ?? 0
           h.fromOpen = h.fingers.morphTargetInfluences[0]
@@ -658,16 +720,22 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
       item.position.copy(hand.position)
       item.quaternion.copy(hand.quaternion)
       if (spin) {
-        // The two draw gestures overlap. The pivot is above the palm, with a
-        // shallow forward arc. The hands follow through, then close again.
-        axis.set(sign * 0.07, 0.105, 1).normalize()
-        turn.setFromAxisAngle(axis, sign * 2 * PI * spin)
+        // Spin about two tilted palm axes. The balance point stays above
+        // each glove while both ends sweep through depth, so the wake has
+        // a narrow ellipse on one side and a wider arc on the other.
+        const tilt = i ? -0.41 : 0.67
+        axis.copy(Y).multiplyScalar(cos(tilt)).addScaledVector(X, sin(tilt))
+        turn.setFromAxisAngle(axis, sign * 4 * PI * spin)
+        pivot.set(0, 0, -112).applyQuaternion(item.quaternion)
+        item.position.add(pivot)
         item.quaternion.premultiply(turn)
-        item.position.x -= sign * float * 19
-        item.position.y += float * 62
-        item.position.z -= float * 46
-        hand.position.y -= float * 44
-        hand.rotateZ(-sign * float * 0.38)
+        pivot.set(0, 0, 112).applyQuaternion(item.quaternion)
+        item.position.add(pivot)
+        item.position.x -= sign * float * 12
+        item.position.y += float * (i ? 140 : 129)
+        item.position.z -= float * 31
+        hand.position.y -= float * 24
+        hand.rotateZ(-sign * float * 0.55)
       }
       // The right blade traces a tilted circle around a nearly stationary
       // fist. The left stays low throughout inspection. Attacks can instead
@@ -686,7 +754,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         item.position.add(aim)
       }
       let anchorMix = show ? release : smoothstep(radius, 42, 124)
-      let open = float + release * (show ? 0.095 : 0.15)
+      let open = Math.min(1, float * 1.66) + release * (show ? 0.095 : 0.15)
       if (fadeIn < 1) {
         hand.position.lerp(h.p, 1 - fadeIn)
         hand.quaternion.slerp(h.q, 1 - fadeIn)
@@ -697,7 +765,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         radius *= fadeIn
       }
       h.anchorMix = anchorMix
-      h.fingers.morphTargetInfluences[0] = open
+      for (const mesh of hand.children) mesh.morphTargetInfluences[0] = open
       const center = power ? 0.3 : 0.18
       const slice =
         smoothstep(age, center - 0.088, center - 0.012) *
@@ -710,7 +778,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         ? Math.max(0.013, slice * (power ? 1.52 : 1.27), reel * 0.83)
         : orbit
           ? release * (0.41 + 0.106 * (m.tideRate ?? 0))
-          : float * 0.58
+          : Math.min(1, float * 1.75) * 1.22
       item.visible = !custom.children.length
       if (item.visible) {
         if (anchorMix > 0)
@@ -727,7 +795,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         strength,
         m.tideId,
         radius,
-        orbit ? 0.138 : 0.166,
+        draw ? 0.119 : orbit ? 0.138 : 0.166,
         attack && age < center + 0.47 ? (power ? 112 : 85) * sign : 0,
       )
       if (i) {

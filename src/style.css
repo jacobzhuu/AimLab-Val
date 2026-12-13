@@ -424,7 +424,7 @@ kbd {
   background: #fff;
   top: -22px;
   transform-origin: 1px 22px;
-  height: 10px;
+  height: 6px;
   box-shadow: 0 0 3px #0018;
 }
 #marker i:nth-child(1) {
@@ -439,28 +439,16 @@ kbd {
 #marker i:nth-child(4) {
   transform: rotate(315deg);
 }
-#marker.hit,
-#marker.down {
+#marker.hit {
   display: block;
-  animation: pop 0.38s ease-out both;
+  animation: contact 95ms ease-out both;
 }
-#marker.down i {
-  background: var(--gold);
-  width: 3px;
+#marker.high i {
+  background: #ffe196;
 }
-@keyframes pop {
-  0% {
-    transform: scale(1.4);
-  }
-  25% {
-    transform: scale(1);
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
+@keyframes contact {
+  from { opacity: 0.9; transform: scale(0.88); }
+  to { opacity: 0; transform: scale(1.22); }
 }
 #hitname,
 #refill,
@@ -484,7 +472,6 @@ kbd {
 #refill {
   top: 64px;
 }
-#hitname.head,
 #progress span {
   color: var(--gold);
 }
@@ -1281,6 +1268,36 @@ footer {
   justify-content: flex-end;
   clip-path: polygon(0 0, 97% 0, 100% 100%, 6% 100%);
   padding-right: 2vw;
+}
+#countWin.scored, #streak.scored {
+  --accent: #91ffdd;
+}
+#countWin.high, #streak.high {
+  --accent: #ffe196;
+}
+#countWin.scored, #countWin.high {
+  animation: tally 245ms ease-out both;
+}
+@keyframes tally {
+  0% { transform: scale(1.24); color: var(--accent); text-shadow: 0 0 0.56em var(--accent); }
+  100% { transform: scale(1); color: white; }
+}
+#streak {
+  margin-right: calc(-4.1vw + 0.8em);
+  font-size: 0.86em;
+  color: var(--accent);
+  animation: streak 640ms ease-out both;
+}
+#streak:empty {
+  display: none;
+}
+@keyframes streak {
+  0% { transform: translateX(0.45em); opacity: 0.8; }
+  16%, 63% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(-0.25em); opacity: 0; }
+}
+@media (max-width: 520px) {
+  #streak { display: none; }
 }
 .coral {
   background: linear-gradient(-100deg, #e86659a3, #df78676b, #b8403d00);

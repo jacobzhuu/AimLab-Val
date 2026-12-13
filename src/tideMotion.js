@@ -1,3 +1,4 @@
+import { interpolate } from './curves.js'
 import { tideTimings } from './actionTrack.js'
 // Wrist keyframes in seconds, view-space mm and degrees. A separate
 // orientation for the loose prop lets the fist lead and the edge trail.
@@ -25,20 +26,30 @@ const retrieveR = [
 const clips = {
   draw: [
     [
-      [0, 178, -383, -603, 99, 61, -59],
-      [0.103, 53, -133, -622, 72, 64, -41],
-      [0.22, -245, -65, -762, 21, 65, -1],
-      [0.29, -337, -159, -678, 6, 51, -5],
-      [0.39, -354, -220, -665, 16, 36, -24],
-      [0.5, ...L],
+      [0, -101, -625, -763, -33, 60, -71],
+      [0.046, -46, -478, -756, -25, 59, -64],
+      [0.105, 122, -252, -798, -14, 64, -51],
+      [0.19, 305, -126, -860, -7, 66, -42],
+      [0.293, 351, -123, -824, -3, 62, -33],
+      [0.405, 312, -173, -777, -16, 56, -14],
+      [0.482, 158, -269, -811, -26, 49, -7],
+      [0.552, -176, -248, -821, -6, 58, 3],
+      [0.628, -396, -166, -720, 14, 53, -6],
+      [0.687, -369, -177, -692, 24, 39, -23],
+      [0.755, ...L],
     ],
     [
-      [0, -163, -401, -806, -213, 57, 62],
-      [0.116, -75, -182, -829, -195, 57, 42],
-      [0.221, 211, -40, -801, -174, 58, 28],
-      [0.338, 369, -103, -676, -142, 55, 0],
-      [0.409, 379, -195, -640, -119, 49, 15],
-      [0.5, ...R],
+      [0, 103, -603, -667, -148, 46, 72],
+      [0.046, 62, -430, -656, -157, 51, 69],
+      [0.103, -88, -163, -701, -168, 57, 57],
+      [0.208, -263, -66, -744, -177, 64, 45],
+      [0.317, -291, -74, -720, -171, 67, 46],
+      [0.415, -274, -100, -694, -161, 62, 38],
+      [0.478, -183, -142, -674, -171, 53, 29],
+      [0.557, 134, -179, -612, -158, 55, -6],
+      [0.626, 394, -177, -626, -127, 58, 10],
+      [0.674, 392, -134, -647, -117, 43, 21],
+      [0.755, ...R],
     ],
   ],
   right: [
@@ -140,10 +151,6 @@ const clips = {
 export function clipLength(name) {
   return (tideTimings[name] ?? tideTimings.light).duration
 }
-function slope(before, after) {
-  return before * after > 0 ? (2 * before * after) / (before + after) : 0
-}
-// Piecewise cubic, no overshoot at extrema, nonzero velocity through center.
 export function samplePose(name, index, time, out) {
   const curve = clips[name]?.[index]
   if (!curve) {
@@ -152,34 +159,23 @@ export function samplePose(name, index, time, out) {
   }
   return interpolate(curve, time * clipLength(name), 6, out)
 }
-function interpolate(curve, time, size, out) {
-  let i = 1
-  while (i < curve.length - 1 && time > curve[i][0]) i++
-  const a = curve[i - 1],
-    b = curve[i],
-    before = curve[i - 2],
-    after = curve[i + 1]
-  const dt = b[0] - a[0],
-    u = Math.min(1, Math.max(0, (time - a[0]) / dt)),
-    r = 1 - u
-  for (let k = 1; k <= size; k++) {
-    const v = (b[k] - a[k]) / dt
-    const start = before ? slope((a[k] - before[k]) / (a[0] - before[0]), v) : 0
-    const end = after ? slope(v, (after[k] - b[k]) / (after[0] - b[0])) : 0
-    out[k - 1] = a[k] + (b[k] - a[k]) * u * u * (3 - 2 * u) + dt * u * r * (start * r - end * u)
-  }
-  return out
-}
 function ramp(t, a, b) {
   const u = Math.max(0, Math.min(1, (t - a) / (b - a)))
   return u * u * (3 - 2 * u)
 }
 export function flourish(name, index, time) {
   if (name !== 'draw') return 0
-  const start = index ? 0.117 : 0.018,
-    end = index ? 0.735 : 0.571
-  if (time <= start || time >= end) return 0
-  return 0.55 * ramp(time, start, end) + (0.45 * (time - start)) / (end - start)
+  const t = time * clipLength(name)
+  const start = index ? 0.111 : 0.081
+  const end = index ? 0.478 : 0.405
+  if (t <= start || t >= end) return 0
+  // A short acceleration on release and a distinct deceleration into each
+  // catch. Linear mid-flight keeps the loops readable even at 30 Hz.
+  const phase = (t - start) / (end - start)
+  const edge = 0.14
+  const d = Math.min(phase, 1 - phase)
+  const ramped = (d < edge ? (d * d) / (2 * edge) : d - edge / 2) / (1 - edge)
+  return phase < 0.5 ? ramped : 1 - ramped
 }
 
 // [seconds, bearing, tilt, distance from wrist to tool center]. On the
