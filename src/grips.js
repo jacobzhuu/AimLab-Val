@@ -1,21 +1,20 @@
+import { fingertip, spreadFingers, fitBend } from './fingers.js'
+import { tailoredCuff } from './handSurface.js'
 import { samplePose, flourish, clipLength, loosePose, fingerRelease } from './tideMotion.js'
 import * as T from 'three'
 const { sin, cos, PI } = Math
 const { smoothstep } = T.MathUtils
-const ink = 0x101622,
-  dark = 0x1c2735,
-  teal = 0x30424b,
-  thread = 0x5a737c,
-  skin = 0xd59375
+const ink = 0x111a29,
+  dark = 0x222e40,
+  teal = 0x36525f
 
 // A padded glove is built around the local handle axis. The palm, the
 // knuckles, and the chain anchor all move in the same frame.
-function grasp(parent, right, buildPart, sweep, fabric) {
+function grasp(parent, right, buildPart, sweep, materials) {
   const hand = new T.Group()
   hand.name = right ? 'Reverse grip' : 'Forward grip'
   parent.add(hand)
-  const leather = new T.MeshPhongMaterial({ vertexColors: true, shininess: 21, specular: 0x303a45 })
-  const flesh = new T.MeshPhongMaterial({ vertexColors: true, shininess: 14, specular: 0x271d1d })
+  const { fabric, flesh } = materials
   // Model both ends of the finger curl with matching sections. Sweeping
   // the opened fingers with the same topology also gives us normal targets,
   // so light can move down the knuckles as each hand receives its prop.
@@ -47,60 +46,119 @@ function grasp(parent, right, buildPart, sweep, fabric) {
           ),
           ink,
         )
+        // Segmented palm shield with folded leather edges and inset enamel.
         panel(
-          teal,
-          62,
-          6,
+          ink,
+          60,
+          7,
           [
-            [51, 28],
-            [29, 51],
-            [-24, 50],
-            [-48, 20],
-            [-20, -18],
-            [25, -19],
-            [48, -3],
+            [59, 24],
+            [34, 52],
+            [-19, 55],
+            [-54, 30],
+            [-51, 0],
+            [-27, -23],
+            [30, -23],
+            [57, -4],
           ],
           3,
         )
         panel(
-          ink,
-          66,
+          0x415d69,
+          64,
+          5,
+          [
+            [49, 27],
+            [30, 49],
+            [-15, 51],
+            [-47, 29],
+            [-45, 2],
+            [-23, -18],
+            [27, -19],
+            [51, -2],
+          ],
+          2,
+        )
+        panel(
+          0x223443,
+          67,
           3,
           [
-            [53, 16],
-            [40, 42],
-            [-10, 51],
-            [-20, 47],
-            [27, 40],
-            [51, 14],
+            [49, 26],
+            [27, 45],
+            [-17, 47],
+            [-45, 29],
+            [-42, 4],
+            [-21, -15],
+            [29, -14],
+            [47, 0],
           ],
           1,
         )
-        panel(thread, 68, 1, [
-          [42, 6],
-          [30, -12],
-          [-16, -14],
-          [-32, 1],
+        panel(0x1a2636, 69, 1, [
+          [43, 11],
+          [16, 39],
+          [-14, 40],
+          [-39, 27],
+          [-37, 10],
+          [-14, -9],
+          [22, -9],
+        ])
+        panel(0x648491, 69, 1, [
+          [47, 27],
+          [27, 47],
+          [-21, 47],
+          [14, 41],
+          [31, 38],
+        ])
+        panel(0x79d5d7, 69, 1, [
+          [48, 27],
+          [34, 42],
+          [16, 45],
+          [31, 39],
+        ])
+        panel(0x6793a1, 69, 1, [
+          [-41, 5],
+          [-19, -14],
+          [27, -14],
           [-16, -10],
-          [32, -9],
         ])
         panel(
-          0xe6f8fa,
-          68,
-          3,
+          0xd5eced,
+          70,
+          1.6,
           [
-            [-31, 12],
-            [18, 2],
-            [3, 13],
-            [20, 32],
+            [-31, 17],
+            [2, 6],
+            [20, 7],
+            [5, 14],
+            [12, 26],
+            [24, 33],
+            [-4, 27],
           ],
-          0.6,
+          0.4,
         )
-        panel(teal, 70, 1, [
-          [-15, 13],
-          [17, 7],
-          [25, 22],
+        panel(0x59889b, 71, 1, [
+          [-31, 17],
+          [-4, 22],
+          [13, 28],
+          [24, 33],
+          [-6, 27],
         ])
+        panel(0x6bdcdd, 71, 1, [
+          [-28, 14],
+          [-3, 4],
+          [10, 3],
+          [-2, 8],
+        ])
+        for (let k = 0; k < 7; k++) {
+          box(0x839da5, 68, 41.5, -16 + 6 * k, 1.1, 1.1, 3.3, 0.3)
+          box(0x618390, 68, -9, -14 + 6 * k, 1.1, 1.1, 3.3, 0.3)
+        }
+        for (let k = 0; k < 3; k++) {
+          box(ink, 47, 23, 58 + k * 6, 19, 47, 5, 2, 0.1, -0.37, 0.01)
+          box(0x486578, 55 - k * 2, 23, 57 + k * 6, 3, 36, 2, 1, 0.1, -0.37, 0.01)
+        }
         for (let i = 0; i < 4; i++) {
           const z = -56 + 34 * i
           piece(
@@ -124,8 +182,8 @@ function grasp(parent, right, buildPart, sweep, fabric) {
             ),
             ink,
           )
-          box(teal, open ? 34 : 17, open ? 64 : 65, z, 28, 13, 26, 6, 0, 0.06, open ? 1.96 : 0.2)
-          box(thread, open ? 41 : 22, open ? 65 : 71, z, 14, 3, 16, 1, 0, 0, open ? 1.96 : 0.2)
+          box(teal, open ? 32 : 17, open ? 60 : 65, z, 32, 12, 28, 5, 0, 0.06, open ? 1.96 : 0.2)
+          box(0x71909b, open ? 37 : 22, open ? 63 : 71, z, 5, 2, 17, 1, 0, 0, open ? 1.96 : 0.2)
         }
         piece(
           sweep(
@@ -189,6 +247,62 @@ function grasp(parent, right, buildPart, sweep, fabric) {
           ),
           teal,
         )
+        // Split pads contour the open palm and follow it back onto the grip.
+        piece(
+          sweep(
+            [
+              [1, -1, -53, 6, 9],
+              [6, -5, -35, 10, 14],
+              [11, -7, -11, 12, 16],
+              [14, -10, 13, 11, 14],
+              [10, -12, 39, 10, 12],
+              [6, -12, 55, 6, 8],
+            ],
+            14,
+          ),
+          0x2f4353,
+        )
+        piece(
+          sweep(
+            [
+              [3, 3, -53, 2],
+              [14, 3, -35, 2.3],
+              [20, 2, -11, 2.5],
+              [21, 0, 13, 2.3],
+              [18, -3, 39, 2],
+              [8, -6, 51, 1],
+            ],
+            9,
+          ),
+          0x405764,
+        )
+        piece(
+          sweep(
+            [
+              [4, 25, -44, 9],
+              [14, 26, -27, 12],
+              [19, 25, -7, 15],
+              [23, 27, 12, 16],
+              [26, 32, 26, 11],
+            ],
+            14,
+          ),
+          dark,
+        )
+        piece(
+          sweep(
+            [
+              [12, 18, -43, 2],
+              [23, 15, -29, 2],
+              [28, 14, -7, 1.7],
+              [32, 17, 10, 1.6],
+              [33, 23, 23, 1],
+            ],
+            8,
+          ),
+          0x516976,
+        )
+        for (let j = 0; j < 4; j++) box(0x57717a, 21 - j * 0.6, -9, 6 + j * 7, 2, 1.3, 3.4, 0.5)
         for (let i = 0; i < 4; i++) {
           const z = 53 - i * 33,
             f = 1 - i * 0.04
@@ -230,7 +344,52 @@ function grasp(parent, right, buildPart, sweep, fabric) {
             ),
             dark,
           )
-          box(teal, open ? -42 : -13, open ? -42 : -57, z + 3, 24, 8, 26, 3, -0.04, 0, open ? -1.18 : 0.1)
+          const padX = open ? -41 : -11,
+            padY = open ? -39 : -54
+          box(dark, padX, padY, z + 3, 32, 12, 29 * f, 5, -0.04, 0, open ? -1.18 : -0.36)
+          box(
+            teal,
+            padX - (open ? 4 : 1),
+            padY - (open ? 2 : 5),
+            z + 3,
+            23,
+            6,
+            23 * f,
+            2,
+            -0.04,
+            0,
+            open ? -1.18 : -0.36,
+          )
+          box(
+            0x80b8c0,
+            padX - (open ? 7 : 2),
+            padY - (open ? 4 : 7),
+            z + 3,
+            6,
+            2.7,
+            16 * f,
+            1,
+            -0.04,
+            0,
+            open ? -1.18 : -0.36,
+          )
+          piece(
+            sweep(
+              open
+                ? [
+                    [-16, -61, z * 1.14, 18 * f],
+                    [-13, -66, z * 1.17, 18.3 * f],
+                    [-12, -68, z * 1.18, 17.5 * f],
+                  ]
+                : [
+                    [12, -42, z, 22.5 * f],
+                    [16, -41, z, 22.2 * f],
+                    [19, -40, z, 21 * f],
+                  ],
+              16,
+            ),
+            0x415964,
+          )
         }
         piece(
           sweep(
@@ -246,241 +405,16 @@ function grasp(parent, right, buildPart, sweep, fabric) {
         )
       }
     })
-    buildPart(hand, flesh, ({ piece }) => {
-      if (right) {
-        for (let i = 0; i < 4; i++) {
-          const z = 56 - i * 34,
-            f = 0.976 - i * 0.05
-          piece(
-            sweep(
-              open
-                ? [
-                    [-16, -60, z * 1.12, 15 * f],
-                    [-10, -71, z * 1.16, 16 * f],
-                    [0, -89 * f, z * 1.25, 15 * f],
-                    [12, -110 * f, z * 1.42, 14 * f],
-                    [25, -126 * f, z * 1.55, 13 * f],
-                    [37, -137 * f, z * 1.69, 12 * f],
-                    [44, -142 * f, z * 1.75, 8 * f],
-                    [48, -144 * f, z * 1.78, 2 * f],
-                  ]
-                : [
-                    [15, -42, z + 1, 17 * f],
-                    [25, -38, z, 18 * f],
-                    [36, -21, z - 2, 18 * f],
-                    [43, -2, z - 5, 16.9 * f],
-                    [39, 15, z - 9, 16.5 * f],
-                    [30, 31, z - 12, 15 * f],
-                    [23, 35, z - 13, 9 * f],
-                    [20, 35, z - 12, 2 * f],
-                  ],
-              18,
-            ),
-            [0xec9b80, 0xd78868, 0xc77c62, 0xb4705a][i],
-          )
-        }
-        piece(
-          sweep(
-            open
-              ? [
-                  [28, 42, 19, 19],
-                  [41, 37, 18, 23],
-                  [59, 30, 16, 22],
-                  [74, 25, 11, 20],
-                  [89, 17, 4, 18],
-                  [97, 11, -5, 15],
-                  [100, 7, -11, 11],
-                  [102, 5, -15, 2],
-                ]
-              : [
-                  [28, 42, 19, 19],
-                  [41, 37, 13, 23],
-                  [54, 23, 2, 23],
-                  [61, 7, -9, 21],
-                  [61, -9, -20, 20],
-                  [60, -20, -27, 17],
-                  [58, -26, -31, 11],
-                  [56, -29, -32, 2],
-                ],
-            20,
-          ),
-          skin,
-        )
-        piece(
-          new T.SphereGeometry(1, 14, 10).scale(3, 12, 9),
-          0xf4b29a,
-          open ? 107 : 79,
-          open ? 19 : -12,
-          open ? 0 : -22,
-          0.55,
-          0.13,
-          -0.14,
-        )
-      } else {
-        for (let i = 0; i < 4; i++) {
-          const z = -56 + i * 34,
-            f = [0.97, 1.04, 0.97, 0.84][i]
-          piece(
-            sweep(
-              open
-                ? [
-                    [8, 73, z * 1.11, 15],
-                    [0, 85, z * 1.19, 15],
-                    [-16, 104 * f, z * 1.35, 14],
-                    [-32, 121 * f, z * 1.48, 13],
-                    [-50, 131 * f, z * 1.65, 11],
-                    [-59, 136 * f, z * 1.73, 3],
-                  ]
-                : [
-                    [-34, 34, z, 15],
-                    [-42, 19, z, 16],
-                    [-40, -8, z, 16],
-                    [-31, -25, z, 15],
-                    [-14, -32, z, 12],
-                    [-6, -32, z, 3],
-                  ],
-              14,
-            ),
-            0xbc735a,
-          )
-        }
-        piece(
-          sweep(
-            [
-              [25, -45, -55, 19],
-              [23, -43, -67, 20],
-              [20, -37, -90, 18],
-              [15, -31, -108, 16],
-              [13, -26, -119, 11],
-              [12, -24, -123, 3],
-            ],
-            16,
-          ),
-          skin,
-        )
-        piece(new T.SphereGeometry(1, 14, 10).scale(3, 9, 13), 0xf2b29a, 31, -33, -101, 0.25, 0.2, -0.12)
-      }
-    })
+    buildPart(hand, flesh, ({ piece }) => spreadFingers(piece, right, open))
   }
   const spread = new T.Group()
   shape(hand, false)
   shape(spread, true)
-  for (let i = 0; i < hand.children.length; i++) {
-    const mesh = hand.children[i],
-      lifted = spread.children[i].geometry
-    for (const key of ['position', 'normal']) mesh.geometry.morphAttributes[key] = [lifted.attributes[key]]
-    mesh.updateMorphTargets()
-  }
-  if (right) {
-    // Contact shading around the bent finger pads, baked in grip space.
-    const geo = hand.children[1].geometry
-    const { position, color } = geo.attributes
-    for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i),
-        y = position.getY(i),
-        z = position.getZ(i)
-      if (x < 50) {
-        const l = 0.29 + 0.7 * smoothstep(x, 23, 42) + 0.12 * smoothstep(-y, -28, 19)
-        color.setXYZ(i, color.getX(i) * l, color.getY(i) * l * l, color.getZ(i) * l * l)
-      }
-    }
-  }
+  fitBend(hand, spread, right)
   const sleeve = new T.Group()
   sleeve.name = 'Bound cuff'
   parent.add(sleeve)
-  buildPart(sleeve, flesh, ({ piece }) => {
-    piece(
-      sweep(
-        [
-          [-1, 0, -18, 37],
-          [-2, -2, 9, 43],
-          [0, 0, 78, 48, 46],
-          [0, 0, 125, 52, 50],
-          [2, -5, 151, 54, 52],
-        ],
-        24,
-      ),
-      skin,
-    )
-  })
-  // Stitched bracer with flexible folds. The cuff and trim move with the
-  // forearm, including during the cross-body follow-through.
-  buildPart(sleeve, fabric, ({ piece }) => {
-    const cross = (z, r) => [0.01 * z, -0.037 * z, z, r, 0.97 * r]
-    piece(
-      sweep(
-        [
-          [126, 53],
-          [134, 57],
-          [151, 57],
-          [193, 62],
-          [204, 64],
-          [216, 62],
-          [255, 66],
-          [282, 69],
-          [330, 73],
-          [393, 80],
-          [412, 77],
-          [446, 81],
-          [525, 86],
-          [654, 91],
-        ].map(([z, r]) => cross(z, r)),
-        24,
-      ),
-      0x1d253d,
-    )
-    for (const [z, r, col, w] of [
-      [125, 54, 0x10182a, 15],
-      [140, 57, 0x365d79, 5],
-      [146, 58, 0x4ed4d6, 3],
-      [178, 61, 0x32425c, 9],
-      [202, 65, 0x101827, 7],
-      [328, 74, 0x32425c, 12],
-    ]) {
-      piece(sweep([cross(z, r - 2), cross(z + 1, r + 2), cross(z + w - 1, r + 2), cross(z + w, r)], 24), col)
-    }
-    for (let n = 0; n < 5; n++) {
-      const a = (n * 2 * PI) / 5
-      const cord = (z, r, offset, w) => [
-        0.01 * z + r * cos(a + offset),
-        -0.037 * z + 0.97 * r * sin(a + offset),
-        z,
-        w,
-      ]
-      piece(
-        sweep(
-          [cord(211, 64, 0, 1), cord(223, 64, 0.16, 4), cord(291, 69, 0.46, 5), cord(322, 73, 0.56, 1)],
-          8,
-        ),
-        0x45516e,
-      )
-      piece(sweep([cord(225, 64, 0, 1), cord(241, 66, 0.12, 2), cord(282, 69, 0.28, 1)], 8), 0x4b9aa9)
-    }
-  })
-  buildPart(sleeve, leather, ({ piece, box }) => {
-    const band = (col, z1, z2, r, r2 = r) =>
-      piece(
-        sweep(
-          [
-            [0, 0, z1, r - 3],
-            [0, 0, z1 + 3, r],
-            [0, 0, z2 - 3, r2],
-            [0, 0, z2, r2 - 3],
-          ],
-          24,
-        ),
-        col,
-      )
-    band(ink, -16, 32, 45, 49)
-    band(dark, -11, 20, 49, 51)
-    band(thread, 19, 24, 51)
-    band(ink, 48, 101, 51, 54)
-    band(teal, 54, 96, 53, 56)
-    band(dark, 58, 94, 54, 57)
-    band(0x4db4c3, 48, 54, 55)
-    band(0x56c8d7, 96, 101, 56)
-    for (let i = -1; i <= 1; i++) box(0x89a7b0, i * 9, 56, 76, 4, 3, 19, 1, 0, -0.45)
-  })
+  tailoredCuff(sleeve, buildPart, sweep, materials)
   return { hand, sleeve }
 }
 
@@ -622,17 +556,16 @@ function createWake(group) {
 
 // The wrists use a continuous local basis rather than billboarding toward
 // the camera. This prevents a sudden roll as an edge passes the reticle.
-export function createGrips(sky, tools, buildPart, sweep, fabric) {
+export function createGrips(sky, tools, buildPart, sweep, materials) {
   const group = new T.Group()
   group.name = 'Paired grip'
   sky.add(group)
   const wakes = tools.map(() => createWake(group))
   const hands = tools.map((_, i) => {
-    const h = grasp(group, !!i, buildPart, sweep, fabric)
-    const fingers = h.hand.children[1]
+    const h = grasp(group, !!i, buildPart, sweep, materials)
     return {
       ...h,
-      fingers,
+      open: 0,
       lastSerial: -1,
       lastTime: -10,
       p: new T.Vector3(),
@@ -711,7 +644,7 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
             (name === 'left' && h.previous === 'right') ||
             (name === 'right' && h.previous === 'flat')
           h.fromAnchor = h.anchorMix ?? 0
-          h.fromOpen = h.fingers.morphTargetInfluences[0]
+          h.fromOpen = h.open
           h.p.copy(hand.position)
           h.q.copy(hand.quaternion)
           h.tp.copy(item.position)
@@ -755,7 +688,8 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         item.position.x -= sign * float * 12
         item.position.y += float * (i ? 140 : 129)
         item.position.z -= float * 31
-        hand.position.y -= float * 24
+        hand.position.y -= float * (i ? 16 : 41)
+        hand.position.z += float * (i ? 32 : -47)
         hand.rotateZ(-sign * float * 0.55)
       }
       // The right blade traces a tilted circle around a nearly stationary
@@ -787,7 +721,11 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
         radius *= fadeIn
       }
       h.anchorMix = anchorMix
-      for (const mesh of hand.children) mesh.morphTargetInfluences[0] = open
+      h.open = T.MathUtils.clamp(open, 0, 1)
+      for (const mesh of hand.children) {
+        mesh.morphTargetInfluences[0] = h.open * h.open
+        mesh.morphTargetInfluences[1] = 2 * h.open * (1 - h.open)
+      }
       const center = power ? 0.3 : 0.18
       const slice =
         smoothstep(age, center - 0.088, center - 0.012) *
@@ -803,12 +741,13 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
           : Math.min(1, float * 1.75) * 1.22
       item.visible = !custom.children.length
       if (item.visible) {
-        if (anchorMix > 0)
-          pivot
-            .set(0, 0, 124)
-            .applyQuaternion(item.quaternion)
-            .add(item.position)
-            .lerp(hand.position, anchorMix)
+        if (anchorMix > 0) {
+          aim
+            .set(i ? 17 : -18, i ? -3 : 6, i ? -36 : -42)
+            .applyQuaternion(hand.quaternion)
+            .add(hand.position)
+          pivot.set(0, 0, 124).applyQuaternion(item.quaternion).add(item.position).lerp(aim, anchorMix)
+        }
         tool.hang(t, strength, swayX, check, sign, anchorMix > 0 ? pivot : undefined)
       }
       wakes[i](
@@ -846,11 +785,10 @@ export function createGrips(sky, tools, buildPart, sweep, fabric) {
 }
 // Wrap around the back of the prop. The thumb bridges the index knuckle and
 // the heel of the hand. Keep rig coordinates independent of the inspection.
-export function createTriggerPalm(wrist, buildPart, sweep, fabric) {
+export function createTriggerPalm(wrist, buildPart, sweep, { fabric, flesh }) {
   const palm = new T.Group()
   palm.name = 'Closed lead palm'
   wrist.add(palm)
-  const surface = new T.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x302a30 })
   buildPart(palm, fabric, ({ piece, box }) => {
     piece(
       sweep(
@@ -966,44 +904,71 @@ export function createTriggerPalm(wrist, buildPart, sweep, fabric) {
     box(ink, 71, -136, 152, 50, 64, 23, 8, 0.45, -0.41, 0.32)
     box(teal, 74, -135, 159, 45, 57, 20, 6, 0.45, -0.41, 0.32)
   })
-  buildPart(palm, surface, ({ piece }) => {
-    for (let i = 0; i < 4; i++) {
-      const y = -83 - 35 * i,
-        z = 10 + 6 * i
-      piece(
-        sweep(
-          [
-            [-32, y, z - 34, 15],
-            [-46, y + 1, z - 27, 16],
-            [-54, y + 2, z - 13, 16],
-            [-56, y + 2, z + 6, 15],
-            [-54, y + 3, z + 21, 13],
-            [-49, y + 5, z + 32, 9],
-            [-46, y + 6, z + 34, 2],
-          ],
-          16,
-        ),
-        i === 0 ? 0xc88469 : 0xb77459,
-      )
-    }
-    piece(
-      sweep(
+  const fingers = []
+  for (let i = 0; i < 4; i++) {
+    const digit = new T.Group()
+    digit.name = 'Flex ' + i
+    palm.add(digit)
+    const y = -83 - 35 * i,
+      z = 10 + 6 * i
+    digit.position.set(-38, y, z - 29)
+    const f = [1, 1.024, 0.972, 0.844][i],
+      bend = [-2, 4, 7, 12][i]
+    buildPart(digit, flesh, ({ piece }) => {
+      fingertip(
+        piece,
         [
-          [-52, -90, 81, 23],
-          [-56, -86, 61, 24],
-          [-58, -79, 36, 22],
-          [-59, -75, 7, 20],
-          [-58, -72, -5, 19],
-          [-56, -70, -14, 15],
-          [-55, -70, -19, 8],
-          [-54, -68, -21, 1],
+          [5, 0, -7, 15 * f],
+          [-6, 0, -1, 16.9 * f],
+          [-14, 1, 13, 17.6 * f],
+          [-17, 2, 26, 16.6 * f],
+          [-17 + bend * 0.2, 2, 37 * f, 16.3 * f],
+          [-15 + bend * 0.5, 3, 47 * f, 15 * f],
+          [-11 + bend * 0.75, 4, 56 * f, 12.8 * f],
+          [-5 + bend, 5, 62 * f, 7 * f],
+          [-2 + bend, 5, 64 * f, 0.9],
         ],
-        20,
-      ),
-      skin,
+        [0, 1, 0],
+        { shade: 0.96 - 0.068 * i, grip: 0.96 },
+      )
+    })
+    fingers.push(digit)
+  }
+  const thumb = new T.Group()
+  thumb.name = 'Thumb flex'
+  thumb.position.set(-52, -90, 81)
+  palm.add(thumb)
+  buildPart(thumb, flesh, ({ piece }) => {
+    fingertip(
+      piece,
+      [
+        [0, 0, 0, 23],
+        [-4, 4, -17, 24],
+        [-5, 8, -39, 21.5],
+        [-6, 13, -54, 20.7],
+        [-6, 16, -68, 19.6],
+        [-5, 19, -80, 18.9],
+        [-4, 20, -89, 17.2],
+        [-2, 21, -96, 12],
+        [0, 22, -100, 7],
+        [1, 22, -102, 0.8],
+      ],
+      [0, -1, 0],
+      { thumb: true, grip: 0.72 },
     )
-    piece(new T.SphereGeometry(1, 14, 10).scale(3, 10, 14), 0xeab19b, -77, -72, 6, 0.18, -0.1, -0.13)
   })
+  palm.flex = (recoil, pose, seat, time) => {
+    const squeeze = T.MathUtils.clamp(recoil, 0, 1)
+    for (let i = 0; i < fingers.length; i++) {
+      const angle =
+        (i === 0 ? 0.134 : 0.027) * squeeze +
+        (i * 0.013 - 0.049) * pose +
+        0.03 * seat +
+        0.006 * sin(time * 2.7 - i * 0.46)
+      fingers[i].rotation.set(0.015 * i + angle * 0.24, angle, 0)
+    }
+    thumb.rotation.set(0.047 * pose - 0.031 * squeeze, 0.039 * seat + 0.041 * pose + 0.018 * squeeze, 0)
+  }
   palm.position.set(-58, 205, -144)
   return palm
 }

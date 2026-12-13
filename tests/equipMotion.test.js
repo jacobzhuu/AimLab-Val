@@ -225,3 +225,80 @@ test('inspection turns the display twice, then returns to a neutral pose without
     assert.ok(rest.angleTo(sample(0)) < 1e-7)
   }
 })
+
+test('all four wrist assemblies share the same mipmapped cloth, suede and skin across loadouts', () => {
+  const rig = createRig()
+  const sleeves = rig.group.getObjectsByProperty('name', 'Twill sleeve')
+  assert.equal(sleeves.length, 4)
+  const shared = new Map()
+  for (const sleeve of sleeves) {
+    const seen = new Set()
+    sleeve.traverse(({ material }) => {
+      if (!material) return
+      const { name, map, bumpMap } = material
+      assert.ok(map.isDataTexture && map.generateMipmaps)
+      assert.ok(map.anisotropy >= 2)
+      assert.equal(map, bumpMap)
+      assert.equal(map.image.data.length, 256 * 256 * 4)
+      seen.add(name)
+      if (shared.has(name)) assert.equal(shared.get(name), material)
+      else shared.set(name, material)
+    })
+    assert.deepEqual([...seen].sort(), ['Hands / skin', 'Hands / suede', 'Hands / twill'])
+  }
+  assert.equal(new Set([...shared.values()].map((mat) => mat.map)).size, 3)
+})
+
+test('finger release bends through an arc with distinct delays on the outside digits', () => {
+  const rig = createRig()
+  for (const name of ['Reverse grip', 'Forward grip']) {
+    const hand = rig.group.getObjectByName(name)
+    const skin = hand.children.find((g) => g.material.name === 'Hands / skin')
+    for (const geo of hand.children.map((m) => m.geometry)) {
+      for (const key of ['position', 'normal', 'color']) {
+        const controls = geo.morphAttributes[key]
+        assert.equal(controls.length, 2)
+        for (const c of controls) {
+          assert.equal(c.count, geo.attributes[key].count)
+          assert.ok(c.array.every(Number.isFinite))
+        }
+      }
+    }
+    const g = skin.geometry,
+      base = g.attributes.position
+    const [end, mid] = g.morphAttributes.position
+    const direction = name === 'Reverse grip' ? 1 : -1
+    let lead = 0,
+      lag = 0,
+      bend = 0
+    for (let i = 0; i < base.count; i++) {
+      const dz = end.getZ(i) - base.getZ(i)
+      if (Math.abs(dz) < 18 || Math.abs(end.getY(i) - base.getY(i)) < 95) continue
+      const u = (mid.getZ(i) - base.getZ(i)) / dz
+      if (u > 0.6) lead++
+      if (u < 0.4) lag++
+      const arc = mid.getX(i) - base.getX(i) - (end.getX(i) - base.getX(i)) * u
+      bend = Math.max(bend, arc * direction)
+    }
+    assert.ok(lead > 100 && lag > 100 && bend > 26, JSON.stringify({ name, lead, lag, bend }))
+  }
+})
+
+test('the first finger moves independently and idle restores the pose without drift', () => {
+  const rig = createRig()
+  const pose = (recoil) => {
+    rig.update(0, 1, { slot: 2, recoil })
+    return ['Flex 0', 'Flex 1', 'Flex 2', 'Flex 3', 'Thumb flex'].map(
+      (name) => rig.group.getObjectByName(name).rotation.y,
+    )
+  }
+  const rest = pose(0)
+  const shift = pose(1).map((x, i) => x - rest[i])
+  assert.ok(shift.every((x) => x > 0))
+  assert.ok(shift[0] > 3 * shift[1])
+  assert.deepEqual(pose(0), rest)
+  const gem = rig.group.getObjectByName('Garnet petal').children[1]
+  assert.ok(gem.material.isMeshPhongMaterial)
+  assert.ok(gem.geometry.attributes.position.count >= 240)
+  assert.ok(gem.geometry.attributes.normal.array.every(Number.isFinite))
+})

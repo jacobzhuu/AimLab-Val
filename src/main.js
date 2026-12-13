@@ -71,6 +71,7 @@ const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
     const current =
+      localStorage.getItem('indoor.v12.' + key) ??
       localStorage.getItem('indoor.v11.' + key) ??
       localStorage.getItem('indoor.v10.' + key) ??
       localStorage.getItem('indoor.v9.' + key) ??
@@ -89,7 +90,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v11.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v12.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -1566,6 +1567,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>11</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>12</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

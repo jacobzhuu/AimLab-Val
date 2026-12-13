@@ -29,7 +29,7 @@ const profile = [
 ]
 function ribbon(knots, sign, tint, seed) {
   const path = new T.CatmullRomCurve3(knots.map(([z, x, y]) => new T.Vector3(x * sign, y, z)))
-  const steps = 3
+  const steps = 4
   const count = (knots.length - 1) * steps
   const pos = [],
     uv = [],
@@ -62,20 +62,34 @@ function ribbon(knots, sign, tint, seed) {
     }
     const w = read(3),
       h = read(4)
-    const up = Math.atan2(p.y - 1, abs(p.x) + 0.001) + 0.09 * sin(seed + 4 * t)
+    // Twist the chisel plane through the split. A fixed plane reads as a
+    // bundle of parallel strips when looking down the length of the shell.
+    const turn = sin(seed + length * 0.019)
+    const up = Math.atan2(p.y - 1, abs(p.x) + 0.001) + 0.21 * turn
     n.set(cos(up) * sign, sin(up), 0)
     side.crossVectors(d, n).normalize()
     n.crossVectors(side, d).normalize()
     for (let j = 0; j < profile.length; j++) {
       const [a, b, light] = profile[j]
       const drift = sin(length * 0.018 + seed + a * 3)
+      // The groove wanders across the face, narrowing at each end. The
+      // raised lip catches a separate highlight from the rounded shoulder.
+      const cut = (0.55 + 0.45 * sin(seed * 3 + length * 0.029)) * Math.min(w / 14, 1)
+      const ridge = j === 4 ? -0.23 : j === 5 ? 0.13 : j === 9 ? 0.09 : 0
+      const warp = (1 - a * a) * (turn * 0.19 + 0.11 * drift)
       v.copy(p)
-        .addScaledVector(n, h * (b + 0.06 * drift))
-        .addScaledVector(side, w * (a + 0.038 * drift))
-      pos.push(...v.toArray())
+        .addScaledVector(n, h * (b + 0.075 * drift + ridge * cut))
+        .addScaledVector(side, w * (a + warp + 0.067 * turn))
+      pos.push(v.x, v.y, v.z)
       const ao = clamp(0.79 + v.y * 0.003 + 0.0007 * abs(v.x), 0.45, 1.04) * light
-      colors.push(base.r * ao, base.g * ao, base.b * ao)
-      uv.push(length / 255 + seed * 0.31, (a + 0.16 * drift) * Math.sqrt(w / 24) * 0.43 + 0.17 * seed)
+      const recess = j === 4 ? cut : 0
+      const lip = j === 5 ? cut : 0
+      colors.push(
+        base.r * ao * (1 - 0.38 * recess + 0.37 * lip),
+        base.g * ao * (1 - 0.57 * recess + 0.26 * lip),
+        base.b * ao * (1 - 0.62 * recess + 0.14 * lip),
+      )
+      uv.push(length / 227 + seed * 0.31, (a + 0.09 * drift) * Math.sqrt(w / 24) * 0.34 + 0.17 * seed)
       if (!i) continue
       const r = i * profile.length + j,
         s = i * profile.length + ((j + 1) % profile.length)
@@ -102,15 +116,24 @@ function grainMap() {
     for (let x = 0; x < n; x++) {
       const u = (x / n) * 2 * PI,
         v = (y / n) * 2 * PI
-      const bend = v + 0.11 * sin(u + v * 2) + 0.047 * cos(2 * u - v * 3) + 0.027 * sin(3 * u + 4 * v)
-      const lines = sin(8 * bend + 0.6 * cos(u + 7 * v)) * 0.07 + cos(15 * bend - u) * 0.052
-      const cut = Math.pow(0.5 + 0.5 * cos(5 * bend + sin(7 * bend - u)), 16) * (0.18 + 0.2 * cos(2 * u + v))
-      const pores = (random() - 0.5) * 0.067 + sin(53 * bend + sin(20 * bend)) * sin(2 * u - v) * 0.045
-      const amount = clamp(0.89 + lines + pores - cut, 0.35, 1)
+      // A knot diverts the fibres around its eye. Distances are periodic
+      // on both axes so there is no seam where the tile repeats.
+      const dx = sin(0.5 * u) * 5
+      const dy = sin(0.5 * v) * 2
+      const radius = Math.sqrt(dx * dx + dy * dy)
+      const knot = 1 / (1 + radius * radius * 6)
+      const bend =
+        v + 0.18 * sin(u + v) + 0.068 * cos(2 * u - 2 * v) + 0.027 * sin(3 * u + 4 * v) - 1.95 * sin(v) * knot
+      const rings = 6 * bend + 0.6 * cos(u + 4 * bend)
+      const rake = 0.5 + 0.5 * cos(rings)
+      const pores = (random() - 0.5) * 0.045 + sin(43 * bend + sin(20 * bend)) * sin(2 * u - v) * 0.036
+      const vein = rake ** 12 * (0.27 + 0.16 * cos(2 * u + v)) + 0.16 * (0.5 + 0.5 * cos(14 * bend - u)) ** 8
+      const eye = knot * (0.35 + 0.31 * cos(radius * 24))
+      const amount = clamp(0.9 + 0.081 * sin(rings) + pores - vein - eye, 0.28, 1)
       const k = (x + y * n) * 4
-      pixels[k] = amount * 255
+      pixels[k] = (0.16 + amount * 0.84) * 255
       pixels[k + 1] = amount * 255
-      pixels[k + 2] = Math.min(1, 0.075 + 0.94 * amount) * 255
+      pixels[k + 2] = Math.max(0.1, amount - vein * 0.14 + pores * 0.12) * 254
       pixels[k + 3] = 255
     }
   const m = new T.DataTexture(pixels, n, n)
@@ -151,19 +174,71 @@ function stone(rows, steps = 11) {
   geo.computeVertexNormals()
   return geo
 }
-function garnet() {
+// A small, single-channel volume in local coordinates. Stamp the undersides
+// of the carved shell, then filter in hardware. This gives the red stone a
+// contact shadow even while the preview model is turning under a fixed light.
+function contactVolume(boughs) {
+  const width = 48,
+    height = 48,
+    depth = 240
+  const pixels = new Uint8Array(width * height * depth)
+  const brush = []
+  for (let z = -4; z <= 4; z++)
+    for (let y = -4; y <= 4; y++)
+      for (let x = -4; x <= 4; x++) {
+        const amount = 1 - (x * x + y * y + z * z) / 17
+        if (amount > 0) brush.push([x + width * (y + height * z), Math.round(255 * amount * amount)])
+      }
+  // Sample along the strip between rings too, to keep contact continuous.
+  const stride = profile.length
+  for (const branch of boughs) {
+    const points = branch.attributes.position
+    for (let i = 0; i < points.count; i++) {
+      if (i % stride < 13 && i % stride !== 0) continue
+      const j = i + stride < points.count ? i + stride : i
+      const dx = points.getX(j) - points.getX(i),
+        dy = points.getY(j) - points.getY(i),
+        dz = points.getZ(j) - points.getZ(i)
+      const distance = Math.hypot(dx, dy, dz)
+      const count = Math.max(1, Math.ceil(distance / 6))
+      for (let t = 0; t < count; t++) {
+        const x = Math.floor((points.getX(i) + (dx * t) / count + 96) / 4)
+        const y = Math.floor((points.getY(i) + (dy * t) / count + 64) / 4)
+        const z = Math.floor((points.getZ(i) + (dz * t) / count + 960) / 6)
+        if (x < 4 || x >= width - 4 || y < 4 || y >= height - 4 || z < 4 || z >= depth - 4) continue
+        const center = x + width * (y + height * z)
+        for (let k = 0; k < brush.length; k++) {
+          const at = center + brush[k][0]
+          if (pixels[at] < brush[k][1]) pixels[at] = brush[k][1]
+        }
+      }
+    }
+  }
+  const volume = new T.Data3DTexture(pixels, width, height, depth)
+  volume.format = T.RedFormat
+  volume.magFilter = volume.minFilter = T.LinearFilter
+  volume.needsUpdate = true
+  return volume
+}
+function garnet(contact) {
   return new T.ShaderMaterial({
-    uniforms: { time: { value: 0 }, flare: { value: 0 } },
+    uniforms: { time: { value: 0 }, flare: { value: 0 }, contact: { value: contact } },
     vertexShader: `
-      varying vec3 coord,face,eye;
+      varying vec3 coord,face,eye,ray,edge;
       void main(){
         coord=position;face=normalMatrix*normal;
         vec4 view=modelViewMatrix*vec4(position,1.);
         eye=-view.xyz;
+        // The assembly is non-indexed. Barycentrics mark the polished edges.
+        int corner = gl_VertexID%3;
+        edge = corner==0 ? vec3(1.,0.,0.) : (corner==1 ? vec3(0.,1.,0.) : vec3(0.,0.,1.));
+        vec3 incident = normalize(view.xyz * mat3(modelViewMatrix));
+        ray = refract(incident,normal,.59);
         gl_Position=projectionMatrix*view;
       }`,
     fragmentShader: `
-      varying vec3 coord,face,eye;
+      varying vec3 coord,face,eye,ray,edge;
+      uniform highp sampler3D contact;
       uniform float time,flare;
       float crest(float x, float thickness){
         return 1.-smoothstep(0., thickness+fwidth(x), abs(x));
@@ -171,23 +246,30 @@ function garnet() {
       void main(){
         vec3 n=normalize(face), viewDir=normalize(eye);
         vec3 r=reflect(-viewDir,n);
-        vec3 inside=refract(-viewDir,n,.58);
-        float fresnel=pow(1.-abs(dot(n,viewDir)),4.);
-        vec3 p=coord*.021 + inside*1.36;
-        float facet=clamp(.52+.30*r.y-.27*r.x+.24*r.z,0.,1.);
+        float fresnel=pow(1.-clamp(dot(n,viewDir),0.,1.),4.);
+        float cover=texture(contact,(coord+vec3(96.,64.,960.))/vec3(192.,192.,1440.)).r;
+        // Near and deep inclusions move at different rates as the eye turns.
+        vec3 p=(coord+ray*13.)*.027, q=(coord+ray*52.)*.017;
+        vec2 slices=mat2(.81,.59,-.59,.81)*vec2(q.z+q.y*.37,q.y-q.x*.68);
+        vec2 folds=abs(fract(slices)-.5);
+        float fault=folds.x-.73*folds.y;
+        float facet=clamp(.49+.45*r.y-.32*r.x+.31*r.z,0.,1.);
+        float plane=smoothstep(-.018,.018,fault);
+        float fissure=crest(fault,.014)*smoothstep(.2,.57,folds.y+facet*.4);
         float seam=abs(fract(.59*p.y+.31*p.z+.15*p.x)-.5);
-        float cleft=seam-.37*abs(fract(.82*p.x-.37*p.z+.41*p.y)-.5);
-        float fracture=crest(cleft,.018)*smoothstep(.07,.58,facet);
-        float fleck=crest(.5-fract(.12*p.z+.72*p.y-.19*p.x+seam),.012);
-        float shine=smoothstep(.44,.97,.5+.5*sin(p.z*1.48+3.*p.y-.68*time));
-        float core=clamp(.52+.33*sin(p.z*1.7+seam*4.-.54*time)+.15*shine+.25*cleft,0.,1.);
-        vec3 body=mix(vec3(.035,.001,.008),vec3(.95,.003,.036),clamp(.44*core+.58*facet,0.,1.));
-        body+=vec3(.46,.028,.025)*(shine*.56+fracture*.75+fleck*.33+flare);
-        vec3 reflected=vec3(.99,.73,.79);
-        float soft=pow(max(0.,dot(r,normalize(vec3(-.61,.43,-.59)))),9.);
-        float lobe=pow(max(0.,dot(r,normalize(vec3(-.32,.87,.17)))),22.);
-        float strip=crest(dot(r,vec3(.15,.81,-.31))-.45,.074);
-        body+=reflected*(.16*soft+.56*lobe+.125*strip+.28*fresnel);
+        float cut=seam-.37*abs(fract(.82*p.x-.37*p.z+.41*p.y)-.5);
+        float glint=crest(cut,.011)*smoothstep(.14,.61,facet);
+        float shimmer=.5+.5*sin(1.72*q.z+4.*q.y-.55*time);
+        float fire=clamp(.03+.39*facet+.19*plane+.19*shimmer+.27*cut,0.,1.);
+        vec3 body=mix(vec3(.049,.0007,.013),vec3(1.,.003,.036),smoothstep(.14,.82,fire));
+        body+=vec3(.83,.077,.023)*(fissure*.68+glint*.77+smoothstep(.74,.99,fire)+flare);
+        body*=1.-.72*cover;
+        vec3 dist=edge/max(fwidth(edge),vec3(.00001));
+        float polish=1.-smoothstep(.04,.97,min(dist.x,min(dist.y,dist.z)));
+        float lobe=pow(max(0.,dot(r,normalize(vec3(-.32,.87,.17)))),28.);
+        float strip=crest(dot(r,vec3(.15,.81,-.31))-.45,.054);
+        vec3 light=vec3(1.,.79,.67);
+        body+=light*(.54*lobe+.17*strip+.28*fresnel+.23*polish*facet*facet)*(1.-.52*cover);
         gl_FragColor=vec4(body,1.);
         #include <colorspace_fragment>
       }`,
@@ -511,17 +593,21 @@ function carvings(root) {
       ash,
       [-13, 45, -51, 0.2, 0.1],
       [54, 61, -37, 14, 9],
-      [143, 65, 9, 17, 10],
-      [230, 51, 43, 20, 11],
-      [307, 33, 54, 19, 10],
+      [111, 66, -5, 16, 10],
+      [177, 63, 4, 14, 9],
+      [230, 53, 41, 22, 11],
+      [274, 39, 56, 19, 10],
+      [333, 24, 48, 14, 9],
       [399, 14, 44, 0.2, 0.2],
     )
     branch(
       porcelain,
       [71, 15, 68, 0.4, 0.2],
       [138, 23, 73, 13, 9],
-      [202, 40, 68, 20, 10],
-      [282, 57, 42, 18, 12],
+      [204, 40, 68, 20, 10],
+      [255, 58, 51, 15, 9],
+      [284, 58, 32, 11, 10],
+      [317, 59, 26, 11, 7],
       [359, 54, 8, 15, 10],
       [430, 42, -11, 0.2, 0.1],
     )
@@ -583,8 +669,9 @@ function carvings(root) {
       ash,
       [125, 40, 63, 0.2, 0.2],
       [187, 36, 74, 14, 8],
-      [242, 24, 72, 16, 8],
-      [318, 12, 57, 20, 9],
+      [241, 21, 77, 19, 10],
+      [292, 11, 62, 12, 7],
+      [341, 17, 55, 16, 10],
       [402, 8, 53, 19, 8],
       [448, 25, 28, 0.2, 0.2],
     )
@@ -598,6 +685,46 @@ function carvings(root) {
       [425, 48, -126, 0.3, 0.3],
     )
   }
+  // Two smaller shoots wrap over the broad shoulder. Both taper back
+  // into the shell so they never extend across the reticle.
+  boughs.push(
+    ribbon(
+      [
+        [39, 59, 31, 0.2, 0.2],
+        [92, 62, 54, 8, 5],
+        [124, 62, 47, 12, 7],
+        [157, 68, 39, 7, 4],
+        [191, 66, 44, 0.25, 0.2],
+      ],
+      -1,
+      porcelain,
+      5.8,
+    ),
+    ribbon(
+      [
+        [174, 46, 21, 0.2, 0.2],
+        [213, 61, 29, 8, 5],
+        [231, 64, 17, 11, 6],
+        [266, 63, 5, 9, 6],
+        [301, 56, 13, 0.2, 0.2],
+      ],
+      -1,
+      ash,
+      4.7,
+    ),
+    ribbon(
+      [
+        [207, -28, 79, 0.2, 0.2],
+        [253, -8, 80, 8, 6],
+        [295, 15, 66, 9, 5],
+        [344, 21, 55, 5, 4],
+        [370, 27, 54, 0.2, 0.2],
+      ],
+      1,
+      porcelain,
+      8.2,
+    ),
+  )
   // One uninterrupted asymmetric seam breaks the mirror line along the crown.
   boughs.push(
     ribbon(
@@ -654,21 +781,24 @@ function carvings(root) {
         if (along < -r) continue
         cover = Math.max(cover, ((along + r) * r) / (dist2 + r * r))
       }
-      const light = 1 - Math.min(0.73, cover * 0.8)
+      const light = 1 - Math.min(0.81, cover * 1.05)
       c.setXYZ(j, c.getX(j) * light, c.getY(j) * light, c.getZ(j) * (0.08 + 0.92 * light))
     }
   }
   const map = grainMap()
   const wood = new T.MeshPhongMaterial({
     vertexColors: true,
-    shininess: 32,
-    specular: 0x474a52,
+    shininess: 48,
+    specular: 0x514741,
     map,
+    bumpMap: map,
+    bumpScale: 0.64,
     side: T.DoubleSide,
   })
   const shell = new T.Mesh(mergeGeometries(boughs), wood)
   shell.name = 'ash filigree'
   root.add(shell)
+  return contactVolume(boughs)
 }
 
 const inlays = [
@@ -676,6 +806,43 @@ const inlays = [
   [68, 23, 157, 18, 12],
   [60, 25, -443, 20, 8],
 ]
+
+// The little buds have a cut table, a narrow bevel and a dark undercut.
+// Wind the two halves independently so their facet normals face outward.
+function bud(side, height, width, length) {
+  const outline = [
+    [0, 1],
+    [0.68, 0.48],
+    [1, 0],
+    [0.68, -0.48],
+    [0, -1],
+    [-0.68, -0.48],
+    [-1, 0],
+    [-0.68, 0.48],
+  ]
+  const ring = (x, scale) => outline.map(([y, z]) => [x * height, y * scale * width, z * scale * length])
+  const base = ring(-0.75, 0.69),
+    waist = ring(0, 1),
+    bevel = ring(0.49, 0.82),
+    table = ring(1, 0.35)
+  const positions = []
+  for (let j = 0; j < outline.length; j++) {
+    const k = (j + 1) % outline.length
+    for (const [outer, inner] of [
+      [base, waist],
+      [waist, bevel],
+      [bevel, table],
+    ]) {
+      positions.push(...outer[j], ...inner[j], ...outer[k], ...outer[k], ...inner[j], ...inner[k])
+    }
+    positions.push(0, 0, 0, ...base[j], ...base[k], height, 0, 0, ...table[k], ...table[j])
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geo.computeVertexNormals()
+  if (side < 0) geo.rotateY(PI)
+  return geo
+}
 
 function jewelry(root, buildPart) {
   const gold = 0xbe8052,
@@ -759,17 +926,17 @@ function jewelry(root, buildPart) {
         [352, 56, 4],
       ])
       for (const [x, y, z, rx, ry] of inlays) {
-        piece(new T.OctahedronGeometry(1).scale(7, ry + 5, rx + 7), dark, s * x, y, z, -0.24)
-        piece(new T.OctahedronGeometry(1).scale(6, ry + 2, rx + 3), bright, s * (x + 3), y, z, -0.24)
+        piece(bud(s, 7, ry + 5, rx + 7), dark, s * x, y, z, -0.24)
+        piece(bud(s, 6, ry + 2, rx + 3), bright, s * (x + 3), y, z, -0.24)
       }
     }
   })
 }
 export function createGrove(root, buildPart, paint) {
   core(root, buildPart, paint)
-  carvings(root)
+  const contact = carvings(root)
   jewelry(root, buildPart)
-  const ruby = garnet()
+  const ruby = garnet(contact)
   const garnets = buildPart(root, ruby, ({ piece }) => {
     piece(
       stone([
@@ -809,7 +976,7 @@ export function createGrove(root, buildPart, paint) {
     )
     for (const s of [-1, 1]) {
       for (const [x, y, z, rx, ry] of inlays) {
-        piece(new T.OctahedronGeometry(1).scale(9, ry, rx), 0xffffff, s * (x + 5), y, z, -0.24)
+        piece(bud(s, 9, ry, rx), 0xffffff, s * (x + 5), y, z, -0.24)
       }
       piece(new T.OctahedronGeometry(1).scale(5, 9, 18), 0xffffff, s * 38, 68, -151, -0.26)
     }

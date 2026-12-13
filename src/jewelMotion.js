@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { interpolate } from './curves.js'
+import { cutSolsticePrism, polishSolsticePrism, setSolsticePrism } from './solsticePrism.js'
 
 // The curves locate the hollow of the palm. During a handoff the wrist
 // rotates around this point, keeping the ornament nested between the fingers.
@@ -53,14 +54,66 @@ const carry = {
 }
 const rad = Math.PI / 180
 
+// Three offset rings give the garnet a raised crown and a bevel with
+// separate normals. The setting stays dark when the catch adds a highlight.
+function cutPetal(piece) {
+  const rim = [
+    [-2, 107],
+    [24, 59],
+    [48, 10],
+    [39, -31],
+    [0, -104],
+    [-25, -59],
+    [-47, -5],
+    [-37, 44],
+  ]
+  const colors = [0x982039, 0xe34743, 0x9c1232, 0xfa5854, 0xdb2542, 0x990f32, 0x680f29, 0xbc203b]
+  function facet(a, b, c, color, side) {
+    const geo = new T.BufferGeometry()
+    const coords = side > 0 ? [...a, ...b, ...c] : [...a, ...c, ...b]
+    geo.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
+    geo.computeVertexNormals()
+    piece(geo, color)
+  }
+  for (const side of [-1, 1]) {
+    const ring = (x, scale, yShift, zShift) =>
+      rim.map(([z, y]) => [side * x, y * scale + yShift, z * scale + zShift])
+    const edge = ring(12, 1, 4, 0),
+      shoulder = ring(24, 0.86, 3, 0),
+      crown = ring(31, 0.53, 10, -3)
+    const heart = [side * 34, 19, 4]
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8
+      facet(edge[i], edge[j], shoulder[j], i % 2 ? 0x740e29 : 0x42142c, side)
+      facet(shoulder[j], shoulder[i], edge[i], i === 0 ? 0xffb282 : 0xb65047, side)
+      facet(shoulder[i], shoulder[j], crown[j], colors[i], side)
+      facet(crown[j], crown[i], shoulder[i], colors[(i + 3) % 8], side)
+      facet(
+        crown[i],
+        crown[j],
+        heart,
+        [0xeb4342, 0xfb7156, 0xe62a38, 0xc11b33, 0x99112a, 0x961437, 0xe12336, 0xf83647][i],
+        side,
+      )
+    }
+  }
+}
+
 function ornament(parent, buildPart, red) {
   const group = new T.Group()
   group.name = red ? 'Garnet petal' : 'Solstice prism'
   parent.add(group)
   const metal = new T.MeshPhongMaterial({ vertexColors: true, shininess: 55, specular: 0xffcc98 })
-  const light = new T.MeshBasicMaterial({ vertexColors: true })
-  const dark = red ? 0x3f122a : 0x26194a
-  const outline = red ? 0xf1ab79 : 0xffc252
+  const light = red
+    ? new T.MeshPhongMaterial({ vertexColors: true, shininess: 68, specular: 0xa55049, emissive: 0x32040a })
+    : new T.MeshPhongMaterial({
+        vertexColors: true,
+        shininess: 76,
+        specular: 0xb7cdff,
+        emissive: 0x270d61,
+      })
+  const dark = 0x3f122a
+  const outline = 0xf1ab79
   buildPart(group, metal, ({ piece, box }) => {
     if (red) {
       piece(new T.OctahedronGeometry(1).scale(22, 114, 58), dark)
@@ -69,26 +122,17 @@ function ornament(parent, buildPart, red) {
         piece(new T.OctahedronGeometry(1).scale(8, 84, 29), 0xae153e, side * 19, 6, 0)
       }
     } else {
-      piece(new T.OctahedronGeometry(1).scale(23, 17, 114), dark)
-      for (const k of [-1, 1]) {
-        box(outline, 0, 1, k * 69, 29, 20, 22, 4, k * 0.23)
-        box(0xe9dfde, 0, 0, k * 56, 33, 22, 6, 2)
-      }
+      setSolsticePrism(piece, box)
     }
   })
-  buildPart(group, light, ({ piece, box }) => {
+  const stone = buildPart(group, light, ({ piece }) => {
     if (red) {
-      for (const side of [-1, 1]) {
-        piece(new T.OctahedronGeometry(1).scale(14, 104, 47), 0xef1646, side * 17, 5, 0)
-        piece(new T.OctahedronGeometry(1).scale(3, 67, 8), 0xff947a, side * 27, 24, 4, 0.06)
-      }
-      piece(new T.OctahedronGeometry(1).scale(14, 103, 39), 0xfe3f50, 0, 7, 18)
+      cutPetal(piece)
     } else {
-      piece(new T.OctahedronGeometry(1).scale(24, 15, 96), 0x7453ff, 0, 8, 0)
-      piece(new T.OctahedronGeometry(1).scale(13, 7, 98), 0xe2e5ff, 0, 16, 0)
-      for (const k of [-1, 1]) piece(new T.OctahedronGeometry(1).scale(6, 10, 66), 0xbacbff, k * 15, 7, 0)
+      cutSolsticePrism(piece)
     }
   })
+  if (!red) polishSolsticePrism(stone)
   const home = new T.Vector3(...(red ? redHome : blueHome))
   const neutral = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), red ? 0 : 56 * rad)
   return { group, home, neutral, light }

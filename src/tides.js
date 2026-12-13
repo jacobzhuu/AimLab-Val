@@ -2,7 +2,7 @@ import * as T from 'three'
 const { PI, sin, cos } = Math
 // Cross sections through a breaking wave. The long convex crest and the
 // shorter hollow below it meet at the same point sampled by the hand trail.
-const sections = [
+const profile = [
   // z, trough, central fold, crest, relief
   [-79, -21, 2, 24, 16],
   [-104, -29, 5, 30, 17],
@@ -11,16 +11,26 @@ const sections = [
   [-184, -37, 4, 41, 17],
   [-207, -28, 3, 38, 16],
   [-232, -21, 4, 39, 15],
-  [-254, -18, 8, 43, 14],
-  [-278, -19, 12, 49, 12.5],
-  [-305, -20, 16, 51, 11],
-  [-327, -17, 18, 49, 10],
-  [-352, -11, 17, 40, 8.5],
-  [-380, -5, 12, 27, 6.5],
-  [-404, -2, 6, 14, 4],
+  [-254, -19, 8, 45, 14],
+  [-278, -23, 12, 53, 12.5],
+  [-305, -25, 16, 56, 11],
+  [-327, -21, 18, 53, 10],
+  [-352, -12, 17, 43, 8.5],
+  [-380, -4, 12, 27, 6.5],
+  [-404, -1, 6, 13, 4],
   [-420, -0.6, 2, 5.2, 1.6],
   [-429, 0, 0, 0, 0],
 ]
+
+// Interpolate the five coordinates together. The mist and both metal faces
+// use exactly the same silhouette, even at the tight turn by the tip.
+const sections = profile.flatMap((a, i) => {
+  const b = profile[i + 1]
+  if (!b) return [a]
+  const prev = profile[i - 1] || a
+  const next = profile[i + 2] || b
+  return [a, a.map((v, j) => (9 * (v + b[j]) - prev[j] - next[j]) / 16)]
+})
 
 // Separate strips preserve a sharp crease from side to side while the
 // normals remain smooth along the bend. No generated textures are needed.
@@ -29,9 +39,14 @@ function waveSurface(uniforms) {
     colors = [],
     uv = [],
     indices = []
-  const levels = [0, 0.065, 0.17, 0.29, 0.51, 0.55, 0.73, 0.875, 0.93, 1]
-  const relief = [0, 0.34, 0.61, 0.72, 1, 0.975, 0.68, 0.59, 0.47, 0]
-  const tints = [0xcce7fb, 0x527ebc, 0x223862, 0x162038, 0x82a1c2, 0x283862, 0x0b152b, 0x16243d, 0x8ca5cb]
+  // Paired narrow bevels surround the recessed blue channel. The top
+  // shoulder is rolled over so the inlay remains visible at grazing angles.
+  const levels = [0, 0.04, 0.11, 0.16, 0.21, 0.34, 0.4, 0.475, 0.51, 0.55, 0.68, 0.79, 0.825, 0.89, 0.96, 1]
+  const relief = [0, 0.29, 0.54, 0.67, 0.61, 0.68, 0.87, 0.96, 1, 0.91, 0.66, 0.64, 0.72, 0.62, 0.41, 0]
+  const tints = [
+    0xcbe6fc, 0x648fcb, 0x233d74, 0x101d3a, 0x0b2970, 0x284481, 0x192442, 0x91b6d9, 0x36435f, 0x0b1020,
+    0x1d2e47, 0x557699, 0x152343, 0x4a6494, 0xc6deed,
+  ]
   const color = new T.Color()
   for (const s of [-1, 1]) {
     for (let lane = 0; lane < tints.length; lane++) {
@@ -46,7 +61,7 @@ function waveSurface(uniforms) {
           const y =
             h <= 0.51 ? bottom + ((fold - bottom) * h) / 0.51 : fold + ((top - fold) * (h - 0.51)) / 0.49
           positions.push(s * width * relief[j], y, z)
-          const shade = (j === lane ? 0.73 : 1.06) * (0.6 + 0.45 * T.MathUtils.smoothstep(u, 0.12, 0.39))
+          const shade = (j === lane ? 0.5 : 1.18) * (0.48 + 0.55 * T.MathUtils.smoothstep(u, 0.19, 0.4))
           colors.push(color.r * shade, color.g * shade, color.b * shade)
           uv.push(u, h)
         }
@@ -92,31 +107,37 @@ function waveSurface(uniforms) {
         float roof=dot(R,vec3(.28,.87,.39));
         float silk=.5+.5*cos(roof*8.+R.x*1.5+u*2.);
         float pane=pow(silk,17.)+.44*pow(.5+.5*sin(roof*13.+1.2*u),38.);
-        float shade=.49+.43*max(R.y,0.)+.4*silk;
-        vec3 col=c*shade+vec3(.33,.46,.86)*(.16*pane+.041*rim*rim);
-        // Two counter-rotating ripples. The illuminated seam narrows at
-        // each crest. Its subpixel fringe is filtered in screen space.
+        float shade=.55+.49*max(R.y,0.)+.44*silk;
+        // Dark grooves catch a smaller reflection than the pale ridges.
+        float polish=.09+.65*c.g;
+        vec3 col=c*shade+vec3(.6,.78,1.)*polish*(pane+.22*rim*rim);
+        // A dark undercurrent with a second, refracted crest. The upper
+        // reflection travels with the view as the wrist rolls.
         float drift=clock*2.1;
-        float bend=sin(10.*u-drift*.34+.65*cos(19.*u+drift*.62));
-        float crest=.218+.078*bend+.024*cos(26.*u+drift);
+        float bend=sin(16.*u-drift*.34+.74*cos(19.*u+drift*.62));
+        float crest=.255+.063*bend+.029*cos(26.*u+drift);
         float d=b-crest;
-        float aa=clamp(fwidth(d),.005,.09);
-        float inner=1.-smoothstep(.003,.015+aa,abs(d));
-        float outer=exp(-abs(d)*17.);
-        float fringe=exp(-abs(d-.077-.045*sin(29.*u-1.4*drift))*65.);
+        float aa=clamp(fwidth(d),.004,.16);
+        float inner=(1.-smoothstep(.002,.014+aa,abs(d)))*min(1.,.036/aa);
+        float outer=exp(-abs(d)*14.);
+        float fringe=exp(-abs(d-.049-.068*sin(29.*u-1.4*drift)-.034*R.y)*56.);
         float band=pow(.5+.5*cos(9.*u-drift),5.);
         float foam=pow(.5+.5*sin(49.*u-3.*drift+6.*b),8.)*fringe;
         float trace=smoothstep(.13,.37,u);
-        float glow=(.76+.48*band+.61*pulse+.26*study)*trace;
-        col+=vec3(.004,.095,1.0)*glow*(outer+.72*fringe+.4*band*foam);
-        col+=vec3(.12,.74,1.)*(inner*.84+foam*.78)*glow;
-        float lip=exp(-39.*b)+.46*exp(-58.*(1.-b));
-        float spine=exp(-abs(b-.875)*63.)*(.38+.6*band);
-        col+=vec3(.024,.47,1.)*(lip*(.36+u+pulse)+.83*spine)*trace;
+        float glow=(.81+.34*band+.53*pulse+.23*study)*trace;
+        col+=vec3(.003,.11,.93)*glow*(outer+.84*fringe+.4*band*foam);
+        col+=vec3(.23,.89,1.)*(inner*.9+foam*.81)*glow;
+        float lip=exp(-39.*b)+.37*exp(-58.*(1.-b));
+        float spine=exp(-abs(b-.867-.026*bend)*55.)*(.52+.64*band);
+        col+=vec3(.024,.48,1.)*(lip*(.36+u+pulse)+.9*spine)*trace;
+        // Swept silver scroll in the shadowed facet, fading before the tip.
+        float curl=.575+.17*pow(.5+.5*cos(18.*u+.46),2.);
+        float wire=exp(-abs(b-curl)*79.)*(1.-smoothstep(.73,.91,u));
+        col+=vec3(.36,.55,.72)*wire*trace*(.48+pane);
         float fleck=pow(.5+.5*cos(11.4*u-1.75*drift),26.);
         float flash=pow(.5+.5*cos(8.3*u-4.7*clock),9.)*study;
         col+=vec3(.53,.89,1.)*((.33+fleck)*lip+flash*(.24+.76*pane))*trace;
-        col+=vec3(.06,.39,1.)*smoothstep(.79,1.,u)*(.46+.48*band+pulse);
+        col+=vec3(.06,.35,1.)*smoothstep(.85,1.,u)*(.34+.48*band+pulse);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
@@ -138,7 +159,7 @@ function edgeLight(uniforms) {
       const u = (-z - 79) / 350
       const y = side < 0 ? lower : upper
       const id = positions.length / 3
-      positions.push(0, y - 2 * side, z, 0, y + (side < 0 ? 32 : 19) * side, z - 15 * u * u)
+      positions.push(0, y - 2 * side, z, 0, y + (side < 0 ? 20 : 12) * side, z - 10 * u * u)
       coords.push(u, 0, u, 1)
       if (j) indices.push(id - 2, id - 1, id, id, id - 1, id + 1)
     }
@@ -166,7 +187,7 @@ function edgeLight(uniforms) {
       void main(){
         float soft=pow(1.-st.y,3.)*smoothstep(.19,.51,st.x)*(1.-smoothstep(.97,1.,st.x));
         float travel=pow(.5+.5*cos(9.*st.x-2.1*clock),5.);
-        gl_FragColor=vec4(.065,.54,1.,soft*(.21+.19*travel+.53*pulse+.22*study));
+        gl_FragColor=vec4(.065,.54,1.,soft*(.11+.14*travel+.48*pulse+.16*study));
       }`,
   })
   const mesh = new T.Mesh(geometry, mat)
@@ -174,15 +195,124 @@ function edgeLight(uniforms) {
   return mesh
 }
 
-function mount(node, buildPart) {
-  const metal = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x829ac0, shininess: 59 })
-  const lit = new T.MeshBasicMaterial({ vertexColors: true })
+// The trim and wrap share the static mount's two batches. Each ribbon has
+// its own smooth longitudinal normals, with a hard fold at each seam.
+function ribbon(piece, color, count, sample, reverse = false) {
+  const positions = [],
+    indices = []
+  for (let i = 0; i < count; ++i) {
+    positions.push(...sample(i, 0), ...sample(i, 1))
+    if (i) {
+      const j = i * 2
+      indices.push(j - 2, j, j - 1, j, j + 1, j - 1)
+    }
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setIndex(reverse ? indices.reverse() : indices)
+  geometry.computeVertexNormals()
+  piece(geometry, color)
+}
+
+function wrap(piece) {
+  // One winding with a raised blue selvedge, recessed dark seam and a
+  // shallow alternating bias across the two faces of the cloth.
+  const profile = [
+    [0, 21],
+    [2, 24],
+    [3.6, 24.3],
+    [6, 24],
+    [16, 23.9],
+    [18, 21],
+  ]
+  const shades = [0x0e1526, 0x506589, 0x222f47, 0x192237, 0x0c111b]
+  const sides = 16
+  shades.forEach((color, lane) => {
+    ribbon(piece, color, 9 * sides + 1, (i, k) => {
+      const [offset, radius] = profile[lane + k]
+      const angle = (i / sides) * 2 * PI
+      const z = -90 + (i / sides) * 18 + offset + 4 * sin(2 * angle)
+      return [radius * cos(angle), radius * sin(angle), z]
+    })
+  })
+}
+
+// The top shell rolls in toward the centreline as it sweeps forward.
+// The return side of the curl is visible when the prop is seen edge-on.
+function crown(piece, s) {
+  // local Z, lower and upper contour, distance to the outer ridge
+  const rows = [
+    [-80, 8, 23, 18],
+    [-98, 12, 33, 25],
+    [-114, 18, 36, 27],
+    [-134, 19, 37, 28],
+    [-150, 18, 40, 27],
+    [-168, 20, 47, 25],
+    [-184, 24, 54, 22],
+    [-200, 30, 57, 18],
+    [-216, 36, 58, 14],
+    [-230, 46, 59, 9],
+    [-244, 59, 62, 4],
+    [-248, 63, 64, 1],
+  ]
+  const fold = [
+    [0, 0],
+    [0, 0.66],
+    [0.18, 0.92],
+    [0.26, 1],
+    [0.42, 0.96],
+    [0.53, 0.91],
+    [0.68, 1],
+    [0.88, 0.86],
+    [1, 0.49],
+    [1, 0],
+  ]
+  const shades = [0x0b1224, 0x23324b, 0x8ab8e9, 0x121d35, 0x2a5399, 0x526c97, 0x1b293e, 0xafc7df, 0x455774]
+  shades.forEach((color, lane) => {
+    ribbon(
+      piece,
+      color,
+      rows.length,
+      (i, k) => {
+        const [z, y0, y1, width] = rows[i]
+        const [h, r] = fold[lane + k]
+        return [s * width * r, y0 + (y1 - y0) * h, z]
+      },
+      s < 0,
+    )
+  })
+}
+
+function mount(node, buildPart, uniforms) {
+  const metal = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x42526e, shininess: 49 })
+  const lit = new T.ShaderMaterial({
+    uniforms,
+    vertexColors: true,
+    vertexShader: `
+      varying vec3 tint;
+      uniform float pulse,study;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        vec3 n=normalize(normalMatrix*normal);
+        vec3 r=reflect(normalize(p.xyz),n);
+        float glint=pow(max(0.,dot(r,vec3(-.39,.78,.48))),12.);
+        tint=color*(.78+.18*r.y+.4*pulse+.16*study)+vec3(.52,.78,1.)*glint;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader: `
+      varying vec3 tint;
+      void main(){
+        gl_FragColor=vec4(tint,1.);
+        #include <colorspace_fragment>
+      }`,
+  })
   buildPart(node, metal, ({ piece, panel, disc }) => {
-    disc(0x111628, 0, 0, 0, 22, 180, 10)
-    for (let i = 0; i < 9; i++) {
-      const z = -72 + i * 18
-      disc(i % 2 ? 0x242d41 : 0x182031, 0, 0, z, 24, 16, 10)
-      disc(0x475477, 0, 0, z - 7, 24.6, 1.6, 10)
+    disc(0x101628, 0, 0, 0, 21.8, 180, 16)
+    wrap(piece)
+    for (const s of [-1, 1]) {
+      disc(0x192334, 0, 0, s * 73, 25, 13, 16)
+      disc(0x7d93ae, 0, 0, s * 69, 25.3, 2.2, 16)
+      disc(0xa0835d, 0, 0, s * 74, 25.5, 1.7, 16)
     }
     disc(0x131c32, 0, 0, -83, 30, 21, 10)
     disc(0x768fb3, 0, 0, -79, 31, 3, 10)
@@ -213,59 +343,7 @@ function mount(node, buildPart) {
         ],
         2,
       )
-      skin(
-        0x34425d,
-        21,
-        5,
-        [
-          [-78, 14],
-          [-100, 31],
-          [-143, 29],
-          [-186, 47],
-          [-211, 53],
-          [-178, 31],
-          [-157, 12],
-          [-113, 8],
-        ],
-        1,
-      )
-      skin(
-        0x738fb6,
-        24,
-        3,
-        [
-          [-76, 18],
-          [-100, 35],
-          [-146, 37],
-          [-192, 55],
-          [-215, 57],
-          [-235, 66],
-          [-212, 44],
-          [-175, 38],
-          [-146, 29],
-          [-108, 24],
-        ],
-        1,
-      )
-      skin(0x172239, 26, 2, [
-        [-84, 21],
-        [-107, 30],
-        [-145, 32],
-        [-195, 50],
-        [-223, 58],
-        [-205, 45],
-        [-180, 42],
-        [-145, 25],
-        [-124, 20],
-      ])
-      skin(0x99b7dc, 28, 1, [
-        [-89, 23],
-        [-116, 27],
-        [-152, 31],
-        [-194, 47],
-        [-165, 34],
-        [-120, 23],
-      ])
+      crown(piece, s)
       skin(
         0x36486d,
         22,
@@ -315,7 +393,7 @@ function mount(node, buildPart) {
         ],
         1.2,
       )
-      skin(0x556b95, 28, 3, [
+      skin(0x9f8968, 28, 3, [
         [-87, -2],
         [-113, 15],
         [-126, 27],
@@ -341,7 +419,7 @@ function mount(node, buildPart) {
         [-126, -20],
         [-107, -7],
       ])
-      skin(0x9cb6ce, 31, 2, [
+      skin(0xe5cb97, 31, 2, [
         [-119, 15],
         [-129, 22],
         [-163, 20],
@@ -378,64 +456,38 @@ function mount(node, buildPart) {
       }
     }
   }).name = 'Breaker'
-  buildPart(node, lit, ({ panel, disc }) => {
+  buildPart(node, lit, ({ piece, panel, disc }) => {
     disc(0x50b7ff, 0, 0, -87, 30.6, 2, 10)
     disc(0x58beff, 0, 0, 87, 29, 3, 10)
     for (const s of [-1, 1]) {
       // Asymmetric cut-glass eye. Each plane has an independent tint.
-      const facet = (color, path, x = 34) => panel(color, s * x, 2, path)
-      const a = [-107, 0],
-        b = [-127, 14],
-        c = [-147, 11],
-        d = [-154, 1],
-        e = [-133, -14],
-        f = [-123, -10],
-        g = [-128, 2]
-      facet(0x58dfff, [a, b, g])
-      facet(0x458bde, [b, c, g])
-      facet(0x294cb8, [c, d, g])
-      facet(0x3351a2, [d, e, g])
-      facet(0x1b9fe9, [e, f, g])
-      facet(0x91eeff, [f, a, g])
-      facet(
-        0xe4ffff,
-        [
-          [-115, 1],
-          [-127, 8],
-          [-142, 2],
-          [-127, -3],
-        ],
-        36,
-      )
-      facet(
-        0x518bfa,
-        [
-          [-89, 14],
-          [-109, 26],
-          [-143, 29],
-          [-114, 24],
-        ],
-        28,
-      )
-      facet(
-        0x51bfff,
-        [
-          [-149, 30],
-          [-193, 49],
-          [-207, 50],
-          [-184, 42],
-        ],
-        28,
-      )
-      facet(
-        0xc3fcff,
-        [
-          [-156, 34],
-          [-193, 49],
-          [-184, 44],
-        ],
-        30,
-      )
+      const facet = (color, path, x) => panel(color, s * x, 2, path)
+      // The centre and girdle stand proud of the dark socket. Split
+      // normals let the caustic sweep from facet to facet on inspection.
+      const ring = [
+        [-106, 0],
+        [-126, 16],
+        [-145, 11],
+        [-156, 1],
+        [-136, -15],
+        [-120, -11],
+      ]
+      const edge = [0x227af3, 0x294099, 0x0c225e, 0x1357c4, 0x1ea0f6, 0x8cecfe]
+      const glass = [0xa9fbff, 0x3ebaff, 0x2455cf, 0x102e8a, 0x4ad7ff, 0xe5ffff]
+      const peak = [41 * s, 2, -126]
+      for (let i = 0; i < ring.length; i++) {
+        const sample = (j, k) => {
+          const [z, y] = ring[(i + j) % ring.length]
+          return k ? [38 * s, y * 0.53, -131 + 0.62 * (z + 131)] : [31 * s, y, z]
+        }
+        ribbon(piece, edge[i], 2, sample, s > 0)
+        const face = new T.BufferGeometry()
+        const vertices = [sample(0, 1), sample(1, 1), peak]
+        if (s > 0) vertices.reverse()
+        face.setAttribute('position', new T.Float32BufferAttribute(vertices.flat(), 3))
+        face.computeVertexNormals()
+        piece(face, glass[i])
+      }
       facet(
         0x4273dc,
         [
@@ -638,7 +690,7 @@ export function buildTide(buildPart) {
   node.name = 'Tide'
   const uniforms = { clock: { value: 0 }, pulse: { value: 0 }, study: { value: 0 } }
   node.add(waveSurface(uniforms), edgeLight(uniforms))
-  mount(node, buildPart)
+  mount(node, buildPart, uniforms)
   const settle = suspendedLinks(node)
   function hang(t, swing = 0, turn = 0, inspect = 0, side = 1, palm) {
     uniforms.clock.value = t + side * 0.26

@@ -36,18 +36,28 @@ function buildPart(parent, material, build) {
       norm = geo.attributes.normal
     for (let i = 0; i < pos.count; i++) {
       // A soft occlusion gradient under the side panels and inside the grip.
-      const ao = material.isMeshPhongMaterial
-        ? clamp(0.84 + pos.getY(i) * 0.0027 + Math.abs(pos.getX(i)) * 0.0007, 0.53, 1.09)
-        : 1
+      const ao = material.userData.handScale
+        ? 0.93 + 0.09 * norm.getY(i) + 0.045 * norm.getX(i)
+        : material.isMeshPhongMaterial
+          ? clamp(0.84 + pos.getY(i) * 0.0027 + Math.abs(pos.getX(i)) * 0.0007, 0.53, 1.09)
+          : 1
       const rim =
         material.userData.hard && norm.getY(i) > 0.21 && norm.getY(i) < 0.93
           ? (0.02 + (0.5 + 0.5 * sin(pos.getZ(i) * 0.07)) * 0.064) * Math.abs(norm.getX(i))
           : 0
-      colors.push(tint.r * ao + rim, tint.g * ao + rim * 1.1, tint.b * ao + rim * 1.45)
+      const dye = material.userData.handScale && geo.attributes.color
+      if (dye) colors.push(dye.getX(i) * ao, dye.getY(i) * ao, dye.getZ(i) * ao)
+      else colors.push(tint.r * ao + rim, tint.g * ao + rim * 1.1, tint.b * ao + rim * 1.45)
       if (material.map) {
         const u = pos.getZ(i) + pos.getX(i) * 0.28
         const v = pos.getY(i) + pos.getX(i) * 0.72
-        uv.push(u / 296, v / 296)
+        const scale = material.userData.handScale
+        if (scale)
+          uv.push(
+            (pos.getZ(i) + pos.getX(i) * 0.65 + pos.getY(i) * 0.31) / scale,
+            (pos.getY(i) - pos.getX(i) * 0.8 + pos.getZ(i) * 0.27) / scale,
+          )
+        else uv.push(u / 296, v / 296)
       }
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
