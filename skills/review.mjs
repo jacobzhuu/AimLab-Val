@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { sections, total } from './plan.js'
 
 const base = 'https://cmsassets.rgpub.io/sanity/files/dsfx7636/game_data/'
@@ -91,6 +92,7 @@ const cuts = [
   section: sections[i],
   end: (sections[i + 1]?.[0] ?? total) - 1,
 }))
+const media = fileURLToPath(new URL('../../media/', import.meta.url))
 const dir = mkdtempSync(join(tmpdir(), 'skill-review-'))
 try {
   const mp4 = join(dir, 'small.mp4')
@@ -98,7 +100,7 @@ try {
     '-v',
     'error',
     '-i',
-    '../IndoorRange-v15-Preview.mp4',
+    join(media, 'IndoorRange-v15-Preview.mp4'),
     '-vf',
     'scale=960:540:flags=lanczos',
     '-c:v',
@@ -115,9 +117,9 @@ try {
     '+faststart',
     mp4,
   ])
-  const doc = readFileSync('skills/review.html', 'utf8')
+  const doc = readFileSync(new URL('./review.html', import.meta.url), 'utf8')
   writeFileSync(
-    '../IndoorRange-v15-Review.html',
+    join(media, 'IndoorRange-v15-Review.html'),
     doc
       .replace('__DATA__', JSON.stringify({ cuts, refs }))
       .replace('__VIDEO__', readFileSync(mp4).toString('base64')),

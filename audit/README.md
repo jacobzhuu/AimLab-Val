@@ -30,21 +30,21 @@
 
 ## 复查方法
 
-在带有 package.json 的版本目录执行。测试依赖 Node.js，视频分析另需 Python、NumPy、FFmpeg 和 ffprobe。对照页生成脚本读取上级目录两部项目预览，原始参考片和两部预览不在源码包内。
+在 Git 仓库根目录 `app/` 执行。测试依赖 Node.js，视频分析另需 Python、NumPy、FFmpeg 和 ffprobe。对照页生成脚本从 `../media/` 读取两部项目预览，生成的 HTML 也保存在该目录。原始参考片和两部预览保存在仓库外。
 
 ```sh
 npm ci
 npm test
 npm run build
-python3 audit/measure.py ../Riot-References ../IndoorRange-v12-Preview.mp4 ../IndoorRange-v14-Preview.mp4
+python3 audit/measure.py ../media/Riot-References ../media/IndoorRange-v12-Preview.mp4 ../media/IndoorRange-v14-Preview.mp4
 python3 audit/report.py
 ```
 
 如需重绘本版的 1,710 帧，可运行 `node audit/render.mjs` 并在支持 WebGL 2 的桌面浏览器中打开打印的本机地址一次。临时输出目录约占 500 MB，导出完成后用 Ctrl+C 关闭。预览的相机朝向固定，动作使用与游戏相同的三维渲染逻辑，画面上的分段文字只出现在预览里。以下示例用 V12 预览的原有合成音轨生成新文件。请将 FRAMES 设为刚才输出的临时目录。
 
 ```sh
-ffmpeg -framerate 60 -i "$FRAMES/%04d.jpg" -i ../IndoorRange-v12-Preview.mp4 -map 0:v -map 1:a \
+ffmpeg -framerate 60 -i "$FRAMES/%04d.jpg" -i ../media/IndoorRange-v12-Preview.mp4 -map 0:v -map 1:a \
   -vf 'scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p' \
   -c:v libx264 -preset fast -crf 16 -g 30 -color_range tv -colorspace bt709 -color_trc bt709 \
-  -color_primaries bt709 -c:a copy -movflags +faststart ../IndoorRange-v14-Preview.mp4
+  -color_primaries bt709 -c:a copy -movflags +faststart ../media/IndoorRange-v14-Preview.mp4
 ```

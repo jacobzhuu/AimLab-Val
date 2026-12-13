@@ -1,10 +1,10 @@
-"""Run from the version directory with the two render previews in its parent."""
+"""Read the two local preview videos from the media directory beside the repository."""
 from pathlib import Path
 import subprocess as sp
 import tempfile, csv, base64, json
 from statistics import median
 here=Path(__file__).resolve().parent
-root=here.parent.parent
+root=here.parent.parent / 'media'
 refs=['Gaia-Vandal','Prime-Classic','Kuronami-No-Yaiba']
 versions=['IndoorRange-v12-Preview','IndoorRange-v14-Preview']
 # [title, reference first, last, rendered first, last, representative frame, note].

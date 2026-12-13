@@ -1,4 +1,23 @@
+# Build output and local dependencies
 node_modules/
 dist/
-.DS_Store
+coverage/
+.venv/
+__pycache__/
+*.pyc
+
+# Local exports and recordings
+/IndoorRange*.html
+/SummitRange*.html
+*.mp4
+*.f32
 *.zip
+*.bundle
+*.tar.xz
+
+# Local configuration
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
