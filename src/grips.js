@@ -1,3 +1,4 @@
+import { wakeFragment } from './tideFinish.js'
 import { fingertip, spreadFingers, fitBend } from './fingers.js'
 import { tailoredCuff } from './handSurface.js'
 import { samplePose, flourish, clipLength, loosePose, fingerRelease } from './tideMotion.js'
@@ -421,7 +422,10 @@ function grasp(parent, right, buildPart, sweep, materials) {
 // The strand connects recent positions of the moving edge in camera space.
 // Sampling by elapsed time makes its length independent of refresh rate.
 function createWake(group) {
-  const count = 32
+  // At fast wrist rotations a 60 Hz chord cuts right across the arc. Fit
+  // enough intermediate poses to cover the longest wake at the same rate.
+  const samplesPerSecond = 420
+  const count = Math.ceil(0.19 * samplesPerSecond) + 2
   const geo = new T.BufferGeometry()
   const vertices = new T.BufferAttribute(new Float32Array(count * 6), 3).setUsage(T.DynamicDrawUsage)
   const coords = new T.BufferAttribute(new Float32Array(count * 4), 2).setUsage(T.DynamicDrawUsage)
@@ -436,26 +440,15 @@ function createWake(group) {
     side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
-    blending: T.AdditiveBlending,
+    blending: T.NormalBlending,
+    forceSinglePass: true,
     vertexShader: `
       varying vec2 st;
       void main(){
         st=uv;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
-    fragmentShader: `
-      varying vec2 st;
-      uniform float strength;
-      void main(){
-        float life=clamp(1.-st.y,0.,1.);
-        float c=pow(st.x,2.5);
-        float lip=exp(-abs(st.x-.964)*70.)+.42*exp(-abs(st.x-.87)*91.);
-        float wash=sin(38.*st.x-7.*st.y);
-        float streak=.84+.16*cos(117.*st.x+1.8*sin(st.y*7.));
-        lip+=.36*exp(-abs(st.x-.64-.024*sin(st.y*7.))*122.);
-        vec3 light=vec3(.025,.43,1.)*(.49*st.x+.74*c+.1*c*wash)*streak+vec3(.61,.96,1.)*lip;
-        gl_FragColor=vec4(light,life*(.52+.48*life)*strength);
-      }`,
+    fragmentShader: wakeFragment,
   })
   const band = new T.Mesh(geo, material)
   band.name = 'Wake'
@@ -512,7 +505,7 @@ function createWake(group) {
     // positions instead would draw straight chords at high spin speeds.
     current.set(0, 0, radius).applyQuaternion(item.quaternion).add(item.position)
     const elapsed = t - last
-    const add = n ? Math.min(count - 1, Math.floor(elapsed * 180 + 1e-8)) : 1
+    const add = n ? Math.min(count - 1, Math.floor(elapsed * samplesPerSecond + 1e-8)) : 1
     if (add > 0) {
       // Record emission as the edge travels. Raising the current glow
       // must not relight an earlier wind-up or a later drop of the arm.
@@ -623,9 +616,9 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
       loosePose(name, i, u, m.tideTurns ?? 0, loose)
       const release = loose[3]
       if (show && i) {
-        pose[0] += check * 15 * cos(loose[0] - 0.36)
-        pose[1] += check * 17 * sin(loose[0] - 0.36)
-        pose[5] += check * 9 * sin(loose[0] - 0.5)
+        pose[0] += check * 9 * cos(loose[0] - 0.36)
+        pose[1] += check * 10 * sin(loose[0] - 0.36)
+        pose[5] += check * 6 * sin(loose[0] - 0.5)
       }
       const drop = draw ? 0 : swap
       const a = (pose[3] - gait * 2.2 + breath * 1.3 - sign * swayX * 2) * rad
@@ -677,7 +670,7 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
         // Spin about two tilted palm axes. The balance point stays above
         // each glove while both ends sweep through depth, so the wake has
         // a narrow ellipse on one side and a wider arc on the other.
-        const tilt = i ? -0.49 : 0.55
+        const tilt = i ? -0.37 : 0.45
         axis.copy(Y).multiplyScalar(cos(tilt)).addScaledVector(X, sin(tilt))
         turn.setFromAxisAngle(axis, sign * 4 * PI * spin)
         pivot.set(0, 0, -112).applyQuaternion(item.quaternion)
@@ -686,7 +679,7 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
         pivot.set(0, 0, 112).applyQuaternion(item.quaternion)
         item.position.add(pivot)
         item.position.x -= sign * float * 12
-        item.position.y += float * (i ? 140 : 129)
+        item.position.y += float * (i ? 156 : 102)
         item.position.z -= float * 31
         hand.position.y -= float * (i ? 16 : 41)
         hand.position.z += float * (i ? 32 : -47)
@@ -707,6 +700,12 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
         item.rotateZ(release * (show ? 0.2 + 0.12 * sin(a) : -0.19 * sign))
         aim.set(0, 0, -radius).applyQuaternion(item.quaternion)
         item.position.add(aim)
+        // Lift the orbit to the thumb side of the turned wrist. Offset the
+        // anchor as well so the chain leaves the fist at its upper edge.
+        if (show) {
+          item.position.y += 98 * release
+          item.position.z -= 35 * release
+        }
       }
       let anchorMix = show ? release : smoothstep(radius, 42, 124)
       let open = Math.min(1, float * 1.66) + release * (show ? 0.095 : 0.15)
@@ -743,7 +742,7 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
       if (item.visible) {
         if (anchorMix > 0) {
           aim
-            .set(i ? 17 : -18, i ? -3 : 6, i ? -36 : -42)
+            .set(i ? 17 : -18, i ? -3 : 6, i ? (show ? 58 : -36) : -42)
             .applyQuaternion(hand.quaternion)
             .add(hand.position)
           pivot.set(0, 0, 124).applyQuaternion(item.quaternion).add(item.position).lerp(aim, anchorMix)
@@ -771,8 +770,8 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
       const crossDraw = draw ? smoothstep(-sign * hand.position.x, 0, 240) : 0
       aim
         .set(
-          sign * (571 - 323 * across - 283 * crossDraw),
-          (i ? -367 : -408) - 111 * across + 59 * crossDraw,
+          sign * (571 - 323 * across - 283 * crossDraw) - (i ? 165 * check : 0),
+          (i ? -367 - 225 * check : -408) - 111 * across + 59 * crossDraw,
           -199,
         )
         .sub(sleeve.position)
@@ -817,28 +816,7 @@ export function createTriggerPalm(wrist, buildPart, sweep, { fabric, flesh }) {
       ),
       dark,
     )
-    // Knuckle pads, two curved seams and a folded cuff.
-    for (let i = 0; i < 4; i++) {
-      const y = -83 - 35 * i,
-        z = 10 + 6 * i
-      piece(
-        sweep(
-          [
-            [61, y + 3, z + 27, 21],
-            [59, y, z, 22],
-            [49, y - 1, z - 20, 22],
-            [25, y - 3, z - 35, 20],
-            [6, y - 5, z - 40, 19],
-            [-24, y - 2, z - 37, 18],
-            [-40, y, z - 26, 16],
-          ],
-          14,
-        ),
-        i % 2 ? ink : dark,
-      )
-      box(teal, 50, y, z - 17, 27, 25, 18, 4, 0.05, 0.5, 0)
-      box(ink, 5, y - 4, z - 55, 39, 25, 10, 4)
-    }
+    // Two curved seams and a folded cuff.
     piece(
       sweep(
         [
@@ -906,12 +884,43 @@ export function createTriggerPalm(wrist, buildPart, sweep, { fabric, flesh }) {
   })
   const fingers = []
   for (let i = 0; i < 4; i++) {
+    // Preserve both joint positions while the fabric straightens over the
+    // knuckle. The fingertip turns about a second axis at the cuff seam.
+    const knuckle = new T.Group()
+    knuckle.name = 'Lead knuckle ' + i
+    knuckle.position.set(61, -80 - 35 * i, 37 + 6 * i)
+    palm.add(knuckle)
+    function pad(parent, open) {
+      return buildPart(parent, fabric, ({ piece, box }) => {
+        const dye = i % 2 ? ink : dark
+        piece(
+          sweep(
+            [
+              [0, 0, 0, 21],
+              [open ? -14 : -2, -3, open ? -15 : -27, 22],
+              [open ? -29 : -12, -4, open ? -27 : -47, 22],
+              [open ? -48 : -36, -6, open ? -39 : -62, 20],
+              [open ? -66 : -55, -8, open ? -47 : -67, 19],
+              [open ? -86 : -85, -5, open ? -53 : -64, 18],
+              [-100, -3, -55, 17],
+            ],
+            14,
+          ),
+          dye,
+        )
+        piece(new T.SphereGeometry(18.3, 16, 10), dye, -99, -3, -56)
+        box(teal, open ? -21 : -11, -3, open ? -39 : -44, 27, 25, 18, 4, 0.05, open ? -0.61 : 0.5, 0)
+        box(ink, open ? -50 : -56, -7, open ? -60 : -82, 39, 25, 10, 4, 0, open ? -0.46 : 0, 0)
+      })
+    }
+    const glove = pad(knuckle, false)
+    const flat = pad(new T.Group(), true).geometry
+    for (const key of ['position', 'normal']) glove.geometry.morphAttributes[key] = [flat.attributes[key]]
+    glove.updateMorphTargets()
     const digit = new T.Group()
     digit.name = 'Flex ' + i
-    palm.add(digit)
-    const y = -83 - 35 * i,
-      z = 10 + 6 * i
-    digit.position.set(-38, y, z - 29)
+    knuckle.add(digit)
+    digit.position.set(-99, -3, -56)
     const f = [1, 1.024, 0.972, 0.844][i],
       bend = [-2, 4, 7, 12][i]
     buildPart(digit, flesh, ({ piece }) => {
@@ -932,7 +941,7 @@ export function createTriggerPalm(wrist, buildPart, sweep, { fabric, flesh }) {
         { shade: 0.96 - 0.068 * i, grip: 0.96 },
       )
     })
-    fingers.push(digit)
+    fingers.push({ digit, knuckle, glove })
   }
   const thumb = new T.Group()
   thumb.name = 'Thumb flex'
@@ -957,17 +966,43 @@ export function createTriggerPalm(wrist, buildPart, sweep, { fabric, flesh }) {
       { thumb: true, grip: 0.72 },
     )
   })
-  palm.flex = (recoil, pose, seat, time) => {
+  palm.flex = (recoil, pose, seat, time, scan = 0) => {
     const squeeze = T.MathUtils.clamp(recoil, 0, 1)
+    // The thumb opens the fan, the little finger closes first. For the
+    // second view only the index follows the turn of the wrist.
+    const fan = smoothstep(scan, 0.06, 0.164) * (1 - smoothstep(scan, 0.356, 0.466))
+    const turn = smoothstep(scan, 0.464, 0.564) * (1 - smoothstep(scan, 0.792, 0.898))
+    wrist.position.x += 12 * fan
+    wrist.position.y -= 29 * fan
+    wrist.position.z += 23 * fan
     for (let i = 0; i < fingers.length; i++) {
+      const { digit, knuckle, glove } = fingers[i]
+      const spread = fan + (1.5 - i) * 0.54 * fan * (1 - fan)
+      const lift = i === 0 ? turn : 0
+      const extension = spread * (0.73 + 0.27 * spread)
+      glove.morphTargetInfluences[0] = 0.79 * extension + lift
+      knuckle.rotation.set(
+        -(0.14 + 0.037 * i) * spread + 0.32 * smoothstep(lift, 0.77, 1),
+        -(0.79 - 0.06 * i) * spread - 1.285 * lift,
+        0,
+      )
       const angle =
         (i === 0 ? 0.134 : 0.027) * squeeze +
         (i * 0.013 - 0.049) * pose +
         0.03 * seat +
         0.006 * sin(time * 2.7 - i * 0.46)
-      fingers[i].rotation.set(0.015 * i + angle * 0.24, angle, 0)
+      digit.rotation.set(
+        0.015 * i + angle * 0.24 + (0.23 + 0.04 * i) * extension,
+        angle - (1.97 - 0.062 * i) * extension - 1.666 * lift,
+        0,
+      )
     }
-    thumb.rotation.set(0.047 * pose - 0.031 * squeeze, 0.039 * seat + 0.041 * pose + 0.018 * squeeze, 0)
+    const raised = fan + 0.7 * fan * (1 - fan)
+    thumb.rotation.set(
+      0.047 * pose - 0.031 * squeeze + 1.57 * raised + 0.074 * turn,
+      0.039 * seat + 0.041 * pose + 0.018 * squeeze + 0.245 * raised,
+      0.1 * raised,
+    )
   }
   palm.position.set(-58, 205, -144)
   return palm

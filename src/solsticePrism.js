@@ -7,14 +7,14 @@ export function cutSolsticePrism(piece) {
     // length, radius, height of center, rotation
     [-114, 0, 0, 0],
     [-76, 9, 1, -0.11],
-    [-53, 16, 3, 0.08],
-    [-21, 22, 5, -0.19],
-    [12, 24, 5, 0.16],
-    [49, 17, 3, -0.12],
+    [-57, 14, 3, -0.04],
+    [-39, 20, 2, 0.025],
+    [32, 21, 2, -0.03],
+    [54, 15, 3, 0.04],
     [76, 9, 1, 0.11],
     [114, 0, 0, 0],
   ]
-  const colors = [0x6434c2, 0x9871ff, 0x48219a, 0xaba2fb, 0x321465, 0x622cc3, 0x431386, 0x8053fa]
+  const colors = [0x583ed5, 0xb9beff, 0x381cb0, 0x8970ff, 0x241247, 0x4721a9, 0x331178, 0x7353fe]
   const rings = sections.map(([z, r, y, turn]) =>
     colors.map((_, i) => {
       const angle = ((i + 0.5) * Math.PI) / 4 + turn
@@ -28,8 +28,9 @@ export function cutSolsticePrism(piece) {
       b = rings[i]
     for (let j = 0; j < colors.length; j++) {
       const k = (j + 1) % colors.length
-      if (i > 1) faces[(i + j) % colors.length].push(...a[j], ...a[k], ...b[j])
-      if (i < rings.length - 1) faces[(i + k + 2) % colors.length].push(...a[k], ...b[k], ...b[j])
+      if (i > 1) faces[i === 4 ? j : (i + j) % colors.length].push(...a[j], ...a[k], ...b[j])
+      if (i < rings.length - 1)
+        faces[i === 4 ? j : (i + k + 2) % colors.length].push(...a[k], ...b[k], ...b[j])
     }
   }
   faces.forEach((vertices, i) => {
@@ -48,33 +49,33 @@ export function polishSolsticePrism(mesh) {
     const x = position.getX(i),
       y = position.getY(i),
       z = position.getZ(i)
-    const ridge = Math.exp(-((x / 10) ** 2 + (z / 68) ** 2))
-    const glint = ridge * Math.max(0, y / 22) * (0.45 + 0.68 * Math.max(0, normal.getY(i)))
-    const shade = 0.74 + 0.24 * Math.sin(z * 0.08 + x * 0.11)
+    const ridge = Math.exp(-((x / 13) ** 2 + (z / 90) ** 2))
+    const glint = ridge * Math.max(0, y / 18) * (0.32 + 0.82 * Math.max(0, normal.getY(i)))
+    const shade = 0.63 + 0.24 * Math.sin(z * 0.08 + x * 0.11)
     color.setXYZ(
       i,
-      color.getX(i) * shade + 0.64 * glint,
-      color.getY(i) * shade + 0.7 * glint,
+      color.getX(i) * shade + 0.83 * glint,
+      color.getY(i) * shade + 0.91 * glint,
       color.getZ(i) * shade + 1.25 * glint,
     )
   }
 }
 
 export function setSolsticePrism(piece, box) {
-  // Nested ferrules follow the taper of the crystal instead of projecting
-  // flat rectangular caps above the body.
+  // Angular end bands share the prism's octagonal cross section.
   for (const sign of [-1, 1]) {
     const band = (radius, tube, z, tint) => {
-      const ring = new T.TorusGeometry(radius, tube, 8, 24).scale(1, 0.81, 1)
+      const ring = new T.TorusGeometry(radius, tube, 4, 8).rotateZ(Math.PI / 8).scale(1, 0.81, 1)
       piece(ring, tint, 0, 2, z * sign)
     }
-    band(16, 2.1, 53, 0xffebad)
-    band(14, 3.8, 59, 0x8e4b29)
-    band(13.5, 2.6, 64, 0xffc245)
-    band(10.7, 2.3, 72, 0xffe592)
+    band(18, 2.0, 46, 0xffefbe)
+    band(16, 4.8, 51, 0xbd7732)
+    band(14, 3.6, 58, 0x302138)
+    band(13, 2.2, 64, 0xffcd6b)
     for (const side of [-1, 1]) {
-      box(0xe7a347, side * 13, 4, sign * 62, 6, 9, 27, 2.8, 0, -0.26 * side * sign)
-      box(0xffedbc, side * 15, 7, sign * 58, 3, 4, 19, 1.4, 0, -0.26 * side * sign)
+      const point = new T.OctahedronGeometry(1).scale(5, 9, 28)
+      piece(point, 0xd5a545, side * 17, 3, sign * 51, 0, -0.22 * side * sign)
+      box(0xffefc9, side * 17, 8, sign * 49, 3, 3, 20, 1, 0, -0.22 * side * sign)
     }
   }
 }

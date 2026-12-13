@@ -5,6 +5,7 @@ import { applyEquip } from './equipMotion.js'
 import { createGrips, createTriggerPalm } from './grips.js'
 import { buildTide } from './tides.js'
 import { createSkyKit, skyHands, windWake } from './skyKit.js'
+import { solsticeShell } from './solsticeShell.js'
 import * as T from 'three'
 
 const { PI, sin, cos } = Math
@@ -308,7 +309,8 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     world = new T.Vector3()
   const poseJewel = createJewelPose(grove, compact, buildPart)
   const supportPose = new Float64Array(7)
-  const handOrientation = new T.Quaternion(),
+  const cradle = new T.Quaternion(),
+    handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
   function update(time, m, examine, roll, reach, seat, phase, ivory) {
     const { slot = 1, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 } = m
@@ -344,7 +346,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     support.wrist.scale.setScalar(1)
     lead.wrist.position.set(58, -205, 144)
     lead.wrist.rotation.set(0, 0.03 * recoil + 0.02 * examine, 0.02 * roll)
-    closedPalm.flex(recoil, examine, seat, time)
+    closedPalm.flex(recoil, examine, seat, time, compact.visible && !m.reload ? m.inspect : 0)
     lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
 
     const tuck = ivory && slot === 1 ? ads : 0
@@ -358,6 +360,17 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.19 * tuck + 0.08 * turn)
     const extension = applyEquip(hand, m, true, supportPose)
     const opening = poseJewel(hand, m)
+    // The timber rolls in the open support palm. Counter-rotate both the
+    // wrist and the offset around the same contact axis. Keeping the
+    // wrist fixed to the prop puts the sleeve through it mid-turn.
+    if (slot === 1 && scan && !m.reload) {
+      const reverse = T.MathUtils.smoothstep(scan, 0.477, 0.57) *
+        (1 - T.MathUtils.smoothstep(scan, 0.798, 0.895))
+      cradle.setFromAxisAngle(forward, -1.87 * reverse)
+      hand.position.z -= 62 * reverse
+      hand.position.applyQuaternion(cradle)
+      hand.quaternion.premultiply(cradle)
+    }
     const blend = Math.max(ability, free)
     if (blend > 0) {
       // Pin the lifted hand to camera space while the other arm dips.
@@ -405,9 +418,9 @@ function solsticeGold() {
   const size = 192
   const colors = new Uint8Array(size * size * 4)
   const strip = (x) => Math.exp(-x * x)
-  const base = new T.Color(0x411823),
-    body = new T.Color(0xffc357),
-    white = new T.Color(0xfff6d3)
+  const base = new T.Color(0x301623),
+    body = new T.Color(0xfec35d),
+    white = new T.Color(0xfff3cb)
   const tone = new T.Color()
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
@@ -416,16 +429,16 @@ function solsticeGold() {
       const sweep = y - 0.32 * x + 0.14 * x * x
       const rim = Math.min(1, x * x + y * y)
       const luster =
-        0.38 +
-        0.26 * y +
-        0.47 * strip((sweep - 0.49) / 0.28) -
+        0.29 +
+        0.27 * y +
+        0.61 * strip((sweep - 0.49) / 0.25) -
         0.46 * strip((sweep + 0.14) / 0.17) +
-        0.18 * strip((sweep + 0.48) / 0.07)
+        0.45 * strip((sweep + 0.48) / 0.11)
       const glint =
         0.86 * strip((x + 0.46 + 0.22 * y) / 0.091) +
         0.78 * strip((sweep - 0.64) / 0.055) +
         0.34 * strip((sweep - 0.13) / 0.034) +
-        0.46 * strip((x - 0.59 - 0.28 * y) / 0.24) +
+        0.79 * strip((x - 0.54 - 0.28 * y) / 0.14) +
         0.46 * strip((rim - 0.95) / 0.075) +
         0.5 * strip((y - 0.88 + 0.21 * x) / 0.047)
       tone
@@ -442,60 +455,6 @@ function solsticeGold() {
   return new T.MeshMatcapMaterial({ matcap, vertexColors: true })
 }
 
-// A rolled pearl face. The fine gold wires follow the same profile so the
-// inlay stays seated as the shell narrows toward its tips.
-function pearlWing(side) {
-  // Axial position, bottom, top, crown.
-  const profile = [
-    [-335, 8, 17, 1],
-    [-325, 7, 34, 3],
-    [-307, 7, 41, 5],
-    [-280, 4, 43, 6],
-    [-233, 0, 44, 7],
-    [-190, -4, 44, 7],
-    [-154, -8, 40, 7],
-    [-129, -8, 39, 7],
-    [-100, -5, 40, 6],
-    [-64, 4, 41, 5],
-    [-24, 14, 42, 4],
-    [13, 24, 41, 3],
-    [43, 36, 40, 1],
-  ]
-  function point(z, t, offset = 0) {
-    let i = 1
-    while (profile[i][0] < z) i++
-    const a = profile[i - 1],
-      b = profile[i]
-    const f = (z - a[0]) / (b[0] - a[0])
-    const at = (n) => a[n] + f * (b[n] - a[n])
-    const x = 49.6 + at(3) * Math.pow(Math.max(0, sin(PI * t)), 0.63) + offset
-    return new T.Vector3(side * x, at(1) * (1 - t) + at(2) * t, z)
-  }
-  const rows = [0, 0.035, 0.14, 0.32, 0.55, 0.76, 0.9, 0.975, 1]
-  const zSamples = profile.flatMap(([z], i) => (i ? [(profile[i - 1][0] + z) / 2, z] : [z]))
-  const positions = [],
-    indices = []
-  for (const z of zSamples) {
-    for (let j = 0; j < rows.length; j++) {
-      const a = positions.length / 3,
-        b = a - rows.length
-      positions.push(...point(z, rows[j]).toArray())
-      if (b < 0 || !j) continue
-      if (side === 1) indices.push(a, a - 1, b, b, a - 1, b - 1)
-      else indices.push(a, b, a - 1, b, b - 1, a - 1)
-    }
-  }
-  const surface = new T.BufferGeometry()
-  surface.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  surface.setIndex(indices)
-  surface.computeVertexNormals()
-  function wire(start, end, t, radius) {
-    const points = zSamples.filter((z) => z >= start && z <= end).map((z) => point(z, t, 0.22))
-    return new T.TubeGeometry(new T.CatmullRomCurve3(points), points.length * 2, radius, 6)
-  }
-  return { surface, wire }
-}
-
 // A layered enamel shell with a cut-gem spine. Its finishes are batched
 // separately. The tail is a stack of nested bezels on a sloping mounting face.
 function makeArc(node, buildPart, paint, light) {
@@ -503,15 +462,13 @@ function makeArc(node, buildPart, paint, light) {
     violet = 0x422d69,
     violetSteel = 0x675c84,
     deep = 0x110c26
-  const white = 0xe7e4ef,
-    glaze = 0x9c96bc
   const bright = 0xfff8eb,
     gild = 0xffedcb,
     antique = 0xbd894b
-  paint.specular.setHex(0x7b6b97)
-  paint.shininess = 53
-  paint.color.setScalar(1.12)
-  const wings = new Map([-1, 1].map((s) => [s, pearlWing(s)]))
+  paint.specular.setHex(0x504867)
+  paint.shininess = 87
+  paint.color.setScalar(0.98)
+  const shell = solsticeShell()
   // The local z offset increases as the end cap folds down toward the glove.
   function tail(piece, tint, points, z, depth, bevel = 1) {
     const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)))
@@ -554,45 +511,8 @@ function makeArc(node, buildPart, paint, light) {
     [-13, 6],
   ]
   const scale = (loop, f) => loop.map(([x, y]) => [x * f, y * f])
-  const enamel = buildPart(node, paint, ({ piece, panel, box, disc }) => {
-    // Swept lower keel, undercut beneath the porcelain casing.
-    panel(
-      carbon,
-      0,
-      68,
-      [
-        [-341, -18],
-        [-297, 35],
-        [-187, 49],
-        [-87, 28],
-        [66, 36],
-        [92, -31],
-        [65, -62],
-        [11, -64],
-        [-41, -55],
-        [-183, -61],
-        [-283, -52],
-      ],
-      7,
-    )
-    panel(
-      violet,
-      0,
-      76,
-      [
-        [-338, -25],
-        [-331, 24],
-        [-91, 28],
-        [61, 16],
-        [100, -33],
-        [58, -57],
-        [-35, -48],
-        [-137, -48],
-        [-180, -60],
-        [-286, -47],
-      ],
-      4,
-    )
+  const enamel = buildPart(node, paint, ({ piece, panel }) => {
+    shell.bands(piece, false)
     panel(
       carbon,
       0,
@@ -627,52 +547,17 @@ function makeArc(node, buildPart, paint, light) {
       0,
       55,
       [
-        [-175, -60],
+        [-175, -48],
         [-163, -91],
         [-133, -112],
         [9, -115],
         [10, -102],
         [-123, -99],
         [-147, -83],
-        [-150, -55],
+        [-150, -46],
       ],
       3,
     )
-    // Split top reveals a short, violet luminous seam.
-    box(carbon, 0, 41, -110, 73, 24, 232, 7)
-    box(violetSteel, 0, 48, -78, 48, 17, 124, 7)
-    panel(
-      white,
-      0,
-      75,
-      [
-        [-342, 15],
-        [-333, 45],
-        [-161, 48],
-        [-157, 36],
-        [-57, 36],
-        [-47, 48],
-        [39, 48],
-        [65, 31],
-        [-112, -12],
-        [-331, -5],
-      ],
-      4,
-    )
-    panel(
-      deep,
-      0,
-      58,
-      [
-        [-335, 43],
-        [-157, 46],
-        [-146, 51],
-        [-152, 55],
-        [-337, 53],
-      ],
-      2,
-    )
-    box(violet, 0, 53, -86, 28, 13, 119, 5)
     // Dark outer collar and inset, with an unbroken back surface under the jewel.
     tail(piece, carbon, shield, 68, 17, 3)
     tail(piece, violetSteel, scale(shield, 0.93), 86, 3, 1.2)
@@ -681,163 +566,102 @@ function makeArc(node, buildPart, paint, light) {
     tail(piece, deep, scale(inlay, 0.83), 95, 2)
     tail(piece, violetSteel, scale(gem, 1.23), 98, 2)
     tail(piece, 0x4b318e, gem, 101, 2)
-    piece(new T.OctahedronGeometry(1).scale(11, 5, 27), deep, 0, 65, 36)
-    disc(deep, 0, 5, -334, 34, 34, 32)
-    disc(violetSteel, 0, 5, -352, 25, 4, 32)
-    disc(deep, 0, 5, -355, 18, 3, 32)
+    // Midnight blue chamfers below the rising ivory sweep.
     for (const s of [-1, 1]) {
       panel(
-        carbon,
-        43 * s,
-        5,
+        deep,
+        s * 46,
+        4,
         [
-          [-337, -23],
-          [-327, 16],
-          [-164, 22],
-          [53, 36],
-          [74, 31],
-          [90, -32],
-          [58, -49],
-          [-12, -37],
-          [-140, -45],
-          [-273, -45],
+          [-139, -26],
+          [-100, -18],
+          [-7, 12],
+          [28, 25],
+          [49, 15],
+          [65, -14],
+          [35, -40],
+          [-68, -44],
         ],
-        2,
+        1.7,
       )
       panel(
-        glaze,
-        44 * s,
-        7,
+        violetSteel,
+        s * 49,
+        3,
         [
-          [-339, 1],
-          [-332, 37],
-          [-302, 47],
-          [-112, 44],
-          [54, 41],
-          [26, 23],
-          [-125, -13],
-          [-301, -6],
+          [-119, -26],
+          [-84, -18],
+          [17, 17],
+          [43, 12],
+          [48, -12],
+          [28, -28],
+          [-44, -39],
         ],
-        2,
+        1,
       )
-      piece(wings.get(s).surface, white)
-      // A recessed amethyst sunburst interrupts the long pearl face.
       panel(
         deep,
-        56.8 * s,
-        1.2,
+        s * 51,
+        3,
         [
-          [-232, 20],
-          [-190, 30],
-          [-150, 18],
-          [-190, 10],
+          [-102, -25],
+          [19, 12],
+          [40, 9],
+          [44, -10],
+          [23, -24],
+          [-48, -36],
         ],
-        0.9,
+        1,
       )
       panel(
         violet,
-        58 * s,
-        1,
+        s * 53,
+        2,
         [
-          [-216, 20],
-          [-190, 28],
-          [-163, 18],
-          [-190, 12],
+          [-77, -24],
+          [21, 6],
+          [37, 5],
+          [41, -9],
+          [16, -19],
+        ],
+        0.7,
+      )
+      panel(
+        deep,
+        s * 52,
+        4,
+        [
+          [-232, 17],
+          [-182, 29],
+          [-113, 14],
+          [-181, 5],
+        ],
+        1,
+      )
+      panel(
+        violet,
+        s * 54.3,
+        1.5,
+        [
+          [-210, 17],
+          [-182, 26],
+          [-143, 14],
+          [-181, 8],
         ],
         0.5,
       )
       panel(
-        deep,
-        47.5 * s,
-        2,
+        carbon,
+        s * 32,
+        17,
         [
-          [-317, -15],
-          [-219, -20],
-          [-203, -33],
-          [-282, -29],
+          [5, 49],
+          [39, 64],
+          [73, 67],
+          [81, 41],
+          [52, 43],
         ],
-        0.6,
-      )
-      for (let i = 0; i < 3; i++) {
-        const z = -284 + 20 * i
-        panel(
-          violetSteel,
-          49 * s,
-          2,
-          [
-            [z, -17],
-            [z + 8, -18],
-            [z + 16, -28],
-            [z + 10, -27],
-          ],
-          0.65,
-        )
-      }
-      panel(
-        violet,
-        48 * s,
-        4,
-        [
-          [-320, -12],
-          [-268, -22],
-          [-226, -40],
-          [-288, -32],
-          [-323, -21],
-        ],
-        1,
-      )
-      panel(
-        violetSteel,
-        49 * s,
-        4,
-        [
-          [-91, -21],
-          [32, 8],
-          [59, 11],
-          [78, -24],
-          [45, -35],
-          [6, -23],
-          [-47, -35],
-        ],
-        1,
-      )
-      panel(
-        deep,
-        52 * s,
-        4,
-        [
-          [-81, -21],
-          [44, 6],
-          [68, -20],
-          [41, -30],
-          [3, -19],
-          [-45, -31],
-        ],
-        1,
-      )
-      panel(
-        0x6542a8,
-        55 * s,
-        3,
-        [
-          [-65, -21],
-          [26, 1],
-          [42, -8],
-          [10, -12],
-        ],
-        1,
-      )
-      panel(
-        0x301d5d,
-        55 * s,
-        3,
-        [
-          [30, -12],
-          [46, -8],
-          [61, -20],
-          [43, -26],
-        ],
-        1,
+        1.7,
       )
       panel(
         violet,
@@ -879,135 +703,136 @@ function makeArc(node, buildPart, paint, light) {
           ],
           0.5,
         )
-      panel(
-        carbon,
-        30 * s,
-        19,
-        [
-          [8, 45],
-          [39, 63],
-          [74, 66],
-          [79, 42],
-        ],
-        2,
-      )
-      panel(
-        violet,
-        23 * s,
-        9,
-        [
-          [-165, 49],
-          [-146, 53],
-          [-103, 55],
-          [-122, 49],
-        ],
-        1,
-      )
     }
+    // The luminous meridian is set into the dark center of the crown.
+    panel(
+      deep,
+      0,
+      13,
+      [
+        [-338, 43],
+        [-302, 56],
+        [-241, 57],
+        [-217, 52],
+        [-236, 47],
+        [-335, 39],
+      ],
+      1,
+    )
+    piece(new T.OctahedronGeometry(1).scale(21, 10, 49), violetSteel, 0, 54, 29)
+    piece(new T.OctahedronGeometry(1).scale(15, 9, 37), deep, 0, 57, 30)
   })
-  // Cool edge reflections and a warm center stay legible on the rolled wing
-  // even when the showroom key is behind the model.
-  const wing = enamel.geometry.attributes
-  for (let i = 0; i < wing.position.count; i++) {
-    if (wing.color.getX(i) < 0.6 || Math.abs(wing.position.getX(i)) < 49) continue
-    const edge = Math.abs(wing.normal.getY(i))
-    const pearl = 0.88 + 0.1 * cos(0.025 * wing.position.getZ(i)) - 0.31 * edge
-    wing.color.setXYZ(i, pearl, pearl * 0.96, pearl * 0.9 + edge * 0.2)
+  const { position: shellPos, normal, color: shade } = enamel.geometry.attributes
+  for (let i = 0; i < shellPos.count; i++) {
+    if (shade.getX(i) < 0.19) continue
+    const z = shellPos.getZ(i)
+    const sky = Math.max(0, normal.getY(i))
+    const value = 1.02 + 0.13 * cos(0.035 * z) + 0.16 * sky
+    shade.setXYZ(i, shade.getX(i) * value, shade.getY(i) * value, shade.getZ(i) * (value + 0.04))
   }
-  const trim = buildPart(node, solsticeGold(), ({ piece, box, disc, panel }) => {
-    panel(
-      gild,
-      0,
-      62,
-      [
-        [-341, 44],
-        [-318, 55],
-        [-203, 58],
-        [-150, 58],
-        [-137, 53],
-        [-156, 47],
-        [-329, 41],
-      ],
-      3,
-    )
-    panel(
-      gild,
-      0,
-      68,
-      [
-        [-42, 47],
-        [-27, 56],
-        [57, 59],
-        [74, 54],
-        [64, 40],
-      ],
-      3,
-    )
-    panel(
-      bright,
-      0,
-      10,
-      [
-        [-313, 55],
-        [-281, 70],
-        [-270, 68],
-        [-267, 55],
-      ],
-      1.5,
-    )
-    box(bright, 0, 61, -212, 6, 2, 103, 1)
-    // A curved crown carries the top reflection continuously across the turn.
-    const crown = new T.SphereGeometry(1, 32, 16)
-    const nodes = crown.attributes.position
-    for (let i = 0; i < nodes.count; i++) {
-      const taper = Math.abs(nodes.getZ(i))
-      nodes.setX(i, nodes.getX(i) * (1 - 0.58 * taper))
-      nodes.setY(i, nodes.getY(i) * (1 - 0.16 * taper))
-    }
-    crown.scale(21, 10.8, 42)
-    crown.computeVertexNormals()
-    piece(crown, gild, 0, 55.5, 34)
-    piece(new T.OctahedronGeometry(1).scale(6.5, 4, 21), bright, 0, 67, 36)
-    // Bright ridges flank a darker shoulder, keeping the crown readable from above.
+  const trim = buildPart(node, solsticeGold(), ({ piece, panel }) => {
+    shell.bands(piece, true)
+    piece(new T.OctahedronGeometry(1).scale(10, 6, 32), bright, 0, 62, 32)
     for (const s of [-1, 1]) {
-      piece(wings.get(s).wire(-325, 13, 0.095, 1.1), gild)
-      piece(wings.get(s).wire(-307, -154, 0.89, 0.72), antique)
+      piece(shell.seam(s, 2, 8, 8, 0.85), antique)
+      piece(shell.seam(s, 7, 17, 10, 0.68), bright)
+      piece(shell.seam(s, 1, 14, 2, 1.3), bright)
       panel(
         bright,
-        58.3 * s,
+        55.8 * s,
         1,
         [
-          [-240, 20],
-          [-199, 23],
-          [-190, 34],
-          [-181, 23],
-          [-138, 17],
-          [-181, 16],
-          [-190, 5],
-          [-199, 16],
+          [-218, 17],
+          [-190, 19],
+          [-182, 31],
+          [-175, 19],
+          [-133, 14],
+          [-175, 13],
+          [-182, 1],
+          [-191, 13],
         ],
-        0.55,
+        0.6,
       )
       panel(
         antique,
-        s * 59,
-        0.9,
+        56.9 * s,
+        1,
         [
-          [-200, 20],
-          [-190, 27],
-          [-180, 19],
-          [-190, 12],
+          [-195, 16],
+          [-182, 26],
+          [-168, 16],
+          [-182, 6],
         ],
-        0.5,
+        0.4,
       )
-      const ridge = new T.CatmullRomCurve3([
-        new T.Vector3(7 * s, 58, -307),
-        new T.Vector3(14 * s, 60.3, -270),
-        new T.Vector3(17 * s, 61, -209),
-        new T.Vector3(13 * s, 60, -165),
-      ])
-      piece(new T.TubeGeometry(ridge, 25, 1.65, 8), bright)
-      for (const z of [22, 32, 42]) box(bright, 24 * s, 64, z, 11, 4, 3, 1, 0, -0.33 * s)
+      panel(
+        bright,
+        s * 50.5,
+        3,
+        [
+          [-138, -26],
+          [-127, -27],
+          [-79, -41],
+          [0, -43],
+          [26, -37],
+          [-4, -51],
+          [-80, -48],
+        ],
+        1,
+      )
+      panel(
+        gild,
+        s * 48,
+        4,
+        [
+          [6, -45],
+          [37, -32],
+          [66, -19],
+          [54, -36],
+          [34, -50],
+          [5, -50],
+        ],
+        1,
+      )
+      panel(
+        bright,
+        s * 38,
+        3,
+        [
+          [7, 52],
+          [27, 64],
+          [71, 69],
+          [61, 60],
+          [32, 60],
+        ],
+        1,
+      )
+      panel(
+        gild,
+        s * 48.6,
+        1,
+        [
+          [33, -134],
+          [50, -150],
+          [77, -164],
+          [68, -183],
+          [45, -188],
+        ],
+        1,
+      )
+      panel(
+        antique,
+        s * 47.8,
+        1,
+        [
+          [33, -92],
+          [42, -100],
+          [77, -159],
+          [70, -158],
+          [57, -140],
+        ],
+        0.7,
+      )
       const edge = new T.CatmullRomCurve3([
         new T.Vector3(s * 25, 30, 86),
         new T.Vector3(s * 24, 5, 94),
@@ -1016,8 +841,6 @@ function makeArc(node, buildPart, paint, light) {
         new T.Vector3(0, -41, 107),
       ])
       piece(new T.TubeGeometry(edge, 20, 1.3, 8), bright)
-      disc(antique, 46 * s, 44, 49, 9, 5, 24, true)
-      disc(bright, 49 * s, 44, 49, 6, 3, 24, true)
     }
     tail(piece, antique, scale(inlay, 1.12), 91, 2)
     tail(piece, bright, scale(gem, 1.13), 99, 2)
@@ -1038,135 +861,6 @@ function makeArc(node, buildPart, paint, light) {
       1.3,
     )
     for (const s of [-1, 1]) {
-      panel(
-        bright,
-        22 * s,
-        3,
-        [
-          [-315, 52],
-          [-302, 59],
-          [-196, 60],
-          [-185, 54],
-        ],
-        1,
-      )
-      panel(
-        bright,
-        40 * s,
-        10,
-        [
-          [-339, 41],
-          [-306, 53],
-          [-161, 55],
-          [-135, 46],
-          [-167, 36],
-          [-215, 37],
-          [-197, 42],
-        ],
-        1.5,
-      )
-      panel(
-        gild,
-        41 * s,
-        9,
-        [
-          [-44, 46],
-          [-20, 54],
-          [42, 60],
-          [57, 66],
-          [75, 64],
-          [77, 40],
-          [54, 29],
-          [59, 43],
-        ],
-        2,
-      )
-      panel(
-        gild,
-        21 * s,
-        5,
-        [
-          [7, 57],
-          [42, 63],
-          [61, 63],
-          [55, 57],
-          [18, 54],
-        ],
-        1,
-      )
-      panel(
-        bright,
-        50 * s,
-        5,
-        [
-          [-337, 2],
-          [-249, -2],
-          [-146, -10],
-          [-115, -8],
-          [31, 29],
-          [59, 50],
-          [54, 25],
-          [6, 12],
-          [-128, -19],
-          [-291, -9],
-          [-337, -4],
-        ],
-        1,
-      )
-      panel(
-        bright,
-        52 * s,
-        2,
-        [
-          [-337, 2],
-          [-186, -8],
-          [-120, -13],
-          [-314, -2],
-        ],
-        0.5,
-      )
-      panel(
-        antique,
-        49 * s,
-        4,
-        [
-          [-326, -9],
-          [-132, -19],
-          [-78, -13],
-          [-132, -23],
-          [-283, -17],
-        ],
-        0.7,
-      )
-      panel(
-        gild,
-        52 * s,
-        5,
-        [
-          [-119, -27],
-          [-93, -27],
-          [-27, -41],
-          [-3, -40],
-          [4, -52],
-          [-37, -50],
-          [-82, -42],
-        ],
-        1,
-      )
-      panel(
-        bright,
-        48 * s,
-        4,
-        [
-          [12, -51],
-          [42, -45],
-          [66, -57],
-          [72, -83],
-          [53, -65],
-          [22, -62],
-        ],
-        1,
-      )
       panel(
         gild,
         46 * s,
@@ -1191,8 +885,6 @@ function makeArc(node, buildPart, paint, light) {
         ],
         1,
       )
-      disc(antique, 52 * s, -28, -192, 9, 6, 24, true)
-      disc(bright, 56 * s, -28, -192, 5, 3, 6, true)
       tail(
         piece,
         bright,
@@ -1228,7 +920,7 @@ function makeArc(node, buildPart, paint, light) {
       y = position.getY(i),
       x = position.getX(i)
     const angle = 0.041 * z + 0.028 * y + 0.024 * x
-    const reflection = 0.79 + 0.19 * cos(angle) + 0.34 * Math.pow(0.5 + 0.5 * sin(angle * 2.3), 3)
+    const reflection = 0.86 + 0.2 * cos(angle) + 0.46 * Math.pow(0.5 + 0.5 * sin(angle * 2.3), 4)
     color.setXYZ(i, color.getX(i) * reflection, color.getY(i) * reflection, color.getZ(i) * reflection)
   }
   // Carve the gem into two rings, leaving a smaller table at the center.
@@ -1240,7 +932,7 @@ function makeArc(node, buildPart, paint, light) {
     emissive: 0x2d0b63,
   })
   buildPart(node, jewel, ({ piece, panel }) => {
-    piece(new T.OctahedronGeometry(1).scale(5, 3, 13), 0x784cea, 0, 69, 36)
+    piece(new T.OctahedronGeometry(1).scale(5, 3, 13), 0x784cea, 0, 66, 33)
     const cuts = [0xefe3ff, 0x693bbb, 0x381586, 0xb88cff, 0x4b22b5, 0xe0cfff]
     const ring = (size, depth) =>
       gem.map(([x, y]) => {
@@ -1263,86 +955,152 @@ function makeArc(node, buildPart, paint, light) {
     }
     for (const s of [-1, 1]) {
       panel(
-        0x5f24c5,
-        s * 60,
-        1.3,
+        0xa484ff,
+        s * 58,
+        1.6,
         [
-          [-198, 20],
-          [-190, 25],
-          [-182, 19],
-          [-190, 14],
+          [-191, 16],
+          [-182, 23],
+          [-172, 16],
+          [-182, 9],
         ],
-        1,
+        0.75,
       )
       panel(
-        0x6233cc,
-        s * 50.5,
+        0x5124ba,
+        s * 50,
+        1.5,
+        [
+          [37, -143],
+          [52, -154],
+          [73, -166],
+          [65, -179],
+          [47, -182],
+        ],
+        0.8,
+      )
+      panel(
+        0xb899ff,
+        s * 51.4,
         1.2,
         [
-          [44, 44],
-          [49, 49],
-          [54, 44],
-          [49, 39],
+          [38, -146],
+          [55, -157],
+          [68, -168],
+          [47, -175],
         ],
-        0.55,
+        0.5,
       )
     }
   })
-  buildPart(node, light, ({ piece, box, panel }) => {
-    box(0x9563ed, 0, 59, -93, 19, 5, 92, 2)
-    box(0xe3d5ff, 0, 62, -88, 4, 2, 77, 1)
-    box(0xf8eeff, 0, 64, -268, 5, 11, 4, 1)
+  buildPart(node, light, ({ piece, panel }) => {
+    panel(
+      0xa186ff,
+      0,
+      7,
+      [
+        [-334, 46],
+        [-300, 57],
+        [-246, 58],
+        [-228, 53],
+        [-258, 51],
+        [-290, 51],
+      ],
+      0.8,
+    )
+    panel(
+      0xf4efff,
+      0,
+      3.6,
+      [
+        [-331, 47],
+        [-298, 58],
+        [-244, 59],
+        [-256, 55],
+        [-296, 54],
+      ],
+      0.45,
+    )
     for (const s of [-1, 1]) {
-      panel(0xd3bdff, s * 57, 2, [
-        [-60, -21],
-        [22, -1],
-        [32, -7],
-        [7, -10],
-      ])
-      panel(0xfff7ff, s * 58, 1, [
-        [-21, -14],
-        [20, -2],
-        [17, -6],
-      ])
-      panel(0x9a86ff, s * 57, 2, [
-        [34, -12],
-        [46, -10],
-        [54, -20],
-      ])
-      tail(
-        piece,
-        0xb192ff,
+      panel(
+        0xe9e3ff,
+        s * 54.8,
+        1,
         [
-          [s * 24, 56],
-          [s * 38, 59],
-          [s * 31, 49],
-          [s * 19, 47],
+          [-82, -23],
+          [20, 4],
+          [32, 2],
+          [15, -6],
+          [-46, -18],
         ],
-        88,
-        6,
+        0.6,
+      )
+      panel(
+        0x9d86ff,
+        s * 54.6,
+        1,
+        [
+          [-61, -24],
+          [18, -12],
+          [39, -7],
+          [24, -17],
+        ],
+        0.5,
+      )
+      panel(
+        0xf8f6ff,
+        s * 55.3,
+        1,
+        [
+          [-54, -17],
+          [21, 3],
+          [7, -4],
+        ],
+        0.5,
+      )
+      panel(0xefeaff, s * 59.3, 0.5, [
+        [-188, 16],
+        [-182, 22],
+        [-181, 17],
+        [-184, 14],
+      ])
+      panel(
+        0xf1e6ff,
+        s * 52.5,
+        0.7,
+        [
+          [43, -152],
+          [61, -164],
+          [49, -170],
+        ],
         0.5,
       )
       tail(
         piece,
-        0xfcf4ff,
+        0x7249ec,
         [
-          [s * 25, 55],
-          [s * 35, 56],
-          [s * 28, 50],
+          [s * 19, 55],
+          [s * 39, 63],
+          [s * 35, 49],
+          [s * 20, 46],
+        ],
+        88,
+        7,
+        0.7,
+      )
+      tail(
+        piece,
+        0xfdffff,
+        [
+          [s * 21, 54],
+          [s * 36, 60],
+          [s * 32, 51],
           [s * 22, 49],
         ],
-        95,
+        96,
         1,
-        0.4,
+        0.5,
       )
-    }
-    for (const s of [-1, 1]) {
-      panel(0xd9c4ff, s * 61.8, 0.6, [
-        [-196, 20],
-        [-190, 24],
-        [-188, 20],
-        [-190, 18],
-      ])
     }
   })
 }

@@ -1739,14 +1739,14 @@ export function createViewmodel() {
     const star = carrier.visible && (shell.visible || grove.visible)
     const isGrove = star && grove.visible
     group.position.set(
-      (relay ? 0.323 : compact ? 0.356 : isGrove ? 0.369 : star ? 0.36 : 0.374) * offAxis +
+      (relay ? 0.323 : compact ? 0.334 : isGrove ? 0.369 : star ? 0.36 : 0.374) * offAxis +
         bob * sin(phase) * 0.006 -
         0.032 * sprint -
         0.29 * examine -
         (0.004 * swayX + 0.007 * strafe) * side +
         0.065 * ability +
         0.067 * swap,
-      (relay ? -0.158 : compact ? -0.192 : isGrove ? -0.222 : star ? -0.213 : -0.236) * idle -
+      (relay ? -0.158 : compact ? -0.185 : isGrove ? -0.222 : star ? -0.213 : -0.236) * idle -
         (ads ? scopedDrop(handFovScale) * ads : 0) +
         idle * (cos(elapsed * 2) * 0.0013 - 0.012 * airborne) -
         bob * cos(2 * phase) * 0.004 -

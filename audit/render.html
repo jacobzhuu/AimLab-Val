@@ -1,0 +1,100 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V13 · 动作与声音预览</title>
+<style>body{margin:0;background:#102029;color:white}#demo{max-width:100%;display:block;}#source{width:1280px;height:720px;position:absolute;left:-4000px}p{position:absolute;top:2px;right:18px;background:#102029ac;padding:6px 14px;font:16px sans-serif}</style>
+<canvas id="source" width="1280" height="720"></canvas>
+<canvas id="demo" width="1280" height="720"></canvas>
+<p>初始化</p>
+<script type="module">
+import '../src/style.css'
+import {createScene} from '../src/scene.js'
+import {createField} from '../src/field.js'
+import {defaults,session,devices} from '../src/training.js'
+import {createTrack,advanceTrack,startTrack,cancelTrack,projectTrack} from '../src/actionTrack.js'
+import {projectEquip} from '../src/equipMotion.js'
+
+import {handling,impulse,offsets} from '../src/handling.js'
+const status=document.querySelector('p')
+const frames=new Set([13,18,23,25,30,37,47,57,70,98,162,263,375,440,488,500,515,519,523,526,529,534,540,545,549,570,731,741,750,758,764,780,820,893,938,978,1022,1048,1065,1098,1124,1134,1140,1145,1150,1155,1170,1193,1202,1209,1215,1223,1269,1291,1310,1342,1400,1430,1457,1482,1518,1532,1551,1573,1589,1609,1622,1648,1678])
+const test=location.search.includes('stills')
+const montage=document.createElement('canvas')
+if(test){
+  montage.width=1230;montage.height=2300;montage.style.width='100%';document.querySelector('#demo').style.display='none';document.body.append(montage)
+}
+let pic=0
+
+const source=document.querySelector('#source'),out=document.querySelector('#demo'),ctx=out.getContext('2d',{alpha:false})
+const controls=[[.1,'equip',3],[1,'light'],[1.49,'light'],[3.21,'light'],[3.70,'light'],[4.19,'light'],[5.91,'heavy'],[8,'spin'],[9.55,'spin'],[10.82,'spin'],[12,'equip',1],[13.18,'pulse'],[13.60,'pulse'],[13.83,'pulse'],[14.33,'reload'],[17.09,'inspect'],[20.95,'equip',2],[21.86,'pulse'],[22.20,'burst'],[22.88,'reload'],[24.83,'inspect']]
+const labels=[[0,'03','潮汐','交叉切出'],[.984,'03','潮汐','两次轻击  /  左手接回'],[3.125,'03','潮汐','三次轻击  /  反向横扫'],[5.8,'03','潮汐','重击  /  停顿与回卷'],[7.92,'03','潮汐','检视  /  起转'],[9.55,'03','潮汐','检视  /  二档'],[10.82,'03','潮汐','检视  /  三档'],[12,'01','绯林','切出  /  点按'],[14.33,'01','绯林','装填'],[17.09,'01','绯林','检视  /  翻面'],[20.95,'02','曜金','切出  /  单点与连发'],[22.88,'02','曜金','装填'],[24.83,'02','曜金','检视  /  翻面']]
+import {inspectDuration} from '../src/equipMotion.js'
+try{
+ if(!location.hash.startsWith('#/render-'))throw new Error('请使用 node audit/render.mjs 输出的本机地址。')
+ await Promise.all([document.fonts.load('700 32px "Barlow Condensed"'),document.fonts.load('400 20px "Rajdhani Light"')])
+ const view=createScene(source), {scene,camera}=view
+ view.resize(0);view.renderer.shadowMap.enabled=true;view.renderer.shadowMap.needsUpdate=true
+ const field=createField(scene,camera,view.worldMesh)
+ field.reset('free',{count:5})
+ let s=session('free'),q=createTrack(),m={slot:2,equipAge:Infinity,shotAge:Infinity,shotGap:Infinity,shotLean:0,charge:1,ads:0,focus:0,recoil:0,inspect:0},ctrl=handling(),b=-10
+ let i=0,log=[],t=0,lastTime=0,display='',start=0
+ const beat=()=>{}
+ const batch=[]
+ const progress=(dt)=>{
+  ctrl.time+=dt;m.shotAge+=dt;m.recoil*=Math.exp(-19*dt)
+  advanceTrack(q,dt,beat)
+ }
+ for(let frame=0;frame<1710;frame++){
+  const dt=1/60
+  t=frame*dt
+  field.update(dt,t,t)
+  while(i<controls.length && controls[i][0]<=t+1e-8){
+   const [at,cmd,slot]=controls[i++]
+   progress(Math.max(0,at-lastTime));lastTime=at
+   if(cmd==='equip'){
+    cancelTrack(q);s.slot=m.slot=slot;b=at;m.equipAge=0;ctrl=handling();m.shotAge=Infinity;m.inspect=m.reload=m.swing=m.cut=0;display=''
+    if(slot===3)startTrack(q,'draw')
+   }else if(cmd==='light'||cmd==='heavy'||cmd==='spin'){
+    startTrack(q,cmd==='spin'?'inspect':cmd,beat)
+   }else if(cmd==='reload'||cmd==='inspect'){
+    display=cmd;start=at
+   }else{
+    view.prop.fire();m.recoil=1;m.shotGap=m.shotAge;m.shotAge=0;impulse(ctrl,m.slot,0,0,()=>.58)
+   }
+  }
+  progress(Math.max(0,t-lastTime));lastTime=t
+  if(m.slot===3)projectTrack(q,m)
+  else if(display) {
+   const duration=display==='inspect'?inspectDuration[m.slot]:devices[m.slot-1].refill
+   m[display]=(t-start)/duration
+   if(m[display]>=1){m[display]=0;display=''}
+  }
+  projectEquip(m,Math.max(0,devices[m.slot-1].equip-(t-b)),()=>{})
+  const kick=offsets(ctrl,0,true)
+  camera.rotation.set(kick.pitch,.305+kick.yaw,0,'YXZ')
+  if (test && !frames.has(frame)){view.prop.update(dt,t,m); continue}
+  m.ads=test&&frame===820?1:0
+  view.project(m);view.refresh(s,defaults,'playing');view.render(dt,t,m)
+  ctx.drawImage(source,0,0,1280,720)
+  ctx.fillStyle='#4dffdc';ctx.fillRect(634,359,4,2);ctx.fillRect(642,359,4,2);ctx.fillRect(639,354,2,4);ctx.fillRect(639,362,2,4)
+  const [,n,title,detail]=labels.filter(a=>t>=a[0]).at(-1)
+  ctx.fillStyle='rgba(7,20,30,.74)';ctx.fillRect(29,28,300,73)
+  ctx.fillStyle='#7af2dc';ctx.fillRect(29,28,3,73)
+  ctx.font='700 17px "Barlow Condensed"';ctx.fillText('RANGE 13     /     '+n,48,53)
+  ctx.font='600 22px "PingFang SC", sans-serif';ctx.fillStyle='#fff';ctx.fillText(title,48,84)
+  ctx.fillStyle='#e1ecef';ctx.font='15px "PingFang SC", sans-serif';ctx.fillText(detail,110,83)
+  ctx.fillStyle='rgba(12,21,31,.68)'; ctx.fillRect(1079,28,169,31)
+  ctx.fillStyle='#edf4f6';ctx.font='14px monospace';ctx.fillText('WEBGL   /   '+t.toFixed(2).padStart(5,'0')+' s',1092,49)
+  ctx.fillStyle='#55eac5';ctx.fillRect(0,717,1280*t/28.5,3)
+  if(t>28.21){ctx.fillStyle='rgba(7,20,30,'+Math.min(1,(t-28.21)/.25)+')';ctx.fillRect(0,0,1280,720)}
+  if(test){
+    const col=pic%5, row=Math.floor(pic/5), tile=montage.getContext('2d')
+    tile.drawImage(out,246*col,139*row,245,138)
+    tile.fillStyle='#fff';tile.font='13px sans-serif';tile.fillText(frame,246*col+8,139*row+49);pic++
+  }
+  const bytes=atob(out.toDataURL('image/jpeg',.941).split(',')[1])
+  const jpeg=new Uint8Array(bytes.length)
+  for(let k=0;k<bytes.length;k++)jpeg[k]=bytes.charCodeAt(k)
+  batch.push(fetch(location.hash.slice(1)+(test?'still/':'demo-frame/')+frame,{method:'POST',body:jpeg,headers:{'Content-Type':'image/jpeg'}}).then(r=>{if(!r.ok)throw Error('保存帧失败 '+r.status)}))
+  if(batch.length>=12||frame===1709||frame===1678&&test)await Promise.all(batch.splice(0))
+  if(test||frame%30===0)status.textContent=frame+' / 1710 · '+log.join('  ')
+ }
+ status.textContent='渲染完成 · '+log.join('  ')
+}catch(e){status.textContent=e.stack}
+</script></html>

@@ -7,27 +7,29 @@ const { clamp, lerp } = T.MathUtils
 // Garnet. A carved ash shell interrupted by angular mineral windows.
 // A curved cross section makes the cut edges read differently from the bark.
 // Coordinates are local to the prop. Each knot gives [z, x, y, breadth, thickness].
+// Each section has a broad cut face, a recessed flute, a steep lip and a
+// dark undercut. Preserve the two opposing corners at indices 0 and 13.
 const profile = [
-  [-1, -0.35, 0.28],
-  [-0.94, 0.22, 0.53],
-  [-0.81, 0.51, 0.83],
-  [-0.57, 0.74, 0.9],
-  [-0.46, 0.68, 0.61],
-  [-0.4, 0.81, 0.84],
-  [-0.32, 0.85, 0.93],
-  [-0.16, 0.98, 1.04],
-  [0.03, 1, 1],
-  [0.26, 0.78, 0.94],
-  [0.45, 0.64, 0.73],
-  [0.73, 0.48, 0.83],
-  [0.91, 0.27, 0.69],
-  [1, -0.08, 0.44],
-  [0.91, -0.65, 0.26],
-  [0.4, -0.91, 0.39],
-  [-0.35, -0.98, 0.36],
-  [-0.84, -0.7, 0.29],
+  [-1, -0.41, 0.34],
+  [-0.98, 0.12, 0.50],
+  [-0.84, 0.70, 0.69],
+  [-0.72, 0.78, 0.96],
+  [-0.65, 0.51, 0.44],
+  [-0.53, 0.91, 1.13],
+  [-0.25, 0.97, 1.06],
+  [0.08, 1.02, 1.03],
+  [0.43, 0.99, 0.92],
+  [0.56, 0.97, 0.86],
+  [0.70, 0.51, 0.52],
+  [0.74, 0.56, 0.72],
+  [0.94, 0.06, 0.49],
+  [1, -0.30, 0.32],
+  [0.83, -0.65, 0.24],
+  [0.32, -0.72, 0.35],
+  [-0.31, -0.77, 0.33],
+  [-0.79, -0.68, 0.26],
 ]
-function ribbon(knots, sign, tint, seed) {
+function ribbon(knots, sign, tint, seed, gilt = false) {
   const path = new T.CatmullRomCurve3(knots.map(([z, x, y]) => new T.Vector3(x * sign, y, z)))
   const steps = 4
   const count = (knots.length - 1) * steps
@@ -61,11 +63,11 @@ function ribbon(knots, sign, tint, seed) {
       )
     }
     const w = read(3),
-      h = read(4)
+      h = read(4) * 0.77
     // Twist the chisel plane through the split. A fixed plane reads as a
     // bundle of parallel strips when looking down the length of the shell.
-    const turn = sin(seed + length * 0.019)
-    const up = Math.atan2(p.y - 1, abs(p.x) + 0.001) + 0.21 * turn
+    const turn = sin(seed + length * 0.015)
+    const up = Math.atan2(p.y - 1, sign * p.x + 0.001) + 0.15 * turn
     n.set(cos(up) * sign, sin(up), 0)
     side.crossVectors(d, n).normalize()
     n.crossVectors(side, d).normalize()
@@ -75,21 +77,24 @@ function ribbon(knots, sign, tint, seed) {
       // The groove wanders across the face, narrowing at each end. The
       // raised lip catches a separate highlight from the rounded shoulder.
       const cut = (0.55 + 0.45 * sin(seed * 3 + length * 0.029)) * Math.min(w / 14, 1)
-      const ridge = j === 4 ? -0.23 : j === 5 ? 0.13 : j === 9 ? 0.09 : 0
-      const warp = (1 - a * a) * (turn * 0.19 + 0.11 * drift)
+      const ridge = j === 4 ? -0.19 : j === 5 ? 0.12 : j === 9 ? 0.16 : 0
+      const warp = (1 - a * a) * (turn * 0.12 + 0.065 * drift)
       v.copy(p)
-        .addScaledVector(n, h * (b + 0.075 * drift + ridge * cut))
+        .addScaledVector(n, h * (b + 0.044 * drift + ridge * cut))
         .addScaledVector(side, w * (a + warp + 0.067 * turn))
       pos.push(v.x, v.y, v.z)
-      const ao = clamp(0.79 + v.y * 0.003 + 0.0007 * abs(v.x), 0.45, 1.04) * light
+      const ao = clamp(0.87 + v.y * 0.0027 + 0.0011 * abs(v.x), 0.56, 1.15) * light
       const recess = j === 4 ? cut : 0
       const lip = j === 5 ? cut : 0
+      // Inlay follows the actual groove vertices so it cannot pass through
+      // another branch or hover above the surface as the silhouette turns.
+      const gilding = gilt && (j === 4 || j === 5) ? Math.min(1, w / 18) * (j === 4 ? 1 : 0.48) : 0
       colors.push(
-        base.r * ao * (1 - 0.38 * recess + 0.37 * lip),
-        base.g * ao * (1 - 0.57 * recess + 0.26 * lip),
-        base.b * ao * (1 - 0.62 * recess + 0.14 * lip),
+        lerp(base.r * ao * (1 - 0.23 * recess + 0.35 * lip), 1.27 * ao, gilding),
+        lerp(base.g * ao * (1 - 0.39 * recess + 0.19 * lip), 0.62 * ao, gilding),
+        lerp(base.b * ao * (1 - 0.48 * recess + 0.07 * lip), 0.19 * ao, gilding),
       )
-      uv.push(length / 227 + seed * 0.31, (a + 0.09 * drift) * Math.sqrt(w / 24) * 0.34 + 0.17 * seed)
+      uv.push(length / 227 + seed * 0.31, (a + 0.09 * drift) * Math.sqrt(w / 24) * 0.43 + 0.17 * seed)
       if (!i) continue
       const r = i * profile.length + j,
         s = i * profile.length + ((j + 1) % profile.length)
@@ -102,6 +107,17 @@ function ribbon(knots, sign, tint, seed) {
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.setIndex(index)
   geo.computeVertexNormals()
+  // Keep the broad plane crisp where it meets the bevel. Blend only across
+  // a ring, leaving the longitudinal curvature of the grain untouched.
+  const normals = geo.attributes.normal
+  for (let i = 0; i < normals.count; i += profile.length) {
+    n.fromBufferAttribute(normals, i + 7)
+    for (let j = 5; j <= 9; j++) {
+      const k = i + j
+      v.fromBufferAttribute(normals, k).lerp(n, j === 5 || j === 9 ? 0.81 : 0.53).normalize()
+      normals.setXYZ(k, v.x, v.y, v.z)
+    }
+  }
   return geo
 }
 
@@ -127,9 +143,9 @@ function grainMap() {
       const rings = 6 * bend + 0.6 * cos(u + 4 * bend)
       const rake = 0.5 + 0.5 * cos(rings)
       const pores = (random() - 0.5) * 0.045 + sin(43 * bend + sin(20 * bend)) * sin(2 * u - v) * 0.036
-      const vein = rake ** 12 * (0.27 + 0.16 * cos(2 * u + v)) + 0.16 * (0.5 + 0.5 * cos(14 * bend - u)) ** 8
+      const vein = rake ** 12 * (0.44 + 0.18 * cos(2 * u + v)) + 0.22 * (0.5 + 0.5 * cos(14 * bend - u)) ** 8
       const eye = knot * (0.35 + 0.31 * cos(radius * 24))
-      const amount = clamp(0.9 + 0.081 * sin(rings) + pores - vein - eye, 0.28, 1)
+      const amount = clamp(0.94 + 0.075 * sin(rings) + pores - vein - eye, 0.28, 1)
       const k = (x + y * n) * 4
       pixels[k] = (0.16 + amount * 0.84) * 255
       pixels[k + 1] = amount * 255
@@ -247,29 +263,37 @@ function garnet(contact) {
         vec3 n=normalize(face), viewDir=normalize(eye);
         vec3 r=reflect(-viewDir,n);
         float fresnel=pow(1.-clamp(dot(n,viewDir),0.,1.),4.);
-        float cover=texture(contact,(coord+vec3(96.,64.,960.))/vec3(192.,192.,1440.)).r;
+        vec3 uvw=(coord+vec3(96.,64.,960.))/vec3(192.,192.,1440.);
+        float cover=texture(contact,uvw).r*smoothstep(-.03,.01,uvw.y);
         // Near and deep inclusions move at different rates as the eye turns.
-        vec3 p=(coord+ray*13.)*.027, q=(coord+ray*52.)*.017;
+        vec3 p=(coord+ray*12.)*.023, q=(coord+ray*49.)*.013;
+        // Distort the internal planes in object space. The cut surface
+        // and the deep seams change at different rates under rotation.
+        q.xy+=.17*sin(vec2(q.z+1.21*q.y,1.35*q.z-q.x));
         vec2 slices=mat2(.81,.59,-.59,.81)*vec2(q.z+q.y*.37,q.y-q.x*.68);
         vec2 folds=abs(fract(slices)-.5);
         float fault=folds.x-.73*folds.y;
         float facet=clamp(.49+.45*r.y-.32*r.x+.31*r.z,0.,1.);
-        float plane=smoothstep(-.018,.018,fault);
+        float plane=smoothstep(-.032,.032,fault);
         float fissure=crest(fault,.014)*smoothstep(.2,.57,folds.y+facet*.4);
         float seam=abs(fract(.59*p.y+.31*p.z+.15*p.x)-.5);
         float cut=seam-.37*abs(fract(.82*p.x-.37*p.z+.41*p.y)-.5);
         float glint=crest(cut,.011)*smoothstep(.14,.61,facet);
         float shimmer=.5+.5*sin(1.72*q.z+4.*q.y-.55*time);
-        float fire=clamp(.03+.39*facet+.19*plane+.19*shimmer+.27*cut,0.,1.);
-        vec3 body=mix(vec3(.049,.0007,.013),vec3(1.,.003,.036),smoothstep(.14,.82,fire));
-        body+=vec3(.83,.077,.023)*(fissure*.68+glint*.77+smoothstep(.74,.99,fire)+flare);
-        body*=1.-.72*cover;
+        float deep=clamp(.5+.42*ray.y-.2*ray.x+.08*q.x,0.,1.);
+        float fire=clamp(.01+.41*facet+.22*plane+.17*shimmer+.28*cut+.12*deep,0.,1.);
+        vec3 body=mix(vec3(.052,.0012,.016),vec3(.82,.005,.032),smoothstep(.23,.74,fire));
+        body=mix(body,vec3(1.08,.069,.021),smoothstep(.70,.97,fire));
+        body+=vec3(1.,.18,.055)*(fissure*.35+glint*.42+smoothstep(.78,1.,fire)*.40+flare);
+        body*=1.-.15*smoothstep(.31,.88,deep);
+        body*=1.-.79*cover;
         vec3 dist=edge/max(fwidth(edge),vec3(.00001));
-        float polish=1.-smoothstep(.04,.97,min(dist.x,min(dist.y,dist.z)));
+        float polish=1.-smoothstep(.02,.82,min(dist.x,min(dist.y,dist.z)));
         float lobe=pow(max(0.,dot(r,normalize(vec3(-.32,.87,.17)))),28.);
         float strip=crest(dot(r,vec3(.15,.81,-.31))-.45,.054);
         vec3 light=vec3(1.,.79,.67);
-        body+=light*(.54*lobe+.17*strip+.28*fresnel+.23*polish*facet*facet)*(1.-.52*cover);
+        float edgeFlash=.017+.12*facet*facet;
+        body+=light*(.62*lobe+.16*strip+.18*fresnel+edgeFlash*polish)*(1.-.66*cover);
         gl_FragColor=vec4(body,1.);
         #include <colorspace_fragment>
       }`,
@@ -407,10 +431,6 @@ function core(root, buildPart, paint) {
         2,
       )
       for (let i = 0; i < 3; i++) box(0xd79873, s * 47, -158 - 22 * i, -152 + 4 * i, 5, 3, 59, 1, -0.36)
-      if (s > 0) {
-        piece(new T.OctahedronGeometry(1).scale(11, 89, 41), 0xed2145, 52, -159, -155, -0.17)
-        piece(new T.OctahedronGeometry(1).scale(5, 65, 7), 0xff937c, 62, -149, -152, -0.22)
-      }
     }
     disc(ink, 0, 0, -892, 23, 155, 10)
     disc(copper, 0, 0, -930, 25, 5, 10)
@@ -423,14 +443,15 @@ function core(root, buildPart, paint) {
 
 function carvings(root) {
   const boughs = []
-  const ash = 0xefece8,
-    porcelain = 0xfff7ee,
-    shale = 0x726879,
-    fog = 0xb9bbc9,
-    taupe = 0x91838c
+  const ash = 0xfff8ed,
+    porcelain = 0xfffdf9,
+    shale = 0x72636d,
+    fog = 0xd4cdca,
+    taupe = 0xb8a191
   let seed = 0
   for (const s of [-1, 1]) {
     const branch = (color, ...knots) => boughs.push(ribbon(knots, s, color, ++seed))
+    const inlaid = (color, ...knots) => boughs.push(ribbon(knots, s, color, ++seed, true))
     // Narrow buds, splitting from the same lower stem.
     branch(
       ash,
@@ -447,7 +468,7 @@ function carvings(root) {
       [-790, 31, -17, 11, 7],
       [-717, 46, 12, 0.3, 0.3],
     )
-    branch(
+    inlaid(
       porcelain,
       [-826, 17, 7, 0.4, 0.4],
       [-784, 23, 32, 12, 6],
@@ -516,228 +537,228 @@ function carvings(root) {
       [-143, 48, -216, 9, 6],
       [-165, 44, -272, 0.3, 0.3],
     )
-    // The split crown leaves a narrow run of red visible on the top.
+    // The paired shoots share one root and split above the first window.
+    // Their empty centre keeps the raised stone visible from behind.
     branch(
       ash,
-      [-417, 54, 18, 0.4, 0.1],
-      [-363, 48, 35, 14, 7],
-      [-287, 42, 66, 20, 10],
-      [-196, 43, 68, 21, 12],
-      [-105, 58, 42, 15, 11],
-      [-35, 68, 26, 19, 9],
-      [39, 58, 46, 0.4, 0.3],
+      [-415, 45, 24, 0.3, 0.2],
+      [-358, 46, 44, 17, 8],
+      [-294, 40, 65, 29, 11],
+      [-228, 43, 64, 25, 12],
+      [-144, 65, 47, 18, 10],
+      [-65, 71, 27, 12, 7],
+      [-6, 63, 35, 0.3, 0.2],
     )
     branch(
       porcelain,
-      [-324, 29, 64, 1, 0.3],
-      [-266, 23, 71, 11, 7],
-      [-207, 30, 92, 15, 9],
-      [-162, 34, 117, 10, 6],
-      [-127, 27, 130, 0.2, 0.2],
+      [-330, 35, 52, 0.5, 0.3],
+      [-272, 30, 70, 14, 8],
+      [-216, 32, 88, 19, 10],
+      [-178, 37, 112, 9, 6],
+      [-140, 49, 121, 0.2, 0.2],
     )
-    branch(
-      shale,
-      [-324, 44, 34, 0.5, 0.1],
-      [-216, 57, 32, 16, 11],
-      [-109, 60, 2, 23, 10],
-      [-17, 62, -29, 27, 12],
-      [90, 54, -49, 0.2, 0.2],
-    )
-    branch(
-      porcelain,
-      [-318, 43, -39, 0.2, 0.3],
-      [-232, 59, -16, 15, 9],
-      [-172, 63, 7, 19, 9],
-      [-78, 67, 5, 21, 11],
-      [11, 64, -17, 17, 10],
-      [79, 46, -49, 0.5, 0.3],
-    )
-    // Organic transition from the side heart to a silvery spine.
-    branch(
-      shale,
-      [-143, 52, -38, 0.3, 0.2],
-      [-53, 63, -32, 17, 8],
-      [26, 60, 11, 26, 10],
-      [96, 56, 50, 24, 9],
-      [191, 43, 59, 0.3, 0.3],
-    )
-    branch(
-      ash,
-      [-95, 52, -44, 0.4, 0.2],
-      [-25, 69, -28, 18, 9],
-      [33, 70, 18, 20, 11],
-      [81, 53, 52, 25, 13],
-      [130, 36, 72, 23, 11],
-      [246, 24, 65, 0.4, 0.1],
-    )
-    branch(
-      porcelain,
-      [-137, 30, 58, 0.3, 0.2],
-      [-75, 23, 71, 13, 7],
-      [-4, 21, 83, 17, 9],
-      [63, 23, 82, 23, 11],
-      [110, 26, 78, 21, 10],
-      [177, 50, 50, 10, 7],
-      [219, 64, 29, 0.2, 0.1],
-    )
-    branch(ash, [-66, 68, 6, 0.2, 0.1], [-7, 71, 36, 11, 7], [31, 54, 62, 15, 7], [87, 35, 73, 0.2, 0.2])
-    branch(
-      fog,
-      [-51, 41, -31, 0.2, 0.1],
-      [42, 48, -47, 16, 11],
-      [132, 65, -14, 22, 11],
-      [220, 59, 33, 21, 10],
-      [300, 30, 60, 0.2, 0.1],
-    )
-    branch(
-      ash,
-      [-13, 45, -51, 0.2, 0.1],
-      [54, 61, -37, 14, 9],
-      [111, 66, -5, 16, 10],
-      [177, 63, 4, 14, 9],
-      [230, 53, 41, 22, 11],
-      [274, 39, 56, 19, 10],
-      [333, 24, 48, 14, 9],
-      [399, 14, 44, 0.2, 0.2],
-    )
-    branch(
-      porcelain,
-      [71, 15, 68, 0.4, 0.2],
-      [138, 23, 73, 13, 9],
-      [204, 40, 68, 20, 10],
-      [255, 58, 51, 15, 9],
-      [284, 58, 32, 11, 10],
-      [317, 59, 26, 11, 7],
-      [359, 54, 8, 15, 10],
-      [430, 42, -11, 0.2, 0.1],
-    )
-    branch(
-      shale,
-      [84, 24, -48, 0.3, 0.2],
-      [162, 49, -46, 19, 12],
-      [239, 51, -35, 26, 15],
-      [321, 54, -11, 26, 13],
-      [417, 40, 27, 0.2, 0.1],
-    )
-    branch(
-      ash,
-      [162, 47, -38, 0.2, 0.1],
-      [234, 55, -23, 18, 10],
-      [321, 54, 7, 22, 12],
-      [425, 43, 19, 13, 8],
-      [464, 29, 35, 0.2, 0.1],
-    )
-    branch(
-      fog,
-      [218, 42, -20, 0.2, 0.1],
-      [333, 46, -39, 17, 8],
-      [412, 48, -93, 18, 9],
-      [450, 41, -143, 0.3, 0.2],
-    )
-    // Finer ivory slivers over the deep side channels.
-    branch(
-      ash,
-      [-391, 35, 31, 0.2, 0.2],
-      [-340, 50, 41, 7, 5],
-      [-267, 60, 24, 9, 4],
-      [-216, 63, 22, 7, 5],
-      [-152, 57, 43, 0.1, 0.2],
-    )
-    branch(
-      ash,
-      [-205, 53, 17, 0.2, 0.2],
-      [-151, 62, 22, 11, 5],
-      [-113, 66, 37, 13, 7],
-      [-43, 54, 57, 0.1, 0.2],
-    )
-    branch(
-      fog,
-      [-210, 45, -24, 0.1, 0.1],
-      [-150, 61, -21, 9, 5],
-      [-87, 69, -18, 9, 7],
-      [-32, 68, -1, 0.1, 0.1],
-    )
-    branch(
-      fog,
-      [5, 50, 67, 0.3, 0.2],
-      [40, 37, 78, 13, 7],
-      [79, 14, 85, 16, 8],
-      [125, 8, 82, 8, 5],
-      [178, 22, 70, 0.1, 0.1],
-    )
-    branch(
-      ash,
-      [125, 40, 63, 0.2, 0.2],
-      [187, 36, 74, 14, 8],
-      [241, 21, 77, 19, 10],
-      [292, 11, 62, 12, 7],
-      [341, 17, 55, 16, 10],
-      [402, 8, 53, 19, 8],
-      [448, 25, 28, 0.2, 0.2],
-    )
-    branch(fog, [252, 39, 51, 0.1, 0.2], [317, 41, 51, 16, 8], [392, 36, 53, 14, 9], [453, 28, 32, 0.2, 0.1])
-    branch(ash, [217, 57, 14, 0.1, 0.1], [273, 61, 6, 10, 6], [305, 58, 17, 9, 5], [351, 47, 40, 0.1, 0.1])
     branch(
       taupe,
-      [252, 45, -26, 0.2, 0.2],
-      [327, 49, -61, 15, 8],
-      [391, 48, -79, 13, 8],
-      [425, 48, -126, 0.3, 0.3],
+      [-325, 29, 56, 0.3, 0.2],
+      [-238, 52, 30, 14, 8],
+      [-169, 63, 19, 21, 9],
+      [-111, 64, -4, 25, 9],
+      [-18, 61, -33, 21, 7],
+      [71, 52, -44, 0.3, 0.2],
+    )
+    inlaid(
+      porcelain,
+      [-347, 40, -47, 0.3, 0.2],
+      [-270, 59, -39, 13, 8],
+      [-186, 70, -11, 24, 11],
+      [-109, 70, 4, 25, 12],
+      [-48, 69, 23, 19, 9],
+      [-4, 58, 45, 11, 5],
+      [29, 47, 49, 0.2, 0.1],
+    )
+    // The outer arch dives under the near stone. The pale split is
+    // thinner than its base and tapers towards the lower face.
+    branch(
+      shale,
+      [-168, 55, -35, 0.3, 0.2],
+      [-64, 62, -31, 19, 9],
+      [24, 64, 2, 26, 10],
+      [84, 55, 48, 29, 10],
+      [179, 48, 53, 0.3, 0.2],
+    )
+    inlaid(
+      ash,
+      [-133, 61, -37, 0.3, 0.2],
+      [-50, 68, -32, 20, 9],
+      [10, 71, -7, 27, 12],
+      [76, 59, 44, 29, 14],
+      [133, 47, 65, 25, 11],
+      [198, 51, 60, 12, 7],
+      [248, 52, 39, 0.2, 0.2],
+    )
+    branch(
+      porcelain,
+      [-52, 61, -28, 0.2, 0.2],
+      [37, 69, -28, 11, 5],
+      [114, 66, -4, 18, 8],
+      [170, 68, 5, 24, 10],
+      [223, 62, 15, 20, 9],
+      [282, 54, 34, 0.2, 0.2],
+    )
+    branch(
+      fog,
+      [-35, 45, -47, 0.2, 0.2],
+      [53, 52, -48, 22, 12],
+      [132, 61, -32, 25, 11],
+      [182, 66, -11, 23, 8],
+      [255, 58, -14, 0.3, 0.2],
+    )
+    branch(
+      fog,
+      [-765, 27, -11, 0.2, 0.2],
+      [-704, 41, -19, 10, 7],
+      [-609, 48, -26, 13, 8],
+      [-545, 53, -18, 19, 8],
+      [-488, 50, 15, 0.2, 0.2],
+    )
+    branch(
+      ash,
+      [-631, 36, 15, 0.2, 0.1],
+      [-572, 49, 36, 11, 7],
+      [-517, 39, 53, 15, 9],
+      [-448, 30, 57, 14, 7],
+      [-399, 15, 66, 0.2, 0.2],
+    )
+    // Keep a single clean shoulder on each side. The ridges fan apart
+    // around the long back window before rejoining close to its tip.
+    branch(
+      porcelain,
+      [85, 23, 62, 0.4, 0.2],
+      [154, 41, 71, 16, 9],
+      [206, 51, 59, 25, 12],
+      [269, 55, 40, 25, 11],
+      [314, 55, 26, 16, 8],
+      [386, 46, 19, 11, 6],
+      [432, 36, 3, 0.3, 0.2],
+    )
+    branch(
+      taupe,
+      [76, 46, -48, 0.3, 0.2],
+      [148, 53, -45, 20, 10],
+      [244, 51, -36, 28, 15],
+      [304, 52, -19, 25, 11],
+      [389, 46, 29, 0.2, 0.1],
+    )
+    inlaid(
+      ash,
+      [165, 43, -41, 0.2, 0.1],
+      [234, 56, -20, 17, 9],
+      [281, 61, 4, 26, 10],
+      [353, 55, 37, 27, 12],
+      [415, 42, 39, 12, 7],
+      [464, 27, 32, 0.2, 0.1],
+    )
+    branch(
+      fog,
+      [206, 42, -25, 0.3, 0.2],
+      [287, 58, -34, 17, 10],
+      [355, 51, -58, 26, 11],
+      [405, 49, -102, 20, 9],
+      [449, 44, -143, 0.3, 0.2],
+    )
+    branch(
+      ash,
+      [246, 59, 8, 0.2, 0.2],
+      [296, 51, 44, 10, 7],
+      [353, 31, 58, 18, 9],
+      [401, 25, 57, 24, 11],
+      [458, 15, 28, 0.2, 0.1],
     )
   }
-  // Two smaller shoots wrap over the broad shoulder. Both taper back
-  // into the shell so they never extend across the reticle.
   boughs.push(
     ribbon(
       [
-        [39, 59, 31, 0.2, 0.2],
-        [92, 62, 54, 8, 5],
-        [124, 62, 47, 12, 7],
-        [157, 68, 39, 7, 4],
-        [191, 66, 44, 0.25, 0.2],
+        [56, 46, 39, 0.2, 0.1],
+        [117, 55, 61, 10, 7],
+        [165, 41, 83, 16, 8],
+        [218, 39, 86, 17, 8],
+        [246, 25, 89, 10, 6],
+        [276, 12, 88, 0.2, 0.2],
       ],
       -1,
       porcelain,
-      5.8,
+      4.5,
+      true,
     ),
     ribbon(
       [
-        [174, 46, 21, 0.2, 0.2],
-        [213, 61, 29, 8, 5],
-        [231, 64, 17, 11, 6],
-        [266, 63, 5, 9, 6],
-        [301, 56, 13, 0.2, 0.2],
+        [145, 49, 8, 0.2, 0.1],
+        [186, 60, 30, 14, 9],
+        [228, 52, 54, 20, 8],
+        [259, 33, 72, 17, 7],
+        [299, 8, 78, 9, 6],
+        [335, 2, 74, 0.2, 0.2],
+      ],
+      1,
+      fog,
+      7.1,
+    ),
+    ribbon(
+      [
+        [-298, 37, 53, 0.2, 0.1],
+        [-263, 35, 73, 10, 5],
+        [-229, 20, 85, 15, 8],
+        [-182, -10, 87, 10, 6],
+        [-124, -39, 66, 0.2, 0.1],
       ],
       -1,
       ash,
-      4.7,
-    ),
-    ribbon(
-      [
-        [207, -28, 79, 0.2, 0.2],
-        [253, -8, 80, 8, 6],
-        [295, 15, 66, 9, 5],
-        [344, 21, 55, 5, 4],
-        [370, 27, 54, 0.2, 0.2],
-      ],
-      1,
-      porcelain,
-      8.2,
+      5.6,
     ),
   )
-  // One uninterrupted asymmetric seam breaks the mirror line along the crown.
+  // Asymmetric split at the heart. The thinner leaf emerges from the
+  // fork below the crown without closing the opening over the stone.
   boughs.push(
     ribbon(
       [
-        [-308, 14, 68, 0.2, 0.2],
-        [-252, 12, 78, 14, 6],
-        [-221, -3, 82, 12, 8],
-        [-170, -19, 80, 9, 5],
-        [-97, -34, 69, 0.1, 0.1],
+        [-178, 49, 50, 0.3, 0.2],
+        [-116, 39, 72, 10, 6],
+        [-44, 27, 86, 16, 8],
+        [24, 32, 83, 25, 11],
+        [77, 40, 74, 23, 9],
+        [149, 27, 82, 0.2, 0.1],
       ],
       1,
       ash,
-      2.2,
+      4.3,
+    ),
+    ribbon(
+      [
+        [-65, 53, 25, 0.3, 0.2],
+        [-19, 59, 52, 10, 6],
+        [31, 47, 70, 22, 10],
+        [68, 22, 85, 23, 10],
+        [104, -7, 90, 19, 10],
+        [144, -32, 81, 14, 8],
+        [205, -46, 65, 0.2, 0.1],
+      ],
+      -1,
+      porcelain,
+      6.2,
+      true,
+    ),
+    ribbon(
+      [
+        [191, 53, 52, 0.2, 0.2],
+        [234, 53, 60, 9, 6],
+        [282, 40, 71, 18, 9],
+        [326, 13, 73, 26, 11],
+        [365, -16, 62, 17, 9],
+        [443, -42, 28, 0.2, 0.2],
+      ],
+      -1,
+      ash,
+      7.1,
     ),
   )
   // Bake short-range occlusion between the overlapping ribs into the vertex
@@ -781,18 +802,18 @@ function carvings(root) {
         if (along < -r) continue
         cover = Math.max(cover, ((along + r) * r) / (dist2 + r * r))
       }
-      const light = 1 - Math.min(0.81, cover * 1.05)
+      const light = 1 - Math.min(0.83, cover * 1.12)
       c.setXYZ(j, c.getX(j) * light, c.getY(j) * light, c.getZ(j) * (0.08 + 0.92 * light))
     }
   }
   const map = grainMap()
   const wood = new T.MeshPhongMaterial({
     vertexColors: true,
-    shininess: 48,
-    specular: 0x514741,
+    shininess: 28,
+    specular: 0x433528,
     map,
     bumpMap: map,
-    bumpScale: 0.64,
+    bumpScale: 0.42,
     side: T.DoubleSide,
   })
   const shell = new T.Mesh(mergeGeometries(boughs), wood)
@@ -802,8 +823,8 @@ function carvings(root) {
 }
 
 const inlays = [
-  [77, 4, -118, 26, 18],
-  [68, 23, 157, 18, 12],
+  [78, 4, -118, 25, 16],
+  [73, 7, 166, 19, 10],
   [60, 25, -443, 20, 8],
 ]
 
@@ -845,86 +866,17 @@ function bud(side, height, width, length) {
 }
 
 function jewelry(root, buildPart) {
-  const gold = 0xbe8052,
-    bright = 0xffd296,
+  const bright = 0xffd296,
     dark = 0x534049
   const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 71, specular: 0xf5c696 })
   buildPart(root, trim, ({ piece }) => {
     for (const s of [-1, 1]) {
-      const line = (w, color, points) => {
-        const path = new T.CatmullRomCurve3(points.map(([z, x, y]) => new T.Vector3(x * s, y, z)))
-        piece(new T.TubeGeometry(path, (points.length - 1) * 6, w, 6), color)
+      // The reverse side has a fixed inset petal. It stays within its
+      // setting while the separate animated ornament turns in the glove.
+      if (s > 0) {
+        piece(bud(1, 8, 102, 47), dark, 48, -161, -157, -0.24)
+        piece(bud(1, 10, 96, 42), bright, 51, -161, -157, -0.24)
       }
-      line(1.7, gold, [
-        [-737, 36, 38],
-        [-634, 52, 29],
-        [-552, 63, -3],
-        [-493, 55, -35],
-      ])
-      line(2.2, dark, [
-        [-279, 23, 73],
-        [-204, 27, 78],
-        [-128, 35, 73],
-        [-49, 39, 68],
-        [25, 35, 74],
-        [54, 14, 82],
-      ])
-      line(1.25, bright, [
-        [-279, 24, 74],
-        [-205, 27, 80],
-        [-127, 36, 74],
-        [-49, 40, 69],
-        [24, 36, 75],
-        [56, 14, 83],
-      ])
-      line(1.8, gold, [
-        [-176, 69, -11],
-        [-103, 77, -17],
-        [-50, 79, -9],
-        [-4, 72, 24],
-        [26, 55, 57],
-      ])
-      line(1.8, dark, [
-        [-167, 61, 26],
-        [-116, 68, 37],
-        [-64, 62, 54],
-        [1, 43, 77],
-        [38, 24, 85],
-      ])
-      line(1.3, gold, [
-        [-166, 62, 27],
-        [-116, 69, 38],
-        [-65, 63, 55],
-        [1, 44, 78],
-        [38, 25, 86],
-      ])
-      line(1.6, dark, [
-        [39, 65, 40],
-        [81, 57, 59],
-        [117, 49, 71],
-        [165, 37, 80],
-      ])
-      line(1.7, gold, [
-        [45, 43, -42],
-        [124, 63, 15],
-        [186, 62, 36],
-        [259, 43, 56],
-        [318, 21, 63],
-      ])
-      line(2.1, dark, [
-        [100, 29, 79],
-        [155, 42, 71],
-        [219, 55, 59],
-        [277, 63, 33],
-        [352, 55, 4],
-      ])
-      line(1.05, gold, [
-        [101, 29, 81],
-        [156, 43, 72],
-        [218, 56, 60],
-        [278, 64, 33],
-        [352, 56, 4],
-      ])
       for (const [x, y, z, rx, ry] of inlays) {
         piece(bud(s, 7, ry + 5, rx + 7), dark, s * x, y, z, -0.24)
         piece(bud(s, 6, ry + 2, rx + 3), bright, s * (x + 3), y, z, -0.24)
@@ -941,23 +893,23 @@ export function createGrove(root, buildPart, paint) {
     piece(
       stone([
         [-871, 5, 9, -8],
-        [-790, 32, 38, -26],
-        [-682, 39, 56, -36],
-        [-548, 53, 63, -43],
+        [-790, 39, 42, -29],
+        [-682, 47, 55, -36],
+        [-548, 57, 60, -43],
         [-451, 53, 57, -34],
-        [-349, 41, 50, -29],
+        [-342, 51, 55, -33],
         [-284, 11, 21, -13],
       ]),
       0xffffff,
     )
     piece(
       stone([
-        [-349, 17, 39, -17],
-        [-271, 48, 66, -31],
-        [-187, 62, 81, -42],
-        [-124, 65, 85, -43],
-        [-43, 66, 86, -38],
-        [32, 64, 81, -36],
+        [-388, 28, 39, -23],
+        [-301, 53, 63, -36],
+        [-187, 65, 85, -42],
+        [-124, 67, 85, -43],
+        [-43, 69, 86, -38],
+        [32, 65, 83, -36],
         [107, 49, 62, -24],
         [168, 33, 39, -4],
       ]),
@@ -966,14 +918,17 @@ export function createGrove(root, buildPart, paint) {
     piece(
       stone([
         [57, 19, 46, 12],
-        [120, 51, 81, -33],
-        [187, 54, 91, -29],
-        [273, 47, 69, -23],
-        [359, 34, 44, -15],
-        [417, 8, 23, -8],
+        [121, 55, 79, -37],
+        [174, 63, 92, -34],
+        [219, 64, 90, -39],
+        [267, 59, 78, -26],
+        [313, 53, 70, -16],
+        [356, 42, 54, -19],
+        [418, 16, 35, -9],
       ]),
       0xffffff,
     )
+    piece(bud(1, 13, 90, 38), 0xffffff, 55, -161, -157, -0.24)
     for (const s of [-1, 1]) {
       for (const [x, y, z, rx, ry] of inlays) {
         piece(bud(s, 9, ry, rx), 0xffffff, s * (x + 5), y, z, -0.24)

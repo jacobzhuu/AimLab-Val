@@ -1,0 +1,215 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一人称动作对照 · RANGE 13</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--fg:#edf4fa;--line:#2f3e4d;--mute:#acbbc9;--signal:#7ae7ce;--ref:#eccc96;--level:#14222d}
+body{max-width:1600px;margin:0 auto;padding:25px clamp(14px,3.5vw,68px);background:#0c141d;color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(22px,2.5vw,34px);letter-spacing:.02em}h2{font-size:17px}
+header,nav,.bar,figcaption,footer,.tools,.sides,.labels{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header,.sides,footer,figcaption,.labels{justify-content:space-between}
+header{padding-bottom:16px;border-bottom:1px solid var(--line)}.brand{letter-spacing:.15em;color:var(--signal);font:bold 14px/1.7 ui-monospace,monospace}
+nav{gap:5px;padding:4px;background:#152330;border-radius:10px}
+button,.upload,select{background:#182735;border:1px solid #344555;border-radius:7px;padding:7px 14px;font:inherit;color:inherit;cursor:pointer}
+button:hover:enabled,.upload:hover{border-color:var(--signal)}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{color:var(--signal);border-color:#539787;background:#173439}
+nav button{border:1px solid transparent;padding:7px 19px;font-weight:600}
+nav button[aria-pressed=true],#play{background:var(--signal);color:#0c1d22;border-color:transparent;font-weight:650}
+.sides{margin:16px 0 12px}.bar{gap:6px}.sides button{font-size:14px;padding:5px 10px}
+.screen{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+figcaption{font-size:14px;color:var(--mute);border-top:2px solid currentColor;padding:9px 0}
+figcaption strong{font-weight:650;font-size:17px}
+figure:nth-child(2) figcaption{color:var(--signal)}
+#leftCap.live{color:var(--ref)}
+.view{position:relative;aspect-ratio:16/9;background:var(--level);overflow:hidden}
+video,img,.grid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.grid{background:linear-gradient(to bottom,transparent 49.84%,#ffffff88 50%,transparent 50.18%),linear-gradient(to right,transparent 49.9%,#fff8 50%,transparent 50.1%);border:1px solid #fff3;pointer-events:none}
+.view:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1px #ffffff14;pointer-events:none}
+.clock,output,.count{font:13px ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums}
+.timeline{margin-top:13px;padding:13px 16px;background:var(--level);border:1px solid var(--line);border-radius:8px}
+.tools{margin:0 0 8px;gap:8px}.tools button{min-width:52px;padding:5px 12px}.tools select{padding:5px 9px}
+.tools input{flex:1;min-width:120px;accent-color:var(--signal)}
+#chart{display:block;width:100%;height:65px;cursor:crosshair}
+.labels{font-size:12px;color:var(--mute)}
+#text{font-size:16px;padding:14px 0 16px}.count{display:inline-block;color:var(--signal);font-weight:600}
+.metric{border-top:1px solid var(--line);border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(215px,2.2fr) repeat(3,1fr);gap:15px;padding:18px 0}
+.reading b{font:600 24px/1.2 ui-monospace,SFMono-Regular,monospace;color:var(--mute)}.reading span{display:block;font-size:13px;color:var(--mute)}
+.reading:last-child b,.now{color:var(--signal)}.reading:first-of-type b,.ref{color:var(--ref)}
+small,summary,footer,.note{font-size:13px;color:var(--mute)}.note{margin-top:9px}
+footer{padding-top:14px}details{margin:12px 0;color:var(--mute);font-size:14px}summary{cursor:pointer}details p{margin:.65em 0}.upload{font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:780px){body{padding:14px}.screen{grid-template-columns:1fr;gap:10px}nav button{padding:6px 12px}.metric{grid-template-columns:repeat(3,1fr)}.metric>section{grid-column:1/-1}figcaption strong{font-size:15px}.tools input{order:9;flex-basis:100%}header{gap:15px}.clock{font-size:12px}}
+</style></head><body>
+<header><div><div class="brand">RANGE 13　 /　 FRAME REVIEW</div><h1>第一人称动作对照</h1></div>
+<nav id="slots" aria-label="装备"></nav></header>
+<div class="sides"><div class="bar" id="scenes"></div>
+<div class="bar"><select id="mode" aria-label="对照来源"><option value="ref">演示与 V13</option><option value="old">V12 与 V13</option></select><button id="grid" aria-pressed="false">中心线</button></div></div>
+<main>
+<div class="screen">
+<figure><figcaption id="leftCap"><strong id="leftName"></strong><span class="clock" id="leftTime"></span></figcaption>
+<div class="view"><img id="a" alt="V12 同帧画面"><video muted playsinline hidden preload="auto" id="old"></video><video muted playsinline hidden preload="auto" id="ref"></video><div class="grid" hidden></div></div></figure>
+<figure><figcaption><strong id="rightName">V13</strong><span class="clock" id="rightTime"></span></figcaption>
+<div class="view"><img id="b" alt="V13 同帧画面"><video muted playsinline hidden preload="auto" id="now"></video><div class="grid" hidden></div></div></figure>
+</div>
+<div class="timeline">
+<div class="tools"><button id="play">播放</button><button id="prev" aria-label="上一个位置">− 1</button><button id="next" aria-label="下一个位置">+ 1</button>
+<input type="range" aria-label="片段位置" min="0" value="0" step="1" id="time"><output id="steps"></output>
+<select id="speed" aria-label="速度"><option value="0.25">0.25 ×</option><option value="0.5" selected>0.5 ×</option><option value="1">1 ×</option></select>
+<button id="reset">关键帧</button></div>
+<canvas id="chart" aria-label="片段内的相邻帧亮度变化"></canvas>
+<div class="labels"><span id="legend"></span><span id="scale"></span></div>
+</div>
+<p id="text"></p>
+<div class="metric"><section><h2 id="metricName"></h2><small id="direction"></small></section>
+<div class="reading"><span>演示</span><b id="v0"></b></div><div class="reading"><span>V12</span><b id="v1"></b></div><div class="reading"><span>V13</span><b id="v2"></b></div></div>
+<p class="note" id="limits"></p>
+</main>
+<footer><span id="message" role="status"></span><label class="upload">选择本地视频<input type="file" multiple accept="video/mp4" id="files" hidden></label></footer>
+<details><summary>数据范围、对齐方法和离线说明</summary>
+<p>对三段演示按原始时间戳解码。主装备 912 帧，副装备 223 帧，双刃 1,254 帧。V12 和 V13 各 1,710 帧，动作开始时刻和场景一致。网页只选取可比较的动作段。帧号从 0 开始。</p>
+<p>演示与新版按动作阶段的相对进度对齐。拖动滑块或按左右键逐帧查看。主装备和双刃演示为 60 帧/秒，副装备为 30 帧/秒，预览为 60 帧/秒。不同片长可能让相邻两步显示同一演示帧。以标注的目标帧为准，浏览器跳转时可能有解码延迟。</p>
+<p>曲线是整幅画面相邻两帧的平均绝对亮度差。光效、背景和镜头移动也会影响它。下方读数来自各装备固定检视片段，以 640 × 360 图像的红、紫或蓝色像素重心计算，再取逐帧中位数。读数只反映颜色分布，不能衡量整个模型的相似度。不同场景的手套和背景也可能进入色域。</p>
+<p>本页内置两个自制版本的无声小样、15 组关键帧和逐帧曲线。放在项目根目录可自动读取原有视频。单独下载时可用“选择本地视频”加载文件，所有处理都在当前页面内完成。支持的文件名为 Gaia-Vandal.mp4、Prime-Classic.mp4、Kuronami-No-Yaiba.mp4、IndoorRange-v12-Preview.mp4 和 IndoorRange-v13-Preview.mp4。</p>
+</details>
+<script>
+const data=__RANGE_DATA__
+const $=id=>document.getElementById(id), titles=['绯林','曜金','潮汐'], sources=['主装备演示','副装备演示','双刃演示']
+const refs=data.refs, [old,now]=data.versions, video={old:$('old'),ref:$('ref'),now:$('now')}, urls={}
+let slot=0, scene=0, sample=0, loop=0, active=false, refMode=false, userChoice='ref'
+const nameFor=id=>id==='ref'?refs[slot]:id==='old'?old:now
+function load(id){
+ const name=nameFor(id),v=video[id]
+ v.dataset.ready='';v.dataset.name=name
+ v.src=urls[name] || (id==='ref'?'Riot-References/':'')+name+'.mp4'
+ v.onloadeddata=()=>{v.dataset.ready='yes';sync()}
+ v.onerror=()=>{
+   if(id!=='ref' && !v.src.startsWith('blob:') && data.backup[name]){
+     const raw=atob(data.backup[name]), bytes=new Uint8Array(raw.length)
+     for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+     urls[name]=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}))
+     v.src=urls[name]
+     return
+   }
+   v.dataset.ready='no';sync()
+ }
+}
+function buttons(id,labels,pick,handle){
+ $(id).replaceChildren(...labels.map((label,i)=>{
+   let el=document.createElement('button');el.textContent=label;el.setAttribute('aria-pressed',i===pick)
+   el.onclick=()=>handle(i);return el
+ }))
+}
+function choose(i,s){
+ const different=slot!==i
+ pause();slot=i;scene=s
+ if(different)load('ref')
+ buttons('slots',titles,slot,j=>choose(j,0))
+ buttons('scenes',data.clips[slot].map(x=>x[0]),scene,j=>choose(slot,j))
+ const [title,x1,x2,t1,t2,f,detail]=data.clips[slot][scene]
+ $('time').max=t2-t1;sample=f-t1
+ $('a').src=data.thumbs[old][f];$('b').src=data.thumbs[now][f]
+ $('rightName').textContent='V13　'+titles[slot]
+ $('text').textContent=detail
+ const [label,direction,from,to,vals]=data.summary[slot]
+ $('metricName').textContent=['翻面检视','侧面检视','旋转检视'][slot]+' · '+label
+ $('direction').textContent=direction+'，相对画幅的百分比'
+ vals.forEach((v,i)=>$('v'+i).textContent=v.toFixed(1)+'%')
+ $('limits').textContent='固定统计区间　演示 #'+from.join('–')+'　/　两个版本 #'+to.join('–')+'。取各帧颜色重心的中位数，背景与光效也会影响读数。'
+ sync()
+}
+function sync(){
+ if(loop)pause()
+ const ok=id=>video[id].dataset.ready==='yes'
+ const haveRef=ok('ref')&&ok('now'), haveOld=ok('old')&&ok('now')
+ $('mode').options[0].disabled=!haveRef
+ $('mode').options[1].disabled=!haveOld&&haveRef
+ refMode=haveRef&&(userChoice==='ref'||!haveOld)
+ active=refMode||haveOld
+ $('mode').value=refMode?'ref':'old'
+ $('ref').hidden=!refMode;$('old').hidden=refMode||!active;$('now').hidden=!active
+ $('a').hidden=$('b').hidden=active
+ $('leftCap').classList.toggle('live',refMode)
+ $('leftName').textContent=refMode?sources[slot]:'V12　'+titles[slot]
+ $('message').textContent=active?(refMode?'按片段进度对齐，方向键逐帧移动，空格播放。':'两版按相同帧号对齐。可选择本地演示视频与 V13 对照。'):'当前显示内置关键帧。视频解码完成后可逐帧回看。'
+ for(const id of ['time','play','prev','next','reset','speed']) $(id).disabled=!active
+ $('legend').innerHTML=(refMode?'<span class="ref">━　演示</span>':'━　V12')+'　<span class="now">━　V13</span>　相邻帧亮度变化'
+ update(sample)
+}
+const clock=(i,rate)=>'#'+String(i).padStart(4,'0')+'　'+(i/rate).toFixed(3)+' s'
+function seek(v,f,rate){
+ if(v.dataset.ready==='yes')v.currentTime=(f+.35)/rate
+}
+function update(i){
+ let [,a,b,c,d,f]=data.clips[slot][scene]
+ sample=active?Math.round(Math.max(0,Math.min(d-c,i))):f-c
+ const q=sample/(d-c),r=refMode?Math.round(a+(b-a)*q):c+sample,hz=refMode&&slot===1?30:60
+ if(active&&!loop){seek(refMode?video.ref:video.old,r,hz);seek(video.now,c+sample,60)}
+ $('leftTime').textContent=clock(r,hz);$('rightTime').textContent=clock(c+sample,60)
+ $('steps').textContent=(sample+1)+' / '+(d-c+1)
+ $('time').value=sample
+ const x=refMode?data.motion[refs[slot]].slice(a,b+1):data.motion[old].slice(c,d+1), y=data.motion[now].slice(c,d+1)
+ const canvas=$('chart'),w=canvas.width=Math.round(canvas.clientWidth*2),h=canvas.height=130,g=canvas.getContext('2d')
+ const peak=Math.max(1,...x,...y)
+ $('scale').textContent='峰值 '+peak.toFixed(2)+'　/　255'
+ g.strokeStyle='#314451';g.lineWidth=1;g.beginPath()
+ for(let k=0;k<5;k++){g.moveTo(k*w/4,0);g.lineTo(k*w/4,h)}
+ g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke()
+ for(const [v,color] of [[x,refMode?'#eccc96':'#a6bacd'],[y,'#7ae7ce']]){
+  g.lineWidth=3;g.strokeStyle=color;g.beginPath()
+  v.forEach((z,j)=>g.lineTo(w*j/(v.length-1),h-4-(h-10)*z/peak));g.stroke()
+ }
+ g.fillStyle='#f4faff';g.fillRect(q*(w-3),0,3,h)
+}
+function pause(){
+ cancelAnimationFrame(loop);loop=0;$('play').textContent='播放'
+ for(const v of Object.values(video))v.pause()
+}
+function play(){
+ if(!active)return
+ if(loop){pause();update(sample);return}
+ const [,a,b,c,d]=data.clips[slot][scene]
+ if(sample>=d-c)update(0)
+ const l=refMode?video.ref:video.old,r=video.now,ratio=refMode?(b-a)/(d-c)*(slot===1?2:1):1
+ const rate=Number($('speed').value)
+ l.playbackRate=Math.max(.1,rate*ratio);r.playbackRate=rate
+ $('play').textContent='暂停'
+ function step(){
+  const current=Math.max(0,Math.floor(r.currentTime*60+.001)-c)
+  if(current>=d-c||r.ended){pause();update(d-c);return}
+  if(current!==sample)update(current)
+  const leftTarget=(refMode?a/(slot===1?30:60):c/60)+(r.currentTime-c/60)*ratio
+  if(!l.seeking&&!r.seeking&&Math.abs(l.currentTime-leftTarget)>.065)l.currentTime=Math.max(0,leftTarget)
+  loop=requestAnimationFrame(step)
+ }
+ loop=requestAnimationFrame(step)
+ Promise.all([l.play(),r.play()]).catch(()=>{pause();update(sample)})
+}
+function jump(i){if(active){pause();update(i)}}
+$('mode').onchange=()=>{pause();userChoice=$('mode').value;sync()}
+$('time').oninput=e=>jump(+e.target.value)
+$('play').onclick=play;$('prev').onclick=()=>jump(sample-1);$('next').onclick=()=>jump(sample+1)
+$('speed').onchange=()=>{if(loop){pause();play()}}
+$('reset').onclick=()=>choose(slot,scene)
+$('chart').onclick=e=>jump(e.offsetX/e.currentTarget.clientWidth*Number($('time').max))
+$('grid').onclick=()=>{const show=$('grid').getAttribute('aria-pressed')!=='true';$('grid').setAttribute('aria-pressed',show);document.querySelectorAll('.grid').forEach(el=>el.hidden=!show)}
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT'||!active||e.ctrlKey||e.metaKey||e.altKey)return
+ if(['ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(e.key===' ')play();else jump(sample+(e.key==='ArrowLeft'?-1:1))}
+}
+$('files').onchange=e=>{
+ pause();let found=false
+ for(const file of e.target.files){
+  const name=file.name.replace(/\.mp4$/i,'')
+  if(![...refs,old,now].includes(name))continue
+  if(urls[name])URL.revokeObjectURL(urls[name])
+  urls[name]=URL.createObjectURL(file);found=true
+ }
+ if(!found){$('message').textContent='未识别文件名，支持的名称见下方说明。';return}
+ userChoice='ref'
+ for(const k of Object.keys(video))load(k)
+ sync()
+}
+for(const k of Object.keys(video))load(k)
+window.addEventListener('resize',()=>update(sample))
+choose(0,0)
+</script></body></html>

@@ -2,8 +2,8 @@ import { interpolate } from './curves.js'
 import { tideTimings } from './actionTrack.js'
 // Wrist keyframes in seconds, view-space mm and degrees. A separate
 // orientation for the loose prop lets the fist lead and the edge trail.
-const L = [-345, -201, -682, 23, 42, -19]
-const R = [364, -170, -661, -131, 48, 7]
+const L = [-351, -233, -689, 18, 45, -33]
+const R = [353, -190, -698, -106, 43, -15]
 const home = [L, R]
 // Clear the stage for the finishing hand. A second tap can skip the
 // return without forcing the other wrist through its resting position.
@@ -41,11 +41,11 @@ const clips = {
   draw: [
     [
       [0, -101, -625, -763, -33, 60, -71],
-      [0.046, -46, -478, -756, -25, 59, -64],
-      [0.105, 122, -252, -798, -14, 64, -51],
-      [0.19, 371, -156, -902, -7, 66, -42],
-      [0.293, 412, -139, -880, -3, 62, -33],
-      [0.405, 312, -173, -777, -16, 56, -14],
+      [0.046, -20, -410, -756, -25, 59, -64],
+      [0.105, 247, -217, -829, -14, 64, -51],
+      [0.19, 438, -199, -912, -7, 66, -42],
+      [0.293, 482, -188, -883, -3, 62, -33],
+      [0.405, 360, -192, -798, -16, 56, -14],
       [0.482, 158, -269, -811, -26, 49, -7],
       [0.552, -176, -248, -821, -6, 58, 3],
       [0.628, -396, -166, -720, 14, 53, -6],
@@ -54,11 +54,11 @@ const clips = {
     ],
     [
       [0, 103, -603, -667, -148, 46, 72],
-      [0.046, 62, -430, -656, -157, 51, 69],
-      [0.103, -88, -163, -701, -168, 57, 57],
-      [0.208, -284, -15, -745, -177, 64, 45],
-      [0.317, -279, -24, -707, -171, 67, 46],
-      [0.415, -274, -100, -694, -161, 62, 38],
+      [0.046, 4, -345, -687, -157, 51, 69],
+      [0.103, -214, -126, -740, -168, 57, 57],
+      [0.208, -351, -51, -782, -177, 64, 45],
+      [0.317, -335, -58, -747, -171, 67, 46],
+      [0.415, -304, -113, -723, -161, 62, 38],
       [0.478, -183, -142, -674, -171, 53, 29],
       [0.557, 134, -179, -612, -158, 55, -6],
       [0.626, 394, -177, -626, -127, 58, 10],
@@ -150,17 +150,17 @@ const clips = {
   inspect: [
     [
       [0, ...L],
-      [0.11, -331, -221, -676, 15, 49, -20],
-      [0.285, -261, -234, -655, 3, 62, -8],
-      [0.46, -304, -257, -648, 1, 61, -14],
+      [0.11, -323, -247, -668, 12, 54, -32],
+      [0.285, -231, -284, -623, 3, 66, -13],
+      [0.46, -249, -303, -614, 1.6, 68, -12],
     ],
     [
       [0, ...R],
       [0.079, 341, -199, -697, -144, 49, 33],
-      [0.156, 380, -108, -721, -171, 58, 53],
-      [0.233, 431, -94, -763, -158, 49, 38],
-      [0.32, 445, -179, -770, -136, 43, 27],
-      [0.46, 466, -153, -755, -137, 53, 23],
+      [0.156, 384, -125, -726, -169, 60, 46],
+      [0.233, 428, -108, -718, -131, 45, 31],
+      [0.32, 438, -222, -721, -55, 47, -18],
+      [0.46, 444, -202, -736, -64, 45, -27],
     ],
   ],
 }
@@ -198,7 +198,7 @@ export function flourish(name, index, time) {
 // crossing beat, the point of the blade is still travelling past the hand.
 const arcs = {
   right: [
-    [0, -131, 48, 0],
+    [0, -106, 43, 0],
     [0.071, 74, 46, 136],
     [0.12, 29, 69, 276],
     [0.18, 22, 73, 232],
@@ -212,7 +212,7 @@ const arcs = {
     [1.337, -497, 61, 0],
   ],
   left: [
-    [0, 23, 42, 0],
+    [0, 18, 45, 0],
     [0.068, 106, 54, 144],
     [0.108, 143, 70, 279],
     [0.18, 156.4, 74, 216],
@@ -240,7 +240,7 @@ const arcs = {
     [1.337, -497, 61, 0],
   ],
   heavy: [
-    [0, -131, 48, 0],
+    [0, -106, 43, 0],
     [0.175, -93, 51, 0],
     [0.242, -45, 67, 49],
     [0.3, -27.13, 94, 146],
@@ -273,14 +273,17 @@ export function loosePose(name, index, u, turns, out) {
     // The palm flick precedes the orbit. Tilt the orbit plane in depth
     // instead of pivoting the entire wrist round the screen.
     const kick = ramp(t, 0.046, 0.242)
-    const angle = -2.19 + 4.04 * kick + Math.PI * 2 * (turns % 1)
+    const phase = -2.19 + 4.04 * kick + Math.PI * 2 * (turns % 1)
+    // Ease the near turn. The off-centre ellipse would otherwise swing
+    // the wrist through the tight end faster than the wide end.
+    const angle = phase + 0.29 * Math.sin(phase - 0.09)
     const c = Math.cos(angle),
       s = Math.sin(angle)
-    const x = 0.51 * c + 0.023,
-      y = 0.966 * s
+    const x = 0.445 * c + 0.134,
+      y = 0.96 * s + 0.092
     out[0] = Math.atan2(y, x)
-    out[1] = Math.atan2(Math.hypot(x, y), 0.61 - 0.415 * c)
-    out[2] = 201 + 8 * s
+    out[1] = Math.atan2(Math.hypot(x, y), 0.545 - 0.15 * c - 0.167 * s)
+    out[2] = 203 + 6 * s
     out[3] = ramp(t, 0.033, 0.158)
   } else if (arcs[name] && index === Number(name !== 'left')) {
     interpolate(arcs[name], t, 3, out)
