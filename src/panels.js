@@ -116,7 +116,15 @@ function drawDesk(desk, practicing, running, settings, hover) {
       }
       label(g, title, ix + 77, rowY + 2, 70, color, 352, 'left')
     } else if (id === 'settings') {
-      label(g, '灵敏度  ' + settings.sensitivity.toFixed(2), cx, cy + 2, 62, hot ? ink : cyan, w - 24)
+      label(
+        g,
+        '灵敏度  ' + settings.sensitivity.toFixed(3).replace(/(\.\d\d)0$/, '$1'),
+        cx,
+        cy + 2,
+        62,
+        hot ? ink : cyan,
+        w - 24,
+      )
     } else {
       const plus = id === 'more' || id === 'faster'
       const size = id === 'slower' || id === 'faster' ? 74 : 44

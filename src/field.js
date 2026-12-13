@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { createBot } from './bots.js'
+import { batchBots, createBot } from './bots.js'
 import { cloneLocalModel, disposeLocalModel } from './imports.js'
 import { lanes, goals } from './training.js'
 
@@ -299,7 +299,7 @@ export function createField(scene, camera, worldMesh) {
   })
   const shadowGeo = new T.PlaneGeometry(2.02, 1.25)
   const bots = lanes.map((_, i) => {
-    const stock = createBot(i)
+    const stock = createBot(i, true)
     const shadow = new T.Mesh(shadowGeo, shadowMat)
     shadow.rotation.x = -Math.PI / 2
     shadow.position.y = 0.019
@@ -311,6 +311,7 @@ export function createField(scene, camera, worldMesh) {
     b.hitboxes.forEach((h) => (h.userData.bot = b))
     return b
   })
+  batchBots(scene, bots)
 
   /** Takes ownership of a normalized bot returned by loadLocalModel(file, 'bot').
    * Each lane receives a separately posed clone. Null restores the stock bots.
@@ -465,7 +466,9 @@ export function createField(scene, camera, worldMesh) {
     const heading = Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
     const diff = heading - b.group.rotation.y
     b.group.rotation.y += dt ? Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-12 * dt)) : diff
-    const spawn = Math.min(1, b.age * 8)
+    // Timed targets must be full-width on the very first hittable frame.
+    // Reserve the materialisation effect for untimed practice.
+    const spawn = single ? 1 : Math.min(1, b.age * 8)
     if (b.model) b.model.scale.set(0.1 + 0.9 * (1 - (1 - spawn) ** 3), 1, 1)
     else b.stock.update(dt, time, b.speed, spawn, b.flinch)
   }

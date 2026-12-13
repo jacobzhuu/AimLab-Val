@@ -15,6 +15,13 @@ export function createScene(canvas) {
   renderer.autoClear = false
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
+  // The hall and sun are stationary. The field invalidates the atlas when
+  // the targets move, spawn, disappear or change models.
+  renderer.shadowMap.autoUpdate = false
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = true
+  })
   const scene = new T.Scene()
   scene.background = new T.Color(0xa7d9fa)
   scene.fog = new T.FogExp2(0xe6b398, 0.006)
@@ -51,6 +58,7 @@ export function createScene(canvas) {
       customMap = model
       hall.visible = !model
       if (model) scene.add(model)
+      renderer.shadowMap.needsUpdate = true
       hover = ''
       return
     }
@@ -75,16 +83,16 @@ export function createScene(canvas) {
   const handed = new T.Group()
   handed.add(prop.group)
   hands.add(handed, new T.HemisphereLight(0xeaf5ff, 0xd7ad98, 1.9), key, rim)
-  let quality = 1
+  let quality = 1,
+    handFovScale = 1
   function resize(q = quality) {
     quality = q
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     const a = w / h
     camera.aspect = handsCamera.aspect = a
-    handsCamera.fov = T.MathUtils.radToDeg(
-      2 * Math.atan(Math.tan(Math.PI / 6) * Math.min(1.7, Math.max(1, 1.52 / a))),
-    )
+    handFovScale = Math.min(1.7, Math.max(1, 1.52 / a))
+    handsCamera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.tan(Math.PI / 6) * handFovScale))
     handsCamera.updateProjectionMatrix()
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(
@@ -92,18 +100,21 @@ export function createScene(canvas) {
     )
     renderer.setSize(w, h, false)
     renderer.shadowMap.enabled = quality > 0
+    renderer.shadowMap.needsUpdate = quality > 0
   }
   resize()
   window.addEventListener('resize', () => resize())
-  function render(dt, time, motion) {
+  function project(motion) {
     const fov = verticalFov(camera.aspect, motion.ads, motion.focus) + 6 * (motion.wind || 0)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
+  }
+  function render(dt, time, motion) {
     handed.scale.x = motion.left ? -1 : 1
     handed.position.y = -0.19 * (motion.desk || 0)
-    prop.update(dt, time, motion)
+    prop.update(dt, time, motion, handFovScale)
     renderer.clear()
     renderer.render(scene, camera)
     renderer.clearDepth()
@@ -176,5 +187,18 @@ export function createScene(canvas) {
       rt.dispose()
     }
   }
-  return { scene, camera, renderer, render, prop, resize, replace, target, refresh, preview, worldMesh: hall }
+  return {
+    scene,
+    camera,
+    renderer,
+    render,
+    project,
+    prop,
+    resize,
+    replace,
+    target,
+    refresh,
+    preview,
+    worldMesh: hall,
+  }
 }

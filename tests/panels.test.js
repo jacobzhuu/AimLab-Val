@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { verticalFov } from '../src/controller.js'
 import { createPanels } from '../src/panels.js'
-import { advance, defaults, session, shoot } from '../src/training.js'
+import { advance, defaults, lifetimes, session, shoot } from '../src/training.js'
 import { hallX, hallYaw, hallZ } from '../src/walk.js'
 
 // Record the visible text of each canvas, leaving Three.js projection, ray casts
@@ -111,11 +111,11 @@ test('reaction scoreboard counts each resolved target once, including hits, time
   const digits = (n) => String(n).padStart(2, '0')
   for (let i = 1; i <= 30; i++) {
     if (i % 2) shoot(s, { hp: 100 }, 'head', true)
-    else assert.equal(advance(s, 3), 'expired')
+    else assert.equal(advance(s, lifetimes[s.level]), 'expired')
     panels.refresh(s, settings, 'playing', '')
     assert.deepEqual(score, ['击破', digits(Math.ceil(i / 2)), '剩余', digits(30 - i)])
     const [before] = versions()
-    assert.equal(advance(s, 0.4), i === 30 ? 'end' : 'spawn')
+    assert.equal(advance(s, s.delay), i === 30 ? 'end' : 'spawn')
     panels.refresh(s, settings, s.finished ? 'done' : 'playing', '')
     assert.equal(versions()[0], before)
   }

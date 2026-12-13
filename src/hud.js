@@ -7,7 +7,6 @@ import {
   modes,
   formatTime,
   percent,
-  refill,
   lifetimes,
   difficulty,
   limits,
@@ -52,7 +51,7 @@ const stats = (s) =>
 const helpers = [
   ['W A S D', '移动'],
   ['Shift', '静步'],
-  ['Ctrl', '下蹲'],
+  ['Ctrl/V', '下蹲'],
   ['Space', '跳跃'],
   ['左键', '发射'],
   ['右键', '开镜 / 特殊动作'],
@@ -70,6 +69,7 @@ const helpers = [
   ['O', '偏好设置'],
   ['Tab', '查看成绩'],
   ['L', '锁定鼠标'],
+  ['K', '测量转角'],
   ['Esc', '暂停'],
 ]
 const cross = '<i></i><i></i><i></i><i></i>'
@@ -78,6 +78,11 @@ const hudTemplate = `
 <section id="hud" aria-label="训练面板">
   
   <div class="performance">客户端 FPS　<span id="fps">—</span>　<span id="inputState"></span></div>
+  <div id="errorGraph" role="group" aria-label="最近 18 发射击误差" hidden>
+    <div><b id="moveState">稳定</b><span id="moveSpeed">0.00 m/s</span></div>
+    <div id="errorBars" aria-hidden="true">${'<i></i>'.repeat(18)}</div>
+    <div class="errorKey"><span>移动</span><span>连发</span></div>
+  </div>
   <div class="ribbon">
     <div class="teal"><span id="portrait"></span><b id="countWin">0</b></div>
     <div class="notch"><span></span></div>
@@ -146,6 +151,25 @@ export function createHUD(settings) {
   const setText = (el, val) => {
     if (el.textContent !== String(val)) el.textContent = val
   }
+  const bars = $('errorBars')
+  function clearSamples() {
+    for (const bar of bars.children) bar.removeAttribute('style')
+  }
+  function sample({ movement, repeat, radius }) {
+    if (!settings.graph) return
+    // Reuse the oldest column. Full height represents 9 degrees of error.
+    // A clean, fully recovered tap still gets a mark along the baseline.
+    const bar = bars.firstElementChild
+    bar.style.height = radius ? Math.max(5, Math.min(100, (radius * 2000) / Math.PI)) + '%' : '2px'
+    if (!radius) bar.style.background = 'var(--gold)'
+    else if (!movement) bar.style.background = 'var(--repeat)'
+    else if (!repeat) bar.style.background = 'var(--move)'
+    else {
+      const split = (100 * repeat) / radius
+      bar.style.background = `linear-gradient(to top, var(--repeat) ${split}%, var(--move) 0)`
+    }
+    bars.append(bar)
+  }
   const loadoutName = (i) =>
     imported[['prop', 'side', 'melee'][i]]
       ? '自定义'
@@ -153,6 +177,8 @@ export function createHUD(settings) {
         ? ['绯林', '象牙白', '星晶'][settings.ivory]
         : devices[i].name
   function sync() {
+    $('errorGraph').hidden = !settings.graph
+    if (!settings.graph) clearSamples()
     setText($('armored'), settings.armor ? '已启用' : '已停用')
     setText($('infinite'), settings.unlimited ? '已启用' : '已停用')
     if (!$('portrait').children.length) $('portrait').innerHTML = portrait()
@@ -186,7 +212,7 @@ export function createHUD(settings) {
       const key = b.dataset.slider,
         val = settings[key]
       b.value = val
-      if (b.nextElementSibling.matches('input')) b.nextElementSibling.value = val.toFixed(2)
+      if (b.nextElementSibling.matches('input')) b.nextElementSibling.value = val.toFixed(3)
       else b.nextElementSibling.textContent = val + (['volume', 'size'].includes(key) ? '%' : ' px')
       b.style.setProperty('--fill', ((val - b.min) / (b.max - b.min)) * 100 + '%')
     })
@@ -273,9 +299,10 @@ export function createHUD(settings) {
       sub = 'O　/　PREFERENCES'
       body = `<div class="settings">
       <div>
-      ${range('瞄准灵敏度', 'sensitivity', 0.01, 3, 0.01)}
-      ${range('开镜倍率系数', 'adsScale', 0.1, 2, 0.01)}
+      ${range('瞄准灵敏度', 'sensitivity', 0.01, 3, 0.001)}
+      ${range('开镜倍率系数', 'adsScale', 0.1, 2, 0.001)}
       ${row('开镜方式', options('toggleADS', ['按住', '切换']))}
+      ${row('鼠标滚轮', options('wheelJump', ['切换装备', '下滚跳', '上滚跳']))}
       ${row('移动与连发误差', options('error', ['关闭', '开启']))}
       ${range('游戏音量', 'volume', 0, 100)}
       ${row('画面质量', options('quality', ['流畅', '均衡', '高清']))}
@@ -286,9 +313,21 @@ export function createHUD(settings) {
       ${range('中心间距', 'gap', 0, 10)}
       ${row('中心点', options('dot', ['关闭', '开启']))}
       ${row('动态准星', options('dynamic', ['关闭', '开启']))}
+      ${row('射击误差图', options('graph', ['关闭', '开启']))}
       </div></div>
       <div class="helpkeys">${helpers.map(([k, name]) => keyhelp(k, name)).join('')}</div>
       <footer>${call('defaults', '恢复默认')}${call('loadout', '装备选择')}${call('back', '完成', true)}</footer>`
+    } else if (panel === 'calibration') {
+      title = '鼠标校准'
+      sub = 'K　/　CALIBRATION'
+      body = `<div class="stats">
+      <div><b id="measured"></b>实测水平转角</div>
+      <div><b>${settings.sensitivity.toFixed(3)}</b>当前灵敏度</div></div>
+      <p>在相同的鼠标移动距离下，你希望视角转过多少度？例如，在客户端中这段距离刚好转过半圈，就填 180。</p>
+      <div class="setting"><label for="targetAngle">目标转角（度）</label><input id="targetAngle" type="number" inputmode="decimal" min="0.1" max="720" step="any" placeholder="例如 180"></div>
+      <div class="setting">建议灵敏度<strong id="proposed" aria-live="polite"></strong></div>
+      <p>测量时若鼠标碰到了屏幕边缘，建议取消后重新测量。校准只调整普通灵敏度，开镜系数保持不变。</p>
+      <footer>${call('back', '取消')}<button class="action primary" id="applyAngle" data-action="applyAngle" disabled>应用并返回</button></footer>`
     } else if (panel === 'map') {
       title = '靶场地图'
       sub = 'M　/　OVERVIEW'
@@ -348,6 +387,10 @@ export function createHUD(settings) {
   const icons = [...document.querySelectorAll('.belt button')]
   function live(state, prompt, error, motion, score) {
     setText($('prompt'), prompt)
+    if (settings.graph) {
+      setText($('moveState'), motion.stability)
+      setText($('moveSpeed'), motion.velocity.toFixed(2) + ' m/s')
+    }
     const wind = state.wind
     const priming = wind > dashWindow
     const dash = state.dash > 0
@@ -436,7 +479,10 @@ export function createHUD(settings) {
     setText($('reserve'), storm ? '刃' : s.slot === 3 ? '双刃' : s.reserve[s.slot - 1])
     $('ammo').classList.toggle('low', !storm && s.ammo <= 5 && s.slot !== 3)
     $('refill').hidden = !s.reload
-    if (s.reload) $('refill').querySelector('i').style.transform = 'scaleX(' + (1 - s.reload / refill) + ')'
+    if (s.reload) {
+      const progress = 1 - s.reload / devices[s.slot - 1].refill
+      $('refill').querySelector('i').style.transform = 'scaleX(' + progress + ')'
+    }
     if (app.dataset.phase === 'lobby') {
       setText($('countWin'), 0)
       setText($('countLoss'), 0)
@@ -461,5 +507,5 @@ export function createHUD(settings) {
   document.addEventListener('fullscreenchange', fullscreen)
   document.addEventListener('webkitfullscreenchange', fullscreen)
   sync()
-  return { screen, imported, toast, feedback, update, sync, showSlot, live, ring }
+  return { screen, imported, toast, feedback, update, sync, showSlot, live, ring, sample, clearSamples }
 }

@@ -382,6 +382,10 @@ export function createSound() {
           output.connect(context.destination)
           mix = mixBus(context, output)
           room = roomBus(context, mix)
+          // Warm the common cues before the first interaction. Synthesis
+          // should never compete with the first tap or head contact.
+          for (const key of ['pulse', 'pulse2', 'head', 'hit', 'down'])
+            buffers.set(key, synth(context, cues[key]))
           ambience(active)
         }
         if (context.state !== 'running') context.resume().catch(() => {})

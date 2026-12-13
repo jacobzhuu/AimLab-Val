@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Box3, Group, Scene, Vector3 } from 'three'
 import { createMarker } from '../src/marker.js'
 import { createViewmodel } from '../src/viewmodel.js'
-import { session, advance, beginReload, shoot, switchSlot, refill } from '../src/training.js'
+import { session, advance, beginReload, shoot, switchSlot, devices, refill } from '../src/training.js'
 
 function rig() {
   const previous = globalThis.document
@@ -88,7 +88,7 @@ test('charge is deducted from the selected reserve only after a successful refil
   assert.equal(beginReload(s, false), true)
   advance(s, refill * 0.4)
   switchSlot(s, 2)
-  advance(s, 0.4)
+  advance(s, devices[1].equip)
   assert.deepEqual(s.reserve, [50, 24, 0])
   shoot(s, null)
   beginReload(s, false)

@@ -1,18 +1,31 @@
 import './style.css'
 import { createClouds } from './wind.js'
-import { floorStep, surfaceAt } from './walk.js'
+import { surfaceAt } from './walk.js'
+import { locomotion, requestJump, movePlayer } from './locomotion.js'
+import { primeReaction } from './reaction.js'
+import {
+  handling,
+  deadzone,
+  settleAfterLanding,
+  smooth,
+  transition,
+  offsets,
+  impulse,
+  releaseKick,
+  dispersion,
+  projectError,
+  playInterval,
+  calibratedSensitivity,
+} from './handling.js'
 import { createBoard } from './board.js'
 import { drawMap } from './map.js'
 import { createMarker } from './marker.js'
 import {
   turnScale,
-  velocity,
   speed,
-  errorRadius,
   trigger,
   skills,
   recover,
-  dashStep,
   onBreak,
   expend,
   dashWindow,
@@ -34,7 +47,6 @@ import {
   defaults,
   goals,
   limits,
-  refill,
   session,
   shoot,
   registerHit,
@@ -43,9 +55,11 @@ import {
 const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
-    const current = localStorage.getItem('indoor.v5.' + key)
+    const current = localStorage.getItem('indoor.v6.' + key)
     const previous =
-      key === 'settings' && current === null ? localStorage.getItem('indoor.v4.settings') : null
+      key === 'settings' && current === null
+        ? (localStorage.getItem('indoor.v5.settings') ?? localStorage.getItem('indoor.v4.settings'))
+        : null
     return JSON.parse(current ?? previous) ?? fallback
   } catch {
     return fallback
@@ -53,7 +67,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v5.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v6.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -78,9 +92,11 @@ async function boot() {
   const pressed = new Set()
   const freeMode = () => (settings.strafe ? 'move' : 'free')
   const skillsNow = skillState()
-  let vx = 0,
-    vz = 0,
-    stepSide = 1,
+  let measuring = false,
+    measuredAngle = 0
+  const body = locomotion()
+  const control = handling()
+  let stepSide = 1,
     checkpoint = 0,
     report = null
   let swapTime = 0,
@@ -93,7 +109,12 @@ async function boot() {
     edgeY = 0
   let fallbackNotice = false,
     mouseInside = false,
-    pendingLock = false
+    pendingLock = false,
+    rawRequested = false,
+    pointerX = 0,
+    pointerY = 0,
+    edgeSince = 0,
+    lastWheel = -Infinity
   let surface = surfaceAt(0, 10.34)
   const motion = {
     moving: 0,
@@ -115,17 +136,18 @@ async function boot() {
     swayX: 0,
     swayY: 0,
     crouch: 0,
-    burst: 0,
+    stride: 0,
+    strafe: 0,
+    velocity: 0,
+    stability: '稳定',
+    land: 0,
   }
   let phase = 'lobby',
     panel = '',
     s = session(freeMode(), settings.level)
   let yaw = 0,
     pitch = 0,
-    grounded = true,
-    height = 0,
-    dy = 0,
-    crouch = 0,
+    lastPlay = performance.now(),
     step = 0,
     clock = 0,
     last = performance.now()
@@ -158,6 +180,8 @@ async function boot() {
   }
   function clearControls() {
     pressed.clear()
+    measuring = false
+    body.jumpBuffer = 0
     clouds.release()
     fireHeld = aim = false
     drag = null
@@ -172,14 +196,30 @@ async function boot() {
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
   function returnDesk() {
-    grounded = true
+    Object.assign(body, locomotion())
+    Object.assign(control, handling())
     skillsNow.dash = skillsNow.lift = 0
-    height = dy = crouch = step = yaw = pitch = vx = vz = 0
+    skillsNow.drift = false
+    step = yaw = pitch = 0
+    aim = false
+    $('aim').classList.remove('active')
     surface = surfaceAt(0, 10.34)
     camera.position.set(0, 1.66, hud.imported.map ? 12 : 10.34)
     camera.rotation.set(0, 0, 0, 'YXZ')
     edgeX = edgeY = 0
-    Object.assign(motion, { moving: 0, ads: 0, recoil: 0, airborne: 0, swayX: 0, swayY: 0 })
+    Object.assign(motion, {
+      moving: 0,
+      stride: 0,
+      velocity: 0,
+      crouch: 0,
+      strafe: 0,
+      land: 0,
+      ads: 0,
+      recoil: 0,
+      airborne: 0,
+      swayX: 0,
+      swayY: 0,
+    })
   }
   function reset(mode, reposition = false) {
     if (
@@ -188,7 +228,7 @@ async function boot() {
         (camera.position.z > 16 ||
           camera.position.z < 9.79 ||
           Math.abs(camera.position.x) > 9.85 ||
-          height > 0.1))
+          body.height > 0.1))
     )
       returnDesk()
     report = record = null
@@ -209,9 +249,15 @@ async function boot() {
     clouds.clear()
     swapTime = castTime = swingTime = volleyTime = 0
     Object.assign(motion, { slot: s.slot, storm: 0, blades: 0, swing: 0, wind: 0, volley: 0 })
-    Object.assign(motion, { inspect: 0, burst: 0, reload: 0, charge: 1, swap: 0, ability: 0, focus: 0 })
+    resetAim()
+    hud.clearSamples()
+    Object.assign(motion, { inspect: 0, recoil: 0, reload: 0, charge: 1, swap: 0, ability: 0, focus: 0 })
     field.reset(mode, { count: settings.count, strafe: !!settings.strafe })
-    last = performance.now()
+    if (mode === 'reflex') {
+      primeReaction(s)
+      field.expire()
+    }
+    lastPlay = last = performance.now()
     paint()
   }
   function home() {
@@ -244,6 +290,7 @@ async function boot() {
     if (phase === 'paused' && s.initialArmor !== settings.armor) s.unranked = true
     s.armor = settings.armor
     if (phase === 'paused' && s.error !== settings.error) s.unranked = true
+    if (!settings.error) releaseKick(control)
     if (key === 'autoSkills' && phase === 'paused') s.unranked = true
     motion.left = settings.left
     view.prop.setIvory(settings.ivory)
@@ -262,10 +309,10 @@ async function boot() {
   }
   function fallback() {
     if (phase !== 'playing' || locked || touch) return
-    $('inputState').textContent = '边缘转向'
+    $('inputState').textContent = '边缘转向 · Alt 移回鼠标'
     if (fallbackNotice) return
     fallbackNotice = true
-    hud.toast('鼠标移到边缘可连续转向 · 方向键微调 · L 重试锁定')
+    hud.toast('未锁定鼠标 · 按住 Alt 可移回鼠标，按 L 重试锁定')
   }
   async function lock() {
     if (locked || touch || pendingLock) return
@@ -273,8 +320,11 @@ async function boot() {
     try {
       if (!canvas.requestPointerLock) return fallback()
       try {
-        await canvas.requestPointerLock({ unadjustedMovement: true })
+        const result = canvas.requestPointerLock({ unadjustedMovement: true })
+        rawRequested = !!result?.then
+        await result
       } catch {
+        rawRequested = false
         await canvas.requestPointerLock()
       }
       setTimeout(fallback, 350)
@@ -295,7 +345,7 @@ async function boot() {
     sound.unlock()
     sound.ambience(true, surface.outdoor)
     if (fresh) sound.play('start')
-    last = performance.now()
+    lastPlay = last = performance.now()
   }
   function begin(mode) {
     panel = ''
@@ -415,7 +465,8 @@ async function boot() {
     else {
       const change = { slower: -10, less: -1, more: 1, faster: 10 }[command]
       if (change === undefined) return false
-      settings.sensitivity = math.clamp(Math.round(100 * settings.sensitivity) + change, 1, 300) / 100
+      settings.sensitivity =
+        math.clamp(Math.round(1000 * settings.sensitivity) + change * 10, 10, 3000) / 1000
       settingsChanged('sensitivity')
       sound.unlock()
       sound.play('click')
@@ -434,15 +485,16 @@ async function boot() {
     if (!switchSlot(s, id) && !wasStorm) return
     if (wasStorm) {
       skillsNow.armed = false
-      s.cooldown = Math.max(s.cooldown, 0.24)
+      s.cooldown = devices[id - 1].equip
     }
     swingTime = volleyTime = motion.swing = motion.volley = motion.storm = 0
     motion.slot = id
     aim = fireHeld = false
-    motion.inspect = motion.reload = motion.recoil = motion.burst = 0
-    swapTime = 0.32
+    resetAim()
+    motion.inspect = motion.reload = motion.recoil = 0
+    swapTime = devices[id - 1].equip
     motion.swap = phase === 'lobby' ? 0 : 0.78
-    if (phase === 'lobby') swapTime = 0
+    if (phase === 'lobby') swapTime = s.cooldown = 0
     $('aim').classList.remove('active')
     hud.showSlot(id)
     sound.play('swap', { slot: id })
@@ -451,6 +503,7 @@ async function boot() {
   }
   function cast(i) {
     if (phase !== 'playing') return
+    syncCamera()
     const r = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) + stickX
     const f = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) + stickY
     const kind = trigger(
@@ -481,19 +534,21 @@ async function boot() {
     $('aim').classList.remove('active')
     castTime = kind === 'storm' ? 0 : 0.55
     if (kind === 'lift') {
-      grounded = false
-      dy = 0
+      body.grounded = false
+      body.dy = 0
     }
     if (kind === 'cloud') clouds.launch()
     if (kind === 'dash') {
-      vx = vz = 0
+      body.vx = body.vz = 0
     }
     if (kind === 'storm') {
-      s.reload = motion.reload = motion.burst = motion.recoil = 0
+      resetAim()
+      s.reload = motion.reload = motion.recoil = 0
       swapTime = motion.swap = swingTime = motion.swing = 0
     }
   }
   function interact() {
+    syncCamera()
     const dropped = marker.near(camera.position)
     if (terminal(view.target({ x: 0, y: 0 }))) return
     if (dropped) {
@@ -519,7 +574,49 @@ async function boot() {
       canvas.style.cursor = hover ? 'pointer' : 'crosshair'
     }
   })
+  function calibration() {
+    const target = $('targetAngle').valueAsNumber
+    const value = calibratedSensitivity(settings.sensitivity, measuredAngle, target)
+    $('applyAngle').disabled = value === null
+    $('proposed').textContent =
+      value === null ? (target > 0 ? '超出范围，请重新测量' : '输入目标转角') : value.toFixed(3)
+    return value
+  }
+  function measure() {
+    if (!measuring) {
+      if (!practice(s.mode) || touch) return hud.toast('请在自由练习中使用鼠标校准')
+      if (
+        aim ||
+        motion.ads ||
+        fireHeld ||
+        control.time < control.duration ||
+        skillsNow.dash ||
+        skillsNow.wind ||
+        !body.grounded ||
+        control.velocity > 0.1
+      )
+        return hud.toast('请在未开镜、静止瞄准时按 K 开始测量')
+      for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) pressed.delete(key)
+      measuring = true
+      measuredAngle = edgeX = edgeY = 0
+      return
+    }
+    measuring = false
+    if (Math.abs(measuredAngle) < 1) return hud.toast('水平转角太小，按 K 重新测量')
+    pause('calibration')
+    $('measured').textContent = Math.abs(measuredAngle).toFixed(2) + '°'
+    calibration()
+    $('targetAngle').focus({ preventScroll: true })
+  }
   const actions = {
+    applyAngle: () => {
+      const value = calibration()
+      if (value === null) return
+      settings.sensitivity = value
+      settingsChanged('sensitivity')
+      back()
+      hud.toast('已应用灵敏度　' + value.toFixed(3))
+    },
     start: () => start(),
     resume: () => start(),
     retry: () => begin(report?.mode ?? s.mode),
@@ -575,6 +672,7 @@ async function boot() {
     } else if (Object.hasOwn(actions, action)) actions[action]()
   })
   $('app').addEventListener('input', (e) => {
+    if (e.target.id === 'targetAngle') return calibration()
     const key = e.target.dataset.slider
     if (key) {
       settings[key] = e.target.valueAsNumber
@@ -586,7 +684,7 @@ async function boot() {
     if (!key) return
     const input = e.target
     if (Number.isFinite(input.valueAsNumber))
-      settings[key] = Math.round(100 * math.clamp(input.valueAsNumber, +input.min, +input.max)) / 100
+      settings[key] = Math.round(1000 * math.clamp(input.valueAsNumber, +input.min, +input.max)) / 1000
     settingsChanged(key)
   })
   document.addEventListener('pointerlockchange', () => {
@@ -596,7 +694,7 @@ async function boot() {
         return
       }
       locked = true
-      $('inputState').textContent = ''
+      $('inputState').textContent = rawRequested ? '原始输入' : '鼠标已锁定'
       edgeX = edgeY = 0
       drag = null
     } else if (locked) {
@@ -609,10 +707,30 @@ async function boot() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause()
   })
+  // Advance using the old keys up to the hardware event, not a whole
+  // display frame using the new keys. A quick press/release between two
+  // animation frames must still move the player.
+  function sampleInput(e) {
+    if (phase !== 'playing' || e.repeat || e.pointerType === 'mouse') return
+    const now = performance.now()
+    const time = e.timeStamp
+    playTo(time > 0 && time <= now && now - time < 250 ? time : now)
+  }
+  for (const name of ['keydown', 'keyup', 'mousedown', 'mouseup', 'wheel', 'pointerdown', 'pointerup'])
+    window.addEventListener(name, sampleInput, { capture: true, passive: true })
+
   const menus = { F2: 'agent', F3: 'mode', KeyB: 'loadout', KeyM: 'map', KeyO: 'settings', KeyP: 'pause' }
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.altKey || e.isComposing) return
     const k = e.code
+    if (k === 'AltLeft' || k === 'AltRight') {
+      if (phase === 'playing' && !locked) {
+        e.preventDefault()
+        edgeX = edgeY = 0
+        canvas.style.cursor = 'crosshair'
+      }
+      return
+    }
+    if (e.metaKey || e.altKey || e.isComposing) return
     if (k === 'Escape') {
       e.preventDefault()
       if (e.repeat) return
@@ -621,6 +739,11 @@ async function boot() {
       return
     }
     if (panel) {
+      if (k === 'Enter' && panel === 'calibration' && e.target.id === 'targetAngle') {
+        e.preventDefault()
+        if (!e.repeat) actions.applyAngle()
+        return
+      }
       if (menus[k] === panel && !e.repeat && !e.target.matches('input')) {
         e.preventDefault()
         back()
@@ -660,19 +783,27 @@ async function boot() {
       if (k === 'Enter' || k === 'Space') return
     }
     if (phase !== 'playing') return
+    if (k === 'KeyK') return measure()
+    if (measuring) return
     if (k === 'Space') jump()
     if (k === 'KeyT') {
+      fireHeld = false
       returnDesk()
       return
     }
-    if (k === 'KeyY' && !s.reload && !skillsNow.armed) {
+    if (k === 'KeyY' && !s.reload && !swapTime && !skillsNow.lock && !skillsNow.armed) {
       aim = false
       motion.inspect = 0.001
       sound.play('inspect', { slot: s.slot })
     }
     if (k === 'KeyR') reload()
     if (k === 'KeyF') interact()
-    if (k === 'KeyG' && !skillsNow.armed && grounded && marker.put(s.slot, camera.position, height, yaw)) {
+    if (
+      k === 'KeyG' &&
+      !skillsNow.armed &&
+      body.grounded &&
+      marker.put(s.slot, camera.position, body.height, yaw)
+    ) {
       equip([1, 2, 3].find((id) => !marker.missing(id)))
       sound.play('interact')
     }
@@ -688,6 +819,10 @@ async function boot() {
   })
   window.addEventListener('keyup', (e) => {
     pressed.delete(e.code)
+    if (phase === 'playing' && (e.code === 'AltLeft' || e.code === 'AltRight')) {
+      canvas.style.cursor = 'none'
+      mouseInside = false
+    }
     if (e.code === 'KeyC') clouds.release()
     if (e.code === 'Tab') $('app').classList.remove('stats-open')
   })
@@ -696,7 +831,17 @@ async function boot() {
     (e) => {
       if (phase !== 'playing' || !e.deltaY) return
       e.preventDefault()
-      if (swapTime) return
+      if (measuring) return
+      if (settings.wheelJump === (e.deltaY > 0 ? 1 : 2)) {
+        jump()
+        return
+      }
+      // One slot per wheel notch/short touchpad gesture. Equipping itself
+      // does not lock out quick decisions to switch back.
+      const time = performance.now()
+      const elapsed = time - lastWheel
+      lastWheel = time
+      if (elapsed < 100) return
       for (let step = 1; step <= 2; step++) {
         const id = 1 + ((s.slot + 2 + Math.sign(e.deltaY) * step) % 3)
         if (!marker.missing(id)) {
@@ -707,32 +852,46 @@ async function boot() {
     },
     { passive: false },
   )
+  function syncCamera() {
+    const kick = offsets(control, motion.ads, settings.error)
+    camera.rotation.set(math.clamp(pitch + kick.pitch, -1.553, 1.553), yaw + kick.yaw, 0, 'YXZ')
+    view.project(motion)
+    return kick
+  }
+  function resetAim() {
+    releaseKick(control)
+    control.adsProgress = motion.ads = 0
+    syncCamera()
+  }
+  function currentError() {
+    return dispersion(control, motion, body.grounded, speed(s.slot), settings.error)
+  }
   function turn(dx, dy) {
     yaw -= dx
-    pitch = math.clamp(pitch - dy, -1.53, 1.53)
+    pitch = math.clamp(pitch - dy, -1.553, 1.553)
     motion.swayX = math.clamp(motion.swayX + dx * 6, -1, 1)
     motion.swayY = math.clamp(motion.swayY + dy * 6, -1, 1)
-    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    // The render and shot paths apply the newest input directly.
   }
   function look(dx, dy, isTouch = false) {
     const scale = turnScale(settings, motion.ads, isTouch)
+    if (measuring) measuredAngle += (dx * scale * 180) / Math.PI
     turn(dx * scale, dy * scale)
   }
   function jump() {
-    if (grounded && crouch < 0.5) {
-      grounded = false
-      dy = 5.55
-      sound.play('jump')
-    }
+    requestJump(body)
   }
   function reload() {
-    if (!skillsNow.armed && beginReload(s, settings.unlimited)) {
+    if (!skillsNow.armed && !swapTime && !skillsNow.lock && beginReload(s, settings.unlimited)) {
+      if (settings.toggleADS) aim = false
+      motion.inspect = 0
       sound.play('reload', { slot: s.slot })
       if (s.resupplying) hud.toast('备用能量不足 · 自动补给')
     }
   }
   function fire(alt = false) {
-    if (phase !== 'playing' || s.cooldown > 0 || s.reload > 0 || skillsNow.lock > 0) return
+    if (phase !== 'playing' || measuring || s.cooldown > 0 || s.reload > 0 || skillsNow.lock > 0) return
+    const kick = syncCamera()
     if (!alt && terminal(view.target({ x: 0, y: 0 }))) return
     const storm = skillsNow.armed,
       melee = !storm && s.slot === 3,
@@ -740,8 +899,9 @@ async function boot() {
     if (!storm && !melee && !s.ammo && !settings.unlimited) return
     const type = storm ? 'storm' : melee ? (alt ? 'heavy' : 'slash') : burst ? 'burst' : 'pulse'
     const count = storm && alt ? skillsNow.blades : burst ? Math.min(3, settings.unlimited ? 3 : s.ammo) : 1
-    const first = storm || melee || burst
-    if (first) {
+    const special = storm || melee || burst
+    const error = currentError()
+    if (special) {
       s.cooldown = storm ? (alt ? 0.5 : 0.19) : melee ? (alt ? 0.82 : 0.46) : 0.44
       if (burst && !settings.unlimited) s.ammo -= count
     }
@@ -755,7 +915,6 @@ async function boot() {
       motion.volleyAll = alt
     } else {
       motion.recoil = 1
-      motion.burst = Math.min(1, motion.burst + 0.36)
       view.prop.fire()
     }
     if ((!storm && s.slot === 2) || alt) fireHeld = false
@@ -765,22 +924,21 @@ async function boot() {
     const offset = Math.random() * Math.PI * 2
     camera.updateMatrixWorld()
     for (let n = 0; n < count; n++) {
-      const amount =
-        melee || (storm && !alt)
-          ? 0
-          : storm || burst
-            ? n === 0
-              ? 0
-              : (storm ? 0.087 : 0.055) * (0.6 + Math.random() * 0.4)
-            : Math.sqrt(Math.random()) * errorRadius(motion, settings.error)
       const phi = offset + n * 2.4
-      const dx = (amount * Math.cos(phi)) / camera.aspect,
-        dy = amount * Math.sin(phi)
+      const extra = n ? (storm ? 0.061 : 0.033) * (0.6 + Math.random() * 0.4) : 0
+      const spread = melee || storm ? extra : Math.sqrt(Math.random()) * error.radius + extra
+      const { dx, dy } = projectError(
+        camera,
+        kick.dx + spread * Math.cos(phi),
+        kick.dy + spread * Math.sin(phi),
+      )
       const ring = !melee && surface.outdoor && !hud.imported.map && board.hit(camera, dx, dy)
       const hit = !ring && field.cast(dx, dy, melee ? 2.2 : 49)
       const bot = hit?.object?.userData.bot,
         zone = hit?.object?.userData.zone
-      const result = first ? registerHit(s, bot, zone, type) : shoot(s, bot, zone, settings.unlimited)
+      const result = special
+        ? registerHit(s, bot, zone, type)
+        : shoot(s, bot, zone, settings.unlimited, motion.ads)
       if (!result) break
       if (ring) {
         s.hits++
@@ -798,10 +956,16 @@ async function boot() {
         hud.feedback(result, s.combo)
       }
     }
+    if (!storm && !melee) {
+      // Record the error that was actually sampled, before adding this impulse.
+      hud.sample(error)
+      if (settings.error) impulse(control, s.slot, motion.ads, motion.crouch)
+      syncCamera()
+    }
     if (storm) {
       expend(skillsNow, alt, down)
       if (!skillsNow.armed) {
-        swapTime = 0.32
+        swapTime = s.cooldown = devices[s.slot - 1].equip
         fireHeld = false
       }
     }
@@ -815,11 +979,21 @@ async function boot() {
       mouseInside = false
       return
     }
-    if (mouseInside) look(e.movementX, e.movementY)
+    // In unlocked browsers movementX is not consistently available.
+    // Client coordinates are already CSS pixels, including on Retina.
+    if (!e.altKey) {
+      if (mouseInside) look(e.clientX - pointerX, e.clientY - pointerY)
+      else if (measuring && e.movementX) look(e.movementX, e.movementY)
+    }
+    pointerX = e.clientX
+    pointerY = e.clientY
     mouseInside = true
-    const edge = (x, n) => Math.max(0, 1 - (n - x) / 28) - Math.max(0, 1 - x / 28)
-    edgeX = edge(e.clientX, innerWidth)
-    edgeY = edge(e.clientY, innerHeight)
+    const edge = (x, n) => Math.max(0, 1 - (n - x) / 18) - Math.max(0, 1 - x / 18)
+    const x = e.altKey || measuring ? 0 : edge(pointerX, innerWidth)
+    const y = e.altKey || measuring ? 0 : edge(pointerY, innerHeight)
+    if (!edgeX && !edgeY && (x || y)) edgeSince = performance.now()
+    edgeX = x
+    edgeY = y
   })
   canvas.addEventListener('mouseleave', () => {
     edgeX = edgeY = 0
@@ -835,8 +1009,10 @@ async function boot() {
       return
     }
     if (phase !== 'playing') return
+    if (measuring || (!locked && e.altKey)) return
     if (e.button === 2 && (skillsNow.armed || s.slot !== 1)) return fire(true)
     if (e.button === 2) {
+      motion.inspect = 0
       aim = settings.toggleADS ? !aim : true
       return
     }
@@ -924,83 +1100,143 @@ async function boot() {
     const key = (k) => Number(pressed.has(k))
     const right = key('KeyD') - key('KeyA') + stickX
     const forward = key('KeyW') - key('KeyS') + stickY
-    const length = Math.hypot(right, forward)
-    const ducking = key('ControlLeft') || key('ControlRight')
+    const ducking = key('ControlLeft') || key('ControlRight') || key('KeyV')
     const walk = key('ShiftLeft') || key('ShiftRight')
     const boost = skillsNow.dash > 0
     const keySpeed = walk ? 0.24 : 1.52
+    const edgeFactor = edgeX || edgeY ? math.smoothstep(performance.now() - edgeSince, 55, 170) : 0
     turn(
-      (key('ArrowRight') - key('ArrowLeft') + edgeX * 1.15) * keySpeed * dt,
-      (key('ArrowDown') - key('ArrowUp') + edgeY * 0.8) * keySpeed * dt,
+      (key('ArrowRight') - key('ArrowLeft') + edgeX * 1.15 * edgeFactor) * keySpeed * dt,
+      (key('ArrowDown') - key('ArrowUp') + edgeY * 0.8 * edgeFactor) * keySpeed * dt,
     )
-    motion.crouch = crouch = math.damp(crouch, ducking, 17, dt)
-    motion.ads = math.damp(motion.ads, aim && !s.reload && s.slot === 1 && !skillsNow.armed ? 1 : 0, 22, dt)
-    motion.focus = 0
+    const scoped = aim && !s.reload && !swapTime && s.slot === 1 && !skillsNow.armed && !skillsNow.lock
+    control.adsProgress = transition(control.adsProgress, scoped, dt, 0.16)
+    control.crouchProgress = transition(control.crouchProgress, ducking, dt, ducking ? 0.16 : 0.19)
+    motion.ads = smooth(control.adsProgress)
+    motion.crouch = smooth(control.crouchProgress)
     motion.wind = math.damp(motion.wind, boost ? 1 : 0, 18, dt)
-    motion.sprint = math.damp(motion.sprint, boost && length && !aim ? 1 : 0, 11, dt)
-    const scale = speed(skillsNow.armed ? 3 : s.slot, walk, ducking, aim, false) / Math.max(1, length)
-    vx = velocity(vx, (right * Math.cos(yaw) - forward * Math.sin(yaw)) * scale, grounded, dt)
-    vz = velocity(vz, -(forward * Math.cos(yaw) + right * Math.sin(yaw)) * scale, grounded, dt)
+    motion.sprint = math.damp(motion.sprint, boost && !aim ? 1 : 0, 11, dt)
+
+    const slot = skillsNow.armed ? 3 : s.slot
     const p = camera.position
-    const oldX = p.x,
-      oldZ = p.z
     const roam = practice(s.mode) && !hud.imported.map
-    const obstacles = roam ? field.obstacles() : []
-    const distance = dashStep(skillsNow, dt)
-    const steps = Math.max(1, Math.ceil(distance / 0.16))
-    const mx = boost ? (skillsNow.dx * distance) / steps : vx * dt
-    const mz = boost ? (skillsNow.dz * distance) / steps : vz * dt
-    let next
-    for (let i = 0; i < steps; i++) {
-      next = floorStep(p.x + mx, p.z + mz, p.x, p.z, height, roam, obstacles)
-      p.x = next.x
-      p.z = next.z
-    }
-    if (boost) vx = vz = 0
-    const dist = Math.hypot(p.x - oldX, p.z - oldZ)
-    motion.moving = math.damp(motion.moving, Math.min(1, dist / Math.max(0.001, dt * 5.4)), 27, dt)
+    const result = movePlayer(
+      body,
+      p,
+      skillsNow,
+      {
+        right,
+        forward,
+        yaw,
+        ducking,
+        glide: pressed.has('Space'),
+        maxSpeed: speed(slot, walk, ducking, scoped),
+        roam,
+        obstacles: roam ? field.obstacles() : [],
+        customMap: !!hud.imported.map,
+      },
+      dt,
+    )
+    // Never use the low-pass filtered hand animation for accuracy.
+    const runningSpeed = speed(slot)
+    motion.velocity = control.velocity = result.speed
+    control.landing = Math.max(
+      0,
+      result.landed ? settleAfterLanding - result.sinceLanding : control.landing - dt,
+    )
+    motion.stability =
+      skillsNow.armed || slot === 3
+        ? '—'
+        : !body.grounded
+          ? '空中'
+          : control.landing
+            ? '落地'
+            : result.speed > runningSpeed * deadzone
+              ? '移动'
+              : '稳定'
+    const lateral = (body.vx * Math.cos(yaw) - body.vz * Math.sin(yaw)) / runningSpeed
+    motion.strafe = math.damp(motion.strafe, math.clamp(lateral, -1, 1), 29, dt)
+    motion.moving = math.damp(motion.moving, Math.min(1, result.speed / runningSpeed), 35, dt)
+    motion.land = Math.max(0, result.landed ? 1 - result.sinceLanding / 0.17 : motion.land - dt / 0.17)
+    motion.airborne = math.damp(motion.airborne, body.grounded ? 0 : 1, 15, dt)
+    skillsNow.drift = result.drifting
+    p.y = 1.66 + body.height - motion.crouch * 0.58
     surface = surfaceAt(p.x, p.z)
     sound.ambience(true, surface.outdoor)
-    if (!grounded || height > next.floor + 0.28) {
-      grounded = false
-      if (skillsNow.lift > 0) {
-        const t = skillsNow.lift
-        const left = Math.max(0, t - dt)
-        height += (5 * (t * t - left * left)) / 0.36
-        dy = 0
-        if (!surface.outdoor && !hud.imported.map && height > 6.4) {
-          height = 6.4
-          skillsNow.lift = 0
-        }
-      } else {
-        dy -= 16 * dt
-        if (pressed.has('Space') && dy < -2.35) dy = -2.35
-        height += dy * dt
-      }
-      if (height <= next.floor && dy <= 0) {
-        height = next.floor
-        dy = 0
-        grounded = true
-        sound.play('land', surface)
-      }
-    } else {
-      height = next.floor
-      step += dist
-      if (step > 1.9) {
+    if (result.jumped) sound.play('jump')
+    if (result.landed) {
+      sound.play('land', surface)
+      step = 0
+    }
+    if (body.grounded && !boost && !result.landed) {
+      step += result.distance
+      motion.stride += result.distance
+      if (step >= 1.9) {
+        step -= 1.9
         stepSide *= -1
         sound.play('step', { ...surface, pan: stepSide * 0.18, quiet: !!(walk || ducking) })
-        step = 0
       }
     }
-    if (surface.checkpoint && grounded && surface.checkpoint === checkpoint + 1) {
+    if (surface.checkpoint && body.grounded && surface.checkpoint === checkpoint + 1) {
       checkpoint++
       sound.play('checkpoint')
       hud.toast(checkpoint === 3 ? '庭院路线完成 · 3 / 3' : '庭院检查点　' + checkpoint + ' / 3')
     } else if (!surface.outdoor) checkpoint = 0
-    skillsNow.drift = !grounded && pressed.has('Space') && dy < 0
-    motion.airborne = math.damp(motion.airborne, grounded ? 0 : 1, 13, dt)
-    p.y = 1.66 + height - crouch * 0.61
   }
+
+  function timers(dt) {
+    const prevReload = s.reload,
+      prevTime = Math.floor(s.elapsed)
+    const event = advance(s, dt)
+    if (event === 'end') finish()
+    if (event === 'spawn') field.spawn()
+    if (event === 'expired') {
+      field.expire()
+      sound.play('last')
+    }
+    if (prevReload && !s.reload) sound.play('ready', { slot: s.slot })
+    if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
+      sound.play('last')
+    if (!s.ammo && !s.reload && !s.cooldown && s.slot !== 3) reload()
+  }
+  function simulate(dt) {
+    timers(dt)
+    clock += dt
+    control.time += dt
+    swapTime = Math.min(s.cooldown, Math.max(0, swapTime - dt))
+    castTime = Math.max(0, castTime - dt)
+    swingTime = Math.max(0, swingTime - dt)
+    volleyTime = Math.max(0, volleyTime - dt)
+    motion.cut = swingTime ? 1 - swingTime / (motion.heavy ? 0.6 : 0.39) : 0
+    motion.swing = swingSide * Math.sin((Math.PI * swingTime) / (motion.heavy ? 0.6 : 0.39))
+    motion.volley = Math.sin((Math.PI * volleyTime) / 0.22)
+    motion.swap = Math.sin((swapTime / devices[s.slot - 1].equip) * 2.22)
+    motion.ability = Math.sin((castTime / 0.55) * Math.PI)
+    move(dt)
+    recover(skillsNow, dt, settings.autoSkills)
+    syncCamera()
+    clouds.update(dt, pressed.has('KeyC'))
+    if (motion.inspect) motion.inspect += dt / 1.7
+    if (motion.inspect >= 1 || aim || s.reload) motion.inspect = 0
+    motion.reload = s.reload ? 1 - s.reload / devices[s.slot - 1].refill : 0
+    motion.recoil = math.damp(motion.recoil, 0, 19, dt)
+    field.update(dt, clock, s.elapsed)
+  }
+  const untilReady = () =>
+    fireHeld && phase === 'playing' ? Math.max(s.cooldown, s.reload, skillsNow.lock) : Infinity
+  function playTo(now) {
+    if (phase !== 'playing' || now <= lastPlay) return
+    const delta = (now - lastPlay) / 1000
+    lastPlay = now
+    // Long system stalls count against a challenge, but never replay a
+    // backlog of held clicks or move the player across the entire map.
+    if (delta > 0.15) {
+      timers(delta - 0.15)
+      control.time += delta - 0.15
+    }
+    playInterval(Math.min(delta, 0.15), simulate, untilReady, fire)
+  }
+
   let fpsFrames = 0,
     fpsSince = performance.now()
   function frame(now) {
@@ -1025,68 +1261,40 @@ async function boot() {
       fpsFrames = 0
     }
     last = now
-    const dt = Math.min(0.06, delta)
+    // The RAF timestamp can precede a DOM event already consumed in this
+    // frame. Use one monotonic clock for gameplay and event timestamps.
+    const sim = panel ? 0 : Math.min(0.1, delta)
     if (phase === 'playing') {
-      const prevReload = s.reload,
-        prevTime = Math.floor(s.elapsed)
-      const event = advance(s, delta)
-      if (event === 'end') finish()
-      if (event === 'spawn') field.spawn()
-      if (event === 'expired') {
-        field.expire()
-        sound.play('last')
-      }
-      if (prevReload && !s.reload) sound.play('ready', { slot: s.slot })
-      if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
-        sound.play('last')
-      if (!s.ammo && !s.reload && !s.cooldown && s.slot !== 3) reload()
-
-      swapTime = Math.max(0, swapTime - dt)
-      castTime = Math.max(0, castTime - dt)
-      swingTime = Math.max(0, swingTime - dt)
-      volleyTime = Math.max(0, volleyTime - dt)
-      motion.cut = swingTime ? 1 - swingTime / (motion.heavy ? 0.6 : 0.39) : 0
-      motion.swing = swingSide * Math.sin((Math.PI * swingTime) / (motion.heavy ? 0.6 : 0.39))
-      motion.volley = Math.sin((Math.PI * volleyTime) / 0.22)
-      motion.swap = Math.sin((swapTime / 0.32) * 2.22)
-      motion.ability = Math.sin((castTime / 0.55) * Math.PI)
-      move(dt)
-      recover(skillsNow, dt, settings.autoSkills)
-      clouds.update(dt, pressed.has('KeyC'))
-
-      if (motion.inspect) motion.inspect += dt / 1.7
-      if (motion.inspect >= 1 || aim || s.reload) motion.inspect = 0
-      motion.reload = s.reload ? 1 - s.reload / refill : 0
+      playTo(performance.now())
       motion.charge = s.capacity ? s.ammo / s.capacity : 1
       hud.update(s, skillsNow)
+    } else if (phase === 'lobby') {
+      clock += sim
+      field.update(sim, clock, 0)
     }
-    const sim = phase === 'playing' || phase === 'lobby' ? dt : 0
-    clock += sim
-    motion.recoil = math.damp(motion.recoil, 0, 19, sim)
-    field.update(sim, clock, s.elapsed)
-    if (phase === 'playing' && fireHeld) {
-      fire()
-      motion.charge = s.capacity ? s.ammo / s.capacity : 1
-    }
+    syncCamera()
     motion.storm = math.damp(motion.storm, skillsNow.armed ? 1 : 0, 13, sim)
     motion.blades = skillsNow.blades
     marker.update(clock)
     motion.swayX = math.damp(motion.swayX, 0, 10, sim)
     motion.swayY = math.damp(motion.swayY, 0, 10, sim)
-    motion.burst = Math.max(0, motion.burst - sim * 1.6)
     if (phase === 'playing') {
       hover = view.target({ x: 0, y: 0 })
       const dropped = marker.near(camera.position)
       hud.live(
         skillsNow,
-        hover
-          ? '左键 / F　操作控制台'
-          : dropped
-            ? 'F　拾取 ' + devices[dropped - 1].name
-            : !hud.imported.map && board.near(camera)
-              ? 'F　清空环靶记录'
-              : '',
-        skillsNow.armed || s.slot === 3 ? 0 : errorRadius(motion, settings.error),
+        measuring
+          ? '水平移动鼠标　' + Math.abs(measuredAngle).toFixed(2) + '°　再按 K 结束'
+          : s.mode === 'reflex' && !s.round
+            ? '准备　' + s.delay.toFixed(1) + ' s'
+            : hover
+              ? '左键 / F　操作控制台'
+              : dropped
+                ? 'F　拾取 ' + devices[dropped - 1].name
+                : !hud.imported.map && board.near(camera)
+                  ? 'F　清空环靶记录'
+                  : '',
+        skillsNow.armed || s.slot === 3 ? 0 : projectError(camera, 0, currentError().radius).dy,
         motion,
         report || s,
       )
@@ -1097,6 +1305,7 @@ async function boot() {
     $('crosshair').style.opacity = 1 - scoped
     view.refresh(report || s, settings, phase)
     view.render(sim, clock, motion)
+    motion.stride = 0
   }
   settingsChanged()
   home()
@@ -1107,6 +1316,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>05</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>06</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

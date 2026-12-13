@@ -1548,14 +1548,17 @@ function makePulse(parent) {
       life = 1
       burst.rotation.z = Math.random() * PI
     },
-    update(dt) {
+    update(dt, ads, compact, visible) {
+      if (!visible) life = 0
       flash.visible = life > 0
       if (life <= 0) return
-      sprite.scale.setScalar(417 * life)
-      sprite.material.opacity = life
-      burst.scale.set(1, 1, 0.7 + 0.3 * life)
-      mat.opacity = life
-      life = Math.max(0, life - dt * 16)
+      // A brief accent on the first displayed frame, clear of the center dot.
+      const size = compact ? 0.69 : 1 - 0.32 * ads
+      sprite.scale.setScalar(325 * life * size)
+      sprite.material.opacity = life * (1 - 0.24 * ads)
+      burst.scale.set(size, size, size * (0.7 + 0.3 * life))
+      mat.opacity = sprite.material.opacity
+      life = Math.max(0, life - dt / 0.042)
     },
   }
 }
@@ -1614,7 +1617,30 @@ export function createViewmodel() {
     if (model) carrier.add(model)
   }
 
-  function update(dt, elapsed, motion = {}) {
+  // Fit the top of each silhouette to the lower edge of the HUD brackets.
+  // Each pair is height and forward depth in local metres. On a narrow
+  // screen, the foremost ornament of skin 2 projects above the rear crest.
+  const crests = [
+    [[0.1042, 0.622]],
+    [[0.0895, 0.357]],
+    [
+      [0.127, 0.198],
+      [0.077, 0.622],
+      [0.036, 0.94],
+    ],
+  ]
+  const scopeDepth = 0.547
+  function scopedDrop(handFovScale) {
+    const slope = 0.074 * 2 * Math.tan(PI / 6) * handFovScale
+    if (custom) return 0.155 + slope * (scopeDepth + 0.96)
+    let drop = 0
+    for (const [height, depth] of crests[skin]) {
+      drop = Math.max(drop, height + slope * (scopeDepth + depth))
+    }
+    return drop
+  }
+
+  function update(dt, elapsed, motion = {}, handFovScale = 1) {
     const {
       moving = 0,
       sprint = 0,
@@ -1629,52 +1655,64 @@ export function createViewmodel() {
       ability = 0,
       swayX = 0,
       swayY = 0,
+      strafe = 0,
+      land = 0,
+      crouch = 0,
+      stride = dt * moving * 5.4,
     } = motion
     const compact = slot === 2,
-      relay = slot === 3
-    const ads = relay ? 0 : (motion.ads ?? 0)
-    carrier.visible = slot === 1 && !(motion.storm > 0.02 && motion.blades)
+      relay = slot === 3,
+      blades = motion.storm > 0.02 && motion.blades > 0
+    carrier.visible = slot === 1 && !blades
+    const ads = carrier.visible ? (motion.ads ?? 0) : 0
     pulse.setOrigin(compact || !ivory.visible ? 0 : -46, compact ? -364 : -970)
     const mark = (ivory.visible ? ivory : shell).userData.wordmark
     mark.repeat.x = left ? -1 : 1
     mark.offset.x = left ? 1 : 0
-    const idle = 1 - ads,
-      bob = moving * idle
-    phase += dt * (8 + 3 * sprint) * moving
+    // Close lateral travel before the zoom finishes. The pose follows the
+    // camera directly; there is no second smoothing pass on look input.
+    const idle = 1 - ads
+    const offAxis = idle * idle * (1 + 0.8 * ads)
+    const bob = moving * offAxis * (1 - airborne) * (1 - 0.45 * crouch)
+    if (dt > 0) phase = (phase + (stride * PI) / 1.9) % (2 * PI)
     const tilt = smoothstep(reload, 0, 0.31) * (1 - smoothstep(reload, 0.68, 1))
     const reach = smoothstep(reload, 0, 0.37) * (1 - smoothstep(reload, 0.58, 0.91))
     const seat = sin(smoothstep(reload, 0.76, 0.94) * PI)
     const examine = smoothstep(inspect, 0, 0.28) * (1 - smoothstep(inspect, 0.74, 1))
     const roll = examine * sin(inspect * PI * 2.3 - 0.5)
-    const sway = idle * (1 - examine) * (1 - swap)
+    const sway = offAxis * (1 - examine) * (1 - swap)
+    const side = (left ? -1 : 1) * sway
+    const kick = recoil * (1 - 0.58 * ads)
+    const dip = land * (0.2 + 1.16 * sin(2 * PI * (1 - land))) * sway
     // Preserve the original centered view while giving each tool a distinct
     // idle balance. A swap travels below the frame before changing silhouette.
     const star = carrier.visible && (shell.visible || grove.visible)
     const isGrove = star && grove.visible
     group.position.set(
-      (relay ? 0.323 : compact ? 0.356 : isGrove ? 0.369 : star ? 0.36 : 0.374) * idle +
-        bob * sin(phase) * 0.009 -
+      (relay ? 0.323 : compact ? 0.356 : isGrove ? 0.369 : star ? 0.36 : 0.374) * offAxis +
+        bob * sin(phase) * 0.006 -
         0.05 * tilt -
         0.032 * sprint -
-        (relay ? 0.29 : 0.19) * examine +
-        swayX * sway * 0.011 +
+        (relay ? 0.29 : 0.19) * examine -
+        (0.004 * swayX + 0.007 * strafe) * side +
         0.065 * ability +
         0.067 * swap,
       (relay ? -0.158 : compact ? -0.192 : isGrove ? -0.222 : star ? -0.213 : -0.236) * idle -
-        (compact ? 0.138 : 0.174) * ads +
-        idle * (cos(elapsed * 2) * 0.0018 + bob * cos(2 * phase) * 0.005) -
-        0.014 * airborne +
-        0.009 * recoil -
+        (ads ? scopedDrop(handFovScale) * ads : 0) +
+        idle * (cos(elapsed * 2) * 0.0013 - 0.012 * airborne) -
+        bob * cos(2 * phase) * 0.004 -
+        0.019 * dip +
+        0.004 * kick -
         0.03 * tilt -
         0.032 * sprint +
         0.054 * examine +
         0.013 * seat -
         0.56 * swap -
         0.108 * ability +
-        swayY * sway * 0.01,
+        swayY * sway * 0.0045,
       (relay ? -0.802 : compact ? -0.841 : isGrove ? -0.764 : star ? -0.63 : -0.68) * idle -
-        (compact ? 0.536 : 0.547) * ads +
-        0.043 * recoil +
+        scopeDepth * ads +
+        0.031 * kick +
         0.026 * tilt -
         0.105 * examine +
         0.018 * roll -
@@ -1682,39 +1720,52 @@ export function createViewmodel() {
     )
     group.rotation.set(
       (relay ? -0.3 : compact ? 0.05 : 0.074) * idle +
-        0.035 * recoil +
+        (compact ? 0.049 : 0.029) * kick -
+        0.012 * dip +
         0.22 * tilt -
         0.09 * sprint +
         0.106 * examine +
         0.034 * roll +
         0.044 * seat -
         0.19 * swap -
-        0.08 * ability -
-        0.017 * swayY * sway,
-      (compact ? -0.01 : 0.038) * idle +
+        0.08 * ability +
+        0.009 * swayY * sway,
+      (compact ? -0.01 : 0.038) * offAxis +
         0.112 * tilt +
         0.125 * sprint +
         (relay ? 0.22 : 0.92) * examine +
         0.06 * roll +
         0.19 * swap +
-        0.022 * swayX * sway,
-      (relay ? 0.34 : -0.042) * idle +
-        0.014 * recoil +
+        (0.011 * swayX - 0.004 * strafe) * side,
+      (relay ? 0.34 : -0.042) * offAxis +
+        0.009 * kick +
         0.66 * tilt -
         0.165 * sprint +
-        bob * 0.014 * cos(phase) -
+        bob * 0.009 * cos(phase) -
         0.41 * roll -
         0.23 * examine -
         0.43 * swap -
         0.23 * ability +
-        0.022 * swayX * sway,
+        (0.014 * swayX + 0.018 * strafe) * side,
       'YXZ',
     )
-    poseKit(elapsed, motion, examine, roll, reach, seat, phase, ivory.visible)
-    setCharge(reload > 0 ? smoothstep(reload, 0.25, 0.84) : charge)
-    if (carrier.visible && shell.visible) lit(elapsed, recoil)
+    // The two free hands are animated in camera space, outside the carrier.
+    const kitMotion =
+      relay && !blades
+        ? {
+            ...motion,
+            moving: bob,
+            swayX: -(0.7 * swayX + 0.38 * strafe) * side,
+            swayY: 0.65 * swayY * sway - 1.25 * dip,
+          }
+        : motion
+    poseKit(elapsed, kitMotion, examine, roll, reach, seat, phase, ivory.visible)
+    if (carrier.visible && shell.visible) {
+      setCharge(reload > 0 ? smoothstep(reload, 0.25, 0.84) : charge)
+      lit(elapsed, recoil)
+    }
     if (isGrove) animateGrove(elapsed, recoil, examine, charge)
-    pulse.update(dt)
+    pulse.update(dt, ads, compact, !relay && !blades && swap < 0.58)
     glow.color.setScalar(1 + 0.05 * cos(elapsed * 3) + recoil * 0.6 - 0.52 * reach)
   }
   update(0, 0)

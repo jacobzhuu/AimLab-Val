@@ -1,29 +1,17 @@
 const radians = Math.PI / 180
 const halfAngle = (Math.tan(51.5 * radians) * 9) / 16
 export function verticalFov(aspect, ads = 0, focus = 0) {
-  const zoom = (1 + ads * 0.23) * (1 + 0.09 * focus)
-  return (2 * Math.atan((halfAngle * Math.max(1, Math.min(1.63, 1.35 / aspect))) / zoom)) / radians
+  const zoom = (1 + ads * 0.25) * (1 + 0.09 * focus)
+  return (2 * Math.atan((halfAngle * Math.max(1, Math.min(1.63, 16 / 9 / aspect))) / zoom)) / radians
 }
 export const turnScale = (settings, ads, touch) =>
-  (touch ? 0.0105 : 0.07 * radians) * settings.sensitivity * (1 + (settings.adsScale / 1.23 - 1) * ads)
-
-export function velocity(v, desired, grounded, dt) {
-  const change = (!grounded ? 10 : desired === 0 ? 46 : Math.sign(desired) !== Math.sign(v) ? 54 : 38) * dt
-  return v + Math.max(-change, Math.min(change, desired - v))
-}
+  (touch ? 0.0105 : 0.07 * radians) *
+  settings.sensitivity *
+  ((1 + (settings.adsScale - 1) * ads) / (1 + 0.25 * ads))
 
 export function speed(slot, walk, crouch, ads, boost) {
-  const run = [0, 5.4, 5.85, 6.5][slot]
-  return (crouch ? 2.04 : walk ? 2.85 : ads ? 3.7 : run) * (boost ? 1.23 : 1)
-}
-
-export function errorRadius(m, enabled) {
-  if (!enabled) return 0
-  return (
-    (m.airborne * 0.083 + Math.max(0, m.moving - 0.25) * 0.037 + m.burst * 0.018) *
-    (1 - 0.32 * m.ads) *
-    (1 - 0.23 * m.crouch)
-  )
+  const run = [0, 5.4, 5.73, 6.75][slot]
+  return (crouch ? run * 0.34 : walk ? run * 0.52 : ads ? run * 0.76 : run) * (boost ? 1.23 : 1)
 }
 
 // Skill charges are independent of the three equipment slots. The range starts full.

@@ -84,7 +84,7 @@ test('single-target drill counts down from 45 and ends before a pending respawn'
   const s = session('drill')
   assert.equal(second(s), 45)
   assert.ok(shoot(s, { hp: 100 }, 'head').down)
-  assert.equal(advance(s, 0.25), 'spawn')
+  assert.equal(advance(s, s.delay), 'spawn')
   assert.equal(second(s), 45)
   assert.equal(advance(s, 44.625), undefined)
   assert.equal(second(s), 1)
@@ -120,7 +120,7 @@ test('armor changes body and leg damage while preserving head and score rules', 
   for (const armor of [0, 1]) {
     const s = session('free')
     s.armor = armor
-    const counts = { body: 2 + armor, leg: 3 + armor, head: 1 }
+    const counts = { body: 3 + armor, leg: 3 + 2 * armor, head: 1 }
     for (const [zone, hits] of Object.entries(counts)) {
       const target = { hp: 100 }
       for (let n = 1; n <= hits; n++) {
@@ -128,7 +128,7 @@ test('armor changes body and leg damage while preserving head and score rules', 
         advance(s, 0.2)
       }
     }
-    assert.deepEqual([s.kills, s.heads, s.hits], [3, 1, 6 + armor * 2])
+    assert.deepEqual([s.kills, s.heads, s.hits], [3, 1, 7 + armor * 3])
   }
 })
 
@@ -139,7 +139,7 @@ test('each difficulty expires a target on its own timer, then resets target age'
     assert.equal(advance(s, lifetime - 0.05), undefined)
     assert.equal(advance(s, 0.1), 'expired')
     assert.equal(advance(s, 0.1), undefined)
-    assert.equal(advance(s, 0.25), 'spawn')
+    assert.equal(advance(s, s.delay), 'spawn')
     assert.deepEqual([s.round, s.age, s.kills], [2, 0, 0])
   }
 })
@@ -149,8 +149,8 @@ test('reflex mode counts both kills and expirations toward the 30-target limit',
   for (let i = 1; i <= 30; i++) {
     assert.equal(s.round, i)
     if (i % 2) assert.ok(shoot(s, { hp: 100 }, 'head').down)
-    else assert.equal(advance(s, 2), 'expired')
-    assert.equal(advance(s, 0.35), i === 30 ? 'end' : 'spawn')
+    else assert.equal(advance(s, lifetimes[s.level]), 'expired')
+    assert.equal(advance(s, s.delay), i === 30 ? 'end' : 'spawn')
   }
   assert.equal(s.finished, true)
   assert.deepEqual([s.kills, s.heads, s.bestCombo, s.combo], [15, 15, 1, 0])

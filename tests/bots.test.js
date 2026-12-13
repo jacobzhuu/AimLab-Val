@@ -106,3 +106,19 @@ test('accent colours are shared by all lanes and restore without moving the targ
   }
   assert.deepEqual(colors, yellow)
 })
+
+test('indexed outlines preserve every face, vertex and contour direction', () => {
+  for (const part of createBot().hitboxes) {
+    const rim = part.parent.children.find((m) => m.material?.isShaderMaterial).geometry
+    assert.equal(rim.index.count, part.geometry.attributes.position.count)
+    assert.ok(rim.attributes.position.count < rim.index.count)
+    for (const attribute of ['position', 'contour']) {
+      const src = part.geometry.attributes[attribute].array
+      const packed = rim.attributes[attribute].array
+      for (let i = 0; i < src.length; i++) {
+        const vertex = rim.index.getX(Math.floor(i / 3))
+        assert.equal(packed[vertex * 3 + (i % 3)], src[i])
+      }
+    }
+  }
+})

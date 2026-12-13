@@ -36,7 +36,7 @@ test('storm and close-range actions share the round score without using slot amm
   assert.equal(registerHit(s, bot, 'body', 'storm').down, false)
   assert.equal(registerHit(s, bot, 'body', 'storm').down, false)
   assert.equal(registerHit(s, bot, 'body', 'storm').down, true)
-  assert.equal(s.delay, 0.25)
+  assert.equal(s.delay, 0.54)
   assert.equal(s.ammo, 25)
   assert.equal(registerHit(s, { hp: 100 }, 'head', 'storm').down, true)
   assert.equal(registerHit(s, { hp: 100 }, 'body', 'heavy').down, true)

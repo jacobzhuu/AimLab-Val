@@ -35,10 +35,18 @@ finish.onBeforeCompile = (shader) => {
   // panel during animation, including when the support leg changes.
   shader.vertexShader =
     'varying vec3 platePosition;\n' +
-    shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nplatePosition = position;',
-    )
+    shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nplatePosition = position;')
+      .replace(
+        '#include <defaultnormal_vertex>',
+        // The spawn animation squeezes the entire pose before its joints
+        // rotate. Use the full normal transform for the resulting shear.
+        `#ifdef USE_INSTANCING
+        vec3 transformedNormal = normalMatrix * transpose(inverse(mat3(instanceMatrix))) * objectNormal;
+      #else
+        #include <defaultnormal_vertex>
+      #endif`,
+      )
   shader.fragmentShader =
     'uniform vec3 rimColor; varying vec3 platePosition;\n' +
     shader.fragmentShader.replace(
@@ -68,14 +76,20 @@ const outline = new THREE.ShaderMaterial({
   vertexShader: `
     attribute vec3 contour;
     void main() {
-      vec4 p = modelViewMatrix * vec4(position, 1.0);
-      vec3 n = normalize(normalMatrix * contour);
+      #ifdef USE_INSTANCING
+        mat4 mv = modelViewMatrix * instanceMatrix;
+        vec3 n = normalize(normalMatrix * transpose(inverse(mat3(instanceMatrix))) * contour);
+      #else
+        mat4 mv = modelViewMatrix;
+        vec3 n = normalize(normalMatrix * contour);
+      #endif
+      vec4 p = mv * vec4(position, 1.0);
       vec2 dir = n.xy - p.xy * n.z / p.z;
       dir *= inversesqrt(max(0.18, dot(dir, dir)));
       vec2 scale = vec2(projectionMatrix[0].x / projectionMatrix[1].y, 1.0);
       gl_Position = projectionMatrix * p;
       gl_Position.xy += dir * scale * gl_Position.w * 0.00197;
-      p.z -= length(modelViewMatrix[0].xyz) * 0.72;
+      p.z -= length(mv[0].xyz) * 0.72;
       vec4 back = projectionMatrix * p;
       gl_Position.z = back.z * gl_Position.w / back.w;
     }
@@ -103,23 +117,43 @@ export function setBotColor(color) {
 
 // Faceted armour needs a smooth, welded expansion direction along the seams.
 // Derive it once by averaging adjacent face normals at each shared vertex.
+const silhouettes = new WeakMap()
 function addContour(geometry) {
   const { position, normal } = geometry.attributes
   const normals = new Map()
-  const directions = []
+  const points = [],
+    directions = [],
+    indices = []
   const v = new THREE.Vector3()
   for (let i = 0; i < position.count; i++) {
     const key = position.getX(i) + ',' + position.getY(i) + ',' + position.getZ(i)
-    if (!normals.has(key)) normals.set(key, new THREE.Vector3())
-    directions.push(normals.get(key).add(v.fromBufferAttribute(normal, i)))
+    if (!normals.has(key)) {
+      normals.set(key, points.length)
+      points.push(i)
+      directions.push(new THREE.Vector3())
+    }
+    const id = normals.get(key)
+    indices.push(id)
+    directions[id].add(v.fromBufferAttribute(normal, i))
   }
+  // The edge shader needs only these two attributes. Reuse welded vertices
+  // across every triangle while preserving the faceted surfaces for hits.
+  const rim = new THREE.BufferGeometry()
+  const verts = new THREE.BufferAttribute(new Float32Array(points.length * 3), 3)
+  const offsets = new THREE.BufferAttribute(new Float32Array(points.length * 3), 3)
   const contour = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3)
   directions.forEach((n, i) => {
-    if (n.lengthSq() < 1e-6) n.fromBufferAttribute(normal, i)
+    if (n.lengthSq() < 1e-6) n.fromBufferAttribute(normal, points[i])
     n.normalize()
-    contour.setXYZ(i, n.x, n.y, n.z)
+    verts.copyAt(i, position, points[i])
+    offsets.setXYZ(i, n.x, n.y, n.z)
   })
+  indices.forEach((id, i) => contour.copyAt(i, offsets, id))
   geometry.setAttribute('contour', contour)
+  rim.setAttribute('position', verts)
+  rim.setAttribute('contour', offsets)
+  rim.setIndex(indices)
+  silhouettes.set(geometry, rim)
 }
 
 // Horizontal rings: [height, width, depth, x, z, corner chamfer].
@@ -794,25 +828,26 @@ function plantFoot(thigh, shin, side, height) {
   thigh.position.y = height - bottom - kneeHeight
 }
 
-export function createBot(index = 0) {
+export function createBot(index = 0, batched = false) {
   const group = new THREE.Group()
   const hitboxes = []
   function attach(parent, geometry, zone, x, y, z, side = 1) {
     const joint = new THREE.Group()
     joint.position.set(x, y, z)
-    const mesh = new THREE.Mesh(geometry, finish)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    mesh.scale.x = side
-    const rim = new THREE.Mesh(geometry, outline)
-    rim.scale.x = side
-    rim.renderOrder = 1
+    if (!batched) {
+      const mesh = new THREE.Mesh(geometry, finish)
+      mesh.castShadow = mesh.receiveShadow = true
+      const rim = new THREE.Mesh(silhouettes.get(geometry), outline)
+      rim.scale.x = mesh.scale.x = side
+      rim.renderOrder = 1
+      joint.add(mesh, rim)
+    }
     const hit = new THREE.Mesh(geometry, finish)
     hit.scale.x = side
     hit.visible = false
     hit.userData.zone = zone
     hitboxes.push(hit)
-    joint.add(mesh, hit, rim)
+    joint.add(hit)
     parent.add(joint)
     return joint
   }
@@ -883,4 +918,74 @@ export function createBot(index = 0) {
   }
   update(0, 0)
   return { group, hitboxes, update }
+}
+
+// One mesh per joint, shared by every lane. The poses remain independent
+// CPU objects so a hit test can use the very same transforms between frames.
+export function batchBots(scene, bots) {
+  const mirror = new THREE.Matrix4().makeScale(-1, 1, 1)
+  const reflected = new THREE.Matrix4()
+  const batches = bots[0].stock.hitboxes.map((part) => {
+    const mesh = new THREE.InstancedMesh(part.geometry, finish, bots.length)
+    const rim = new THREE.InstancedMesh(silhouettes.get(part.geometry), outline, bots.length)
+    mesh.castShadow = mesh.receiveShadow = true
+    // Three handles winding per draw. Keep the reflection on the mesh,
+    // and only send positive-determinant transforms as instance data.
+    mesh.scale.x = rim.scale.x = part.scale.x
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    rim.instanceMatrix = mesh.instanceMatrix
+    rim.renderOrder = 1
+    mesh.visible = rim.visible = false
+    scene.add(mesh, rim)
+    return { mesh, rim, cached: new Float32Array(mesh.instanceMatrix.array.length) }
+  })
+
+  // Three updates matrixWorld before this callback and collects visible
+  // objects afterwards. This also catches removals after the last update().
+  const before = scene.onBeforeRender
+  let hadModel = false
+  scene.onBeforeRender = function (renderer, ...args) {
+    before.call(this, renderer, ...args)
+    const shadow = renderer.shadowMap
+    let count = 0,
+      changed = shadow.needsUpdate || hadModel
+    hadModel = false
+    for (const b of bots) {
+      if (!b.group.visible) continue
+      if (b.model) {
+        // User-imported hierarchies may have their own moving parts.
+        hadModel = changed = true
+        continue
+      }
+      for (let i = 0; i < batches.length; i++) {
+        const { mesh } = batches[i]
+        const m = b.stock.hitboxes[i].matrixWorld
+        mesh.setMatrixAt(count, mesh.scale.x < 0 ? reflected.multiplyMatrices(mirror, m) : m)
+      }
+      count++
+    }
+    for (const { mesh, rim, cached } of batches) {
+      if (count !== mesh.count) changed = true
+      mesh.count = rim.count = count
+      mesh.visible = rim.visible = count > 0
+      if (!count) continue
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+      rim.boundingSphere = mesh.boundingSphere
+      // Ignore sub-texel idle breathing in the shadow pass only. Compare
+      // against the last rendered shadow, so even slow motion accumulates.
+      if (changed || !shadow.enabled) continue
+      const { array } = mesh.instanceMatrix
+      for (let j = 0; j < count * 16; j++) {
+        if (Math.abs(array[j] - cached[j]) > 0.006) {
+          changed = true
+          break
+        }
+      }
+    }
+    if (changed && shadow.enabled) {
+      shadow.needsUpdate = true
+      for (const { mesh, cached } of batches) cached.set(mesh.instanceMatrix.array)
+    }
+  }
 }

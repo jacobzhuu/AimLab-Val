@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { BoxGeometry, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createField } from '../src/field.js'
 import { lanes } from '../src/training.js'
 
@@ -20,12 +20,74 @@ function fieldAtEntry(hall) {
     }),
   }
   try {
-    return { field: createField(new Scene(), camera, hall), camera }
+    const scene = new Scene()
+    return { field: createField(scene, camera, hall), camera, scene }
   } finally {
     if (oldDocument === undefined) delete globalThis.document
     else globalThis.document = oldDocument
   }
 }
+
+test('render batches agree with each posed hit mesh, including left limbs and spawn squeeze', () => {
+  const { field, scene, camera } = fieldAtEntry()
+  const renderer = { shadowMap: { enabled: true } }
+  const draws = scene.children.filter((m) => m.isInstancedMesh && m.castShadow)
+  const rims = scene.children.filter((m) => m.isInstancedMesh && m.material.isShaderMaterial)
+  const instance = new Matrix4()
+  field.reset('free', { count: 10 })
+  const frame = (count) => {
+    scene.updateMatrixWorld()
+    scene.onBeforeRender(renderer, scene, camera, null)
+    const spots = field.obstacles()
+    assert.equal(spots.length, count)
+    assert.equal(draws.length, 8)
+    assert.equal(rims.length, draws.length)
+    for (const [i, [x, z]] of spots.entries()) {
+      const ndc = new Vector3(x, camera.position.y, z).project(camera)
+      const target = field.cast(ndc.x, 0).object.userData.bot
+      for (const [j, part] of target.hitboxes.entries()) {
+        const draw = draws[j]
+        assert.equal(draw.geometry, part.geometry)
+        assert.equal(draw.count, count)
+        assert.equal(rims[j].count, count)
+        assert.equal(draw.instanceMatrix, rims[j].instanceMatrix)
+        draw.getMatrixAt(i, instance)
+        assert.ok(instance.determinant() > 0)
+        instance.premultiply(draw.matrixWorld)
+        instance.elements.forEach((v, k) => assert.ok(Math.abs(v - part.matrixWorld.elements[k]) < 1e-6))
+      }
+    }
+  }
+  frame(10)
+  field.reset('reflex')
+  field.spawn()
+  field.update(0.025, 0.025, 0.025)
+  frame(1)
+})
+
+test('static shadows reuse their atlas, and hiding, respawning and moving invalidate it', () => {
+  const { field, scene, camera } = fieldAtEntry()
+  const renderer = { shadowMap: { enabled: true } }
+  function needsShadow() {
+    renderer.shadowMap.needsUpdate = false
+    scene.updateMatrixWorld()
+    scene.onBeforeRender(renderer, scene, camera, null)
+    return renderer.shadowMap.needsUpdate
+  }
+  field.reset('reflex')
+  assert.ok(needsShadow())
+  assert.ok(!needsShadow())
+  const hit = field.cast()
+  hit.object.userData.bot.group.position.x += 0.1
+  assert.ok(needsShadow())
+  field.expire()
+  assert.ok(needsShadow())
+  assert.ok(!needsShadow())
+  assert.ok(scene.children.filter((m) => m.isInstancedMesh && m.castShadow).every((m) => !m.visible))
+  field.spawn()
+  assert.ok(needsShadow())
+  assert.ok(!needsShadow())
+})
 
 test('practice counts persist, with level sight lines and independent NDC offsets', () => {
   const { field, camera } = fieldAtEntry()
@@ -110,4 +172,19 @@ test('nearer geometry masks the target in batched and imported maps, farther geo
   assert.equal(field.cast(), undefined)
   field.setMap(null)
   assert.equal(field.cast()?.object.userData.zone, 'head')
+})
+
+test('a timed target has a full-sized hit region on its first frame', () => {
+  const { field, camera } = fieldAtEntry()
+  field.reset('reflex')
+  field.expire()
+  field.spawn()
+  const [[x, z]] = field.obstacles()
+  const aim = new Vector3(x, camera.position.y, z).project(camera)
+  const initial = field.cast(aim.x, aim.y)
+  assert.equal(initial?.object.userData.zone, 'head')
+  const width = initial.object.matrixWorld.determinant()
+  field.update(0.13, 0.13, 0.13)
+  const settled = field.cast(aim.x, aim.y)
+  assert.ok(Math.abs(settled.object.matrixWorld.determinant() - width) < 1e-8)
 })

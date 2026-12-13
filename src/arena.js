@@ -22,7 +22,7 @@ export function createArena(scene) {
     return seed / 4294967296
   }
   const V = (...a) => new T.Vector3(...a)
-  const batch = () => ({ positions: [], normals: [], colors: [], uvs: [] })
+  const batch = () => ({ positions: [], normals: [], colors: [], uvs: [], indices: [] })
   const solid = batch(),
     boards = batch()
   const woodTones = new Set([
@@ -62,15 +62,19 @@ export function createArena(scene) {
   }
   function add(geo, x, y, z, sx, sy, sz, color, rot, occlude = 0) {
     const grain = geo === cube && woodTones.has(color)
-    const { positions, normals, colors, uvs } = grain ? boards : solid
+    const { positions, normals, colors, uvs, indices } = grain ? boards : solid
     if (rot?.isQuaternion) q.copy(rot)
     else q.setFromEuler(new T.Euler(...(rot || [0, 0, 0])))
     geoMat.compose(V(x, y, z), q, V(sx, sy, sz)).premultiply(basis)
     nm.getNormalMatrix(geoMat)
     const attr = geo.attributes
     col.set(color)
-    for (let i = 0; i < (geo.index?.count || attr.position.count); i++) {
-      const id = geo.index ? geo.index.getX(i) : i
+    // Preserve each primitive's index buffer, including its normal/UV seams.
+    // Each shared corner is transformed once in both colour and depth passes.
+    const base = positions.length / 3
+    const count = geo.index?.count ?? attr.position.count
+    for (let i = 0; i < count; i++) indices.push(base + (geo.index ? geo.index.getX(i) : i))
+    for (let id = 0; id < attr.position.count; id++) {
       p.fromBufferAttribute(attr.position, id)
       const shade = 1 - occlude * Math.pow(Math.max(0, 0.5 - p.y), 2)
       if (grain) {
@@ -580,6 +584,8 @@ export function createArena(scene) {
     // for broad-phase visibility tests without copying any of the triangles.
     const chunks = [solid, boards].map((data, i) => {
       const geo = new T.BufferGeometry()
+      geo.setIndex(data.indices)
+      data.indices.length = 0
       for (const [name, attr, size] of [
         ['position', 'positions', 3],
         ['normal', 'normals', 3],
@@ -893,8 +899,7 @@ export function createArena(scene) {
   box(0, 0.575, 8.418, 2.04, 0.84, 0.163, 0x182734, [-0.218, 0, 0])
   box(0, 0.58, 8.5, 1.96, 0.794, 0.067, 0x708a91, [-0.218, 0, 0])
   for (const s of [-1, 1]) {
-    panel(strip, s * 1.51, 0.61, 8.635, 0.38, 0.897, false, true, 0.77).material.blending =
-      T.AdditiveBlending
+    panel(strip, s * 1.51, 0.61, 8.635, 0.38, 0.897, false, true, 0.77).material.blending = T.AdditiveBlending
     box(s * 1.27, 0.462, 8.321, 0.44, 0.89, 0.31, 0x394045)
     box(s * 1.25, 0.34, 8.51, 0.39, 0.55, 0.11, trim)
     box(s * 1.29, 0.662, 8.52, 0.36, 0.069, 0.17, 0x829292)
@@ -915,6 +920,30 @@ export function createArena(scene) {
   for (const side of [-1, 1]) {
     shadow(4.81 * side - 0.24, 0.018, 8.77, 8.11, 1.93)
     shadow(3.1 * side - 0.28, 0.019, 8.91, 2.4, 1.16)
+  }
+  // Batch repeated, non-interactive decals. Keep the terrace separate for
+  // culling, and leave the layered light shafts and displays independently
+  // depth-sorted. All rotations/scales are final at this point.
+  const repeated = new Map()
+  for (const node of scene.children) {
+    if (node.geometry !== plane) continue
+    const { map, opacity } = node.material
+    if (map !== aoMap && map !== cracks && map !== windowGlass) continue
+    const key = [map.id, opacity, node.position.z > yard.wall].join()
+    if (!repeated.has(key)) repeated.set(key, [])
+    repeated.get(key).push(node)
+  }
+  for (const group of repeated.values()) {
+    if (group.length < 2) continue
+    const decals = new T.InstancedMesh(plane, group[0].material, group.length)
+    decals.receiveShadow = true
+    decals.raycast = group[0].raycast
+    group.forEach((node, i) => {
+      node.updateMatrix()
+      decals.setMatrixAt(i, node.matrix)
+      scene.remove(node)
+    })
+    scene.add(decals)
   }
   const screens = createPanels(scene, Y, Z + 0.243)
   return { worldMesh: stage, walls: [wallMesh, roof, stage, bags], ...screens }

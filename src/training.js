@@ -1,3 +1,6 @@
+import { advanceReaction, reactionGap } from './reaction.js'
+export { lifetimes } from './reaction.js'
+
 export const modes = [
   {
     id: 'century',
@@ -62,6 +65,8 @@ export const defaults = {
   length: 3,
   dot: 0,
   dynamic: 0,
+  graph: 0,
+  wheelJump: 0,
   autoSkills: 1,
   volume: 55,
   quality: 1,
@@ -75,14 +80,21 @@ export const defaults = {
   unlimited: true,
   level: 2,
 }
-export const lifetimes = [2.5, 1.55, 0.95]
 export const difficulty = ['简单', '普通', '困难']
 export const capacity = 25,
-  refill = 1.35
+  refill = 2.5
 export const devices = [
-  { id: 1, name: '绯林', title: '主武器 · 赤晶与白木', capacity: 25, delay: 0.112 },
-  { id: 2, name: '曜金', title: '副武器 · 紫金棱镜', capacity: 12, delay: 0.18 },
-  { id: 3, name: '潮汐', title: '近战 · 玄银双刃', capacity: 0, delay: 0.46 },
+  { id: 1, name: '绯林', title: '主武器 · 赤晶与白木', capacity: 25, delay: 1 / 9.75, equip: 1, refill },
+  {
+    id: 2,
+    name: '曜金',
+    title: '副武器 · 紫金棱镜',
+    capacity: 12,
+    delay: 1 / 6.75,
+    equip: 0.75,
+    refill: 1.75,
+  },
+  { id: 3, name: '潮汐', title: '近战 · 玄银双刃', capacity: 0, delay: 0.46, equip: 0.5, refill: 0 },
 ]
 export function switchSlot(s, id) {
   if (!devices[id - 1] || id === s.slot) return false
@@ -91,7 +103,7 @@ export function switchSlot(s, id) {
   s.slot = id
   s.ammo = s.charges[id - 1]
   s.capacity = devices[id - 1].capacity
-  s.cooldown = 0.24
+  s.cooldown = devices[id - 1].equip
   return true
 }
 export const practice = (mode) => mode === 'free' || mode === 'move'
@@ -141,7 +153,7 @@ export function session(mode, level = 1) {
 export function beginReload(s, unlimited) {
   if (s.finished || s.reload || s.ammo === s.capacity || unlimited) return false
   s.resupplying = s.reserve[s.slot - 1] < s.capacity - s.ammo
-  s.reload = refill
+  s.reload = devices[s.slot - 1].refill
   return true
 }
 export function advance(s, seconds) {
@@ -151,14 +163,14 @@ export function advance(s, seconds) {
     return 'end'
   }
   s.elapsed += seconds
-  s.cooldown = Math.max(s.cooldown - seconds, 0)
+  s.cooldown = s.cooldown <= seconds + 1e-9 ? 0 : s.cooldown - seconds
   if (limits[s.mode] && s.elapsed >= limits[s.mode]) {
     s.elapsed = limits[s.mode]
     s.finished = true
     return 'end'
   }
   if (s.reload) {
-    s.reload = Math.max(0, s.reload - seconds)
+    s.reload = s.reload <= seconds + 1e-9 ? 0 : s.reload - seconds
     if (s.reload === 0) {
       const slot = s.slot - 1
       if (s.reserve[slot] < s.capacity - s.ammo) s.reserve[slot] = s.capacity * 2
@@ -167,27 +179,17 @@ export function advance(s, seconds) {
       s.resupplying = false
     }
   }
+  if (s.mode === 'reflex') return advanceReaction(s, seconds)
   if (s.delay > 0) {
     s.delay = Math.max(0, s.delay - seconds)
     if (!s.delay) {
-      if (s.mode === 'reflex' && s.round >= 30) {
-        s.finished = true
-        return 'end'
-      }
       s.round++
       s.age = 0
       return 'spawn'
     }
-  } else if (s.mode === 'reflex') {
-    s.age += seconds
-    if (s.age >= lifetimes[s.level]) {
-      s.delay = 0.28
-      s.combo = 0
-      return 'expired'
-    }
   }
 }
-export function shoot(s, target, zone, unlimited = false) {
+export function shoot(s, target, zone, unlimited = false, ads = 0) {
   if (
     s.slot === 3 ||
     s.finished ||
@@ -197,9 +199,9 @@ export function shoot(s, target, zone, unlimited = false) {
     (!s.ammo && !unlimited)
   )
     return null
-  s.cooldown = devices[s.slot - 1].delay
+  s.cooldown = devices[s.slot - 1].delay / (s.slot === 1 ? 1 - 0.1 * ads : 1)
   if (!unlimited) s.ammo--
-  return registerHit(s, target, zone)
+  return registerHit(s, target, zone, s.slot === 2 ? 'side' : 'pulse')
 }
 
 // Special actions bypass the inventory and have their own animation times.
@@ -220,17 +222,9 @@ export function registerHit(s, target, zone, type = 'pulse') {
         ? 55
         : type === 'storm'
           ? (head ? 100 : zone === 'leg' ? 42 : 50) * (s.armor && !head ? 2 / 3 : 1)
-          : type === 'burst'
-            ? (head ? 78 : zone === 'leg' ? 22 : 28) * (s.armor ? 2 / 3 : 1)
-            : head
-              ? 100
-              : zone === 'leg'
-                ? s.armor
-                  ? 26
-                  : 35
-                : s.armor
-                  ? 39
-                  : 55
+          : type === 'burst' || type === 'side'
+            ? (head ? 78 : zone === 'leg' ? 22 : 26) * (s.armor ? 2 / 3 : 1)
+            : (head ? 160 : zone === 'leg' ? 34 : 40) * (s.armor ? 2 / 3 : 1)
   target.hp -= value
   const down = target.hp < 0.00001
   if (down) {
@@ -238,7 +232,8 @@ export function registerHit(s, target, zone, type = 'pulse') {
     if (head) s.heads++
     s.combo++
     s.bestCombo = Math.max(s.bestCombo, s.combo)
-    if (goals[s.mode] || limits[s.mode] || s.mode === 'reflex') s.delay = 0.25
+    if (s.mode === 'reflex') s.delay = reactionGap
+    else if (goals[s.mode] || limits[s.mode]) s.delay = 0.25
   }
   return { hit: true, down, head }
 }
