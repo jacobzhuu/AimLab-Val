@@ -1,3 +1,4 @@
+import { createGrips, createTriggerPalm } from './grips.js'
 import { buildTide, buildStorm } from './tides.js'
 import * as T from 'three'
 
@@ -5,10 +6,7 @@ const { PI, sin, cos } = Math
 const ink = 0x0d121a,
   shadow = 0x101d26,
   navy = 0x23373f,
-  slate = 0x3b525d,
-  edge = 0x7897a2,
-  pearl = 0xedece4,
-  brass = 0xe0ad59
+  slate = 0x3b525d
 const forward = new T.Vector3(0, 0, 1)
 
 function branch(parent, name, x = 0, y = 0, z = 0) {
@@ -223,11 +221,6 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
         [149, 64, 67],
         [222, 71, 76],
         [260, 78],
-      ])
-      // Overlapping cuff panels stay attached while the wrist rotates.
-      band(0xb87b62, [
-        [125, 62],
-        [249, 78],
         [388, 89],
         [566, 103],
         [722, 104],
@@ -271,6 +264,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       rotation = new T.Quaternion()
     return {
       wrist,
+      palm,
       pose(spread, time, indexTap, wristAngle, roll, tucked = 0) {
         thumb.rotation.x = 0.23 * spread + 0.02 * sin(time * 3) - 0.12 * indexTap
         thumb.rotation.z = -0.47 * spread
@@ -298,6 +292,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
 
   const support = arm(-1),
     lead = arm(1)
+  const closedPalm = createTriggerPalm(lead.wrist, buildPart, sweep, fabric)
   const signal = branch(support.wrist, 'hand signal', 102, 111, -93)
   const core = buildPart(signal, light, ({ piece }) => {
     piece(new T.OctahedronGeometry(24), 0xffffff)
@@ -322,23 +317,14 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
   const sky = branch(parent, 'free pose')
   sky.add(storm.node, ...pair.map((p) => p.node))
   const externals = [branch(parent, 'side import'), branch(sky, 'melee import')]
+  const grips = createGrips(sky, pair, buildPart, sweep, fabric)
   const home = new T.Vector3()
   const inverse = new T.Quaternion(),
     world = new T.Vector3()
   const handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
   function update(time, m, examine, roll, reach, seat, phase, ivory) {
-    const {
-      slot = 1,
-      ability = 0,
-      ads = 0,
-      swap = 0,
-      recoil = 0,
-      moving = 0,
-      swayX = 0,
-      swing = 0,
-      heavy = false,
-    } = m
+    const { slot = 1, ability = 0, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 } = m
     const blades = m.storm > 0.02 && !!m.blades
     const dual = slot === 3 && !blades
     const [pistol, melee] = externals
@@ -348,63 +334,42 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
     sky.visible = dual || blades
     sky.quaternion.copy(parent.quaternion).invert()
     sky.position.copy(parent.position).multiplyScalar(-1000).applyQuaternion(sky.quaternion)
-    if (sky.visible) {
+    lead.palm.visible = !!blades
+    closedPalm.visible = !dual && !blades
+    grips.group.visible = dual
+    support.wrist.visible = lead.wrist.visible = !dual
+    for (const item of pair) item.node.visible = false
+    if (dual) {
+      storm.node.visible = false
+      grips.update(time, m, examine, roll, phase, melee)
+      return
+    }
+    if (blades) {
       storm.update(time, m)
       const arms = [support, lead]
       for (let i = 0; i < 2; i++) {
         const sign = i ? 1 : -1
         const hand = arms[i]
-        const tool = pair[i]
-        const hit = dual && (heavy || swing * sign > 0) ? Math.abs(swing) : 0
-        const toss = blades && (m.volleyAll || sign === m.volleySide) ? m.volley : 0
-        const up = blades ? m.storm : examine
+        const toss = m.volleyAll || sign === m.volleySide ? m.volley || 0 : 0
         const rise = ability * (i ? -0.2 : 1)
-        const x = sign * (386 + 14 * moving * sin(phase) - (blades ? 67 : 64) * up - 260 * hit - 130 * toss)
+        const x = sign * (386 + 14 * moving * sin(phase) - 67 * m.storm - 130 * toss)
         const y =
           -239 +
           8 * sin(time * 3 + sign) +
-          10 * moving * cos(phase) +
-          (blades ? -15 : 85) * up +
-          145 * hit +
+          10 * moving * cos(phase) -
+          15 * m.storm +
           103 * toss -
           430 * swap +
           84 * rise
-        const z = -694 - 78 * up - 125 * hit - 165 * toss
-        tool.node.visible = dual && !melee.children.length
-        tool.node.position.set(x, y, z)
-        tool.node.rotation.set(
-          0.045 + 0.25 * hit + 0.48 * examine,
-          sign * (0.47 + hit * 0.69 - 0.1 * examine),
-          sign * (-0.42 + 0.28 * roll - 1.22 * hit + examine * 2 * PI),
-          'YXZ',
-        )
-        if (dual) tool.hang(time, hit, swayX)
-        if (i) {
-          melee.position.copy(tool.node.position)
-          melee.rotation.copy(tool.node.rotation)
-        }
+        const z = -694 - 78 * m.storm - 165 * toss
         const pose = hand.wrist
-        // Drive both palms from a local contact point, keeping the grip fixed
-        // while the free blade rotates about its own long axis.
         pose.scale.setScalar(0.88)
-        rotation.set(
-          blades ? -0.03 : 0.07 + 0.19 * examine,
-          sign * (blades ? 0.27 : 0.48 + 0.58 * hit - 0.1 * examine),
-          sign * (blades ? 0.47 : -0.14 - 0.2 * hit),
-          'YXZ',
-        )
+        rotation.set(-0.03, sign * 0.27, sign * 0.47, 'YXZ')
         handOrientation.setFromEuler(rotation)
-        if (blades) home.set(x + sign * 64, y - 17, z + 42)
-        else {
-          home
-            .set(sign * 93, -53, 72)
-            .multiplyScalar(0.88)
-            .applyQuaternion(handOrientation)
-          home.add(tool.node.position)
-        }
+        home.set(x + sign * 64, y - 17, z + 42)
         pose.position.copy(home).addScaledVector(parent.position, -1000).applyQuaternion(sky.quaternion)
         pose.quaternion.copy(handOrientation).premultiply(sky.quaternion)
-        hand.pose(blades ? 0.71 - toss * 0.35 : 0.02, time, hit, up * 0.21, 0.05 * roll)
+        hand.pose(0.71 - toss * 0.35, time, 0, m.storm * 0.21, 0.05 * roll)
       }
       signal.visible = ability > 0.2
       signal.scale.setScalar(ability)
@@ -414,14 +379,14 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
     signal.visible = false
     lead.wrist.scale.setScalar(1)
     support.wrist.scale.setScalar(1)
-    lead.wrist.position.set(94, -194, -24)
-    lead.wrist.rotation.set(PI / 2, 0.03 * recoil + 0.02 * examine, 0.02 * roll)
+    lead.wrist.position.set(58, -205, 144)
+    lead.wrist.rotation.set(0, 0.03 * recoil + 0.02 * examine, 0.02 * roll)
     lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
 
     const tuck = ivory && slot === 1 ? ads : 0
     const hand = support.wrist
-    const free = slot === 1 ? 0 : slot === 2 ? 0.12 * examine : 1
-    hand.position.set(slot === 2 ? -105 : -112, slot === 2 ? -173 : -124, slot === 2 ? -43 : -374)
+    const free = slot === 1 ? 0 : slot === 2 ? 0.025 * examine : 1
+    hand.position.set(slot === 2 ? -87 : -108, slot === 2 ? -204 : -147, slot === 2 ? 100 : -342)
     hand.position.x -= reach * 104 + 16 * examine
     hand.position.y -= reach * 98 + 15 * examine - seat * 8
     hand.position.z += reach * (slot === 2 ? 35 : 227)
@@ -452,7 +417,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       seat + 0.12 * recoil,
       examine + 0.38 * ability,
       0.18 * reach + 0.15 * roll,
-      slot === 1 ? (1 - ability) * (1 - ads) * (1 - examine) * (1 - reach) : 0,
+      (slot === 1 ? 1 : 0.7) * (1 - ability) * (1 - ads) * (1 - examine) * (1 - reach),
     )
     signal.visible = ability > 0.11
     if (signal.visible) {
@@ -470,188 +435,758 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
   return update
 }
 
+// The polished trim reflects a small virtual studio. Matcap coordinates follow
+// the view direction, so the bands roll over the facets during inspection.
+function solsticeGold() {
+  const size = 128
+  const colors = new Uint8Array(size * size * 4)
+  const strip = (x) => Math.exp(-x * x)
+  const base = new T.Color(0x4b2619),
+    body = new T.Color(0xffca4a),
+    white = new T.Color(0xffffe4)
+  const tone = new T.Color()
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const x = (2 * (i + 0.5)) / size - 1,
+        y = (2 * (j + 0.5)) / size - 1
+      const sweep = y - 0.32 * x + 0.14 * x * x
+      const rim = Math.min(1, x * x + y * y)
+      const luster =
+        0.45 +
+        0.28 * y +
+        0.47 * strip((sweep - 0.49) / 0.28) -
+        0.37 * strip((sweep + 0.14) / 0.15) +
+        0.18 * strip((sweep + 0.48) / 0.07)
+      const glint =
+        0.86 * strip((x + 0.46 + 0.22 * y) / 0.091) +
+        0.63 * strip((sweep - 0.65) / 0.07) +
+        0.46 * strip((x - 0.59 - 0.28 * y) / 0.24) +
+        0.46 * strip((rim - 0.95) / 0.075) +
+        0.5 * strip((y - 0.88 + 0.21 * x) / 0.047)
+      tone
+        .copy(base)
+        .lerp(body, Math.max(0, Math.min(1, luster)))
+        .lerp(white, Math.min(1, glint))
+        .convertLinearToSRGB()
+      colors.set([tone.r * 255, tone.g * 255, tone.b * 255, 255], (j * size + i) * 4)
+    }
+  const matcap = new T.DataTexture(colors, size, size)
+  matcap.colorSpace = T.SRGBColorSpace
+  matcap.minFilter = matcap.magFilter = T.LinearFilter
+  matcap.needsUpdate = true
+  return new T.MeshMatcapMaterial({ matcap, vertexColors: true })
+}
+
+// A layered enamel shell with a cut-gem spine. All three finishes are batched
+// separately. The tail is a stack of nested bezels on a sloping mounting face.
 function makeArc(node, buildPart, paint, light) {
-  const shadow = 0x20172f,
-    navy = 0x382964,
-    ink = 0x1d1438,
-    slate = 0x7754af,
-    edge = brass
-  // Chamfered enamel plates surrounding a suspended amethyst.
-  buildPart(node, paint, ({ piece, box, panel, disc }) => {
-    box(shadow, 0, -130, 63, 102, 215, 102, 32)
-    box(slate, 0, -235, 63, 105, 22, 108, 9)
+  const carbon = 0x191727,
+    violet = 0x39295c,
+    violetSteel = 0x595066,
+    deep = 0x100d22
+  const white = 0xf4f1ea,
+    glaze = 0xbab6ce
+  const bright = 0xfff8eb,
+    gild = 0xffedcb,
+    antique = 0xbd894b
+  paint.specular.setHex(0x8c81ae)
+  paint.shininess = 76
+  paint.color.setScalar(1.17)
+  // The local z offset increases as the end cap folds down toward the glove.
+  function tail(piece, tint, points, z, depth, bevel = 1) {
+    const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)))
+    const geo = new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelSegments: 1,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+    })
+    geo.applyMatrix4(new T.Matrix4().makeShear(0, 0, 0, -0.28, 0, 0))
+    piece(geo, tint, 0, 0, z)
+  }
+  const shield = [
+    [-42, 34],
+    [-27, 43],
+    [27, 43],
+    [42, 34],
+    [48, -28],
+    [32, -48],
+    [16, -56],
+    [-16, -56],
+    [-32, -48],
+    [-48, -28],
+  ]
+  const inlay = [
+    [-26, 30],
+    [26, 30],
+    [25, 4],
+    [12, -30],
+    [0, -41],
+    [-12, -30],
+    [-25, 4],
+  ]
+  const gem = [
+    [-11, 18],
+    [0, 23],
+    [11, 18],
+    [13, 6],
+    [0, -24],
+    [-13, 6],
+  ]
+  const scale = (loop, f) => loop.map(([x, y]) => [x * f, y * f])
+  buildPart(node, paint, ({ piece, panel, box, disc }) => {
+    // Swept lower keel, undercut beneath the porcelain casing.
     panel(
-      navy,
+      carbon,
       0,
-      100,
+      68,
       [
-        [-382, 14],
-        [-352, 50],
-        [-138, 65],
-        [53, 61],
-        [127, 25],
-        [116, -52],
-        [66, -67],
-        [-19, -60],
-        [-56, -89],
-        [-211, -68],
-        [-361, -40],
+        [-341, -18],
+        [-297, 35],
+        [-187, 49],
+        [-87, 28],
+        [66, 36],
+        [92, -31],
+        [65, -62],
+        [11, -64],
+        [-41, -55],
+        [-183, -61],
+        [-283, -52],
       ],
-      9,
+      7,
+    )
+    panel(
+      violet,
+      0,
+      76,
+      [
+        [-338, -25],
+        [-331, 24],
+        [-91, 28],
+        [61, 16],
+        [100, -33],
+        [58, -57],
+        [-35, -48],
+        [-137, -48],
+        [-180, -60],
+        [-286, -47],
+      ],
+      4,
+    )
+    panel(
+      carbon,
+      0,
+      71,
+      [
+        [-18, -47],
+        [75, -26],
+        [92, -49],
+        [111, -216],
+        [86, -232],
+        [24, -221],
+        [7, -176],
+        [14, -99],
+      ],
+      10,
+    )
+    panel(
+      violetSteel,
+      0,
+      76,
+      [
+        [10, -204],
+        [108, -209],
+        [119, -227],
+        [107, -239],
+        [20, -235],
+      ],
+      4,
+    )
+    panel(
+      deep,
+      0,
+      55,
+      [
+        [-175, -60],
+        [-163, -91],
+        [-133, -112],
+        [9, -115],
+        [10, -102],
+        [-123, -99],
+        [-147, -83],
+        [-150, -55],
+      ],
+      3,
+    )
+    // Split top reveals a short, violet luminous seam.
+    box(carbon, 0, 41, -110, 73, 24, 232, 7)
+    box(violetSteel, 0, 48, -78, 48, 17, 124, 7)
+    panel(
+      white,
+      0,
+      75,
+      [
+        [-342, 15],
+        [-333, 45],
+        [-161, 48],
+        [-157, 36],
+        [-57, 36],
+        [-47, 48],
+        [39, 48],
+        [65, 31],
+        [-112, -12],
+        [-331, -5],
+      ],
+      4,
+    )
+    panel(
+      deep,
+      0,
+      58,
+      [
+        [-335, 43],
+        [-157, 46],
+        [-146, 51],
+        [-152, 55],
+        [-337, 53],
+      ],
+      2,
+    )
+    box(violet, 0, 53, -86, 28, 13, 119, 5)
+    // Dark outer collar and inset, with an unbroken back surface under the jewel.
+    tail(piece, carbon, shield, 68, 17, 3)
+    tail(piece, violetSteel, scale(shield, 0.93), 86, 3, 1.2)
+    tail(piece, deep, scale(shield, 0.87), 89, 2)
+    tail(piece, violet, inlay, 92, 2)
+    tail(piece, deep, scale(inlay, 0.83), 95, 2)
+    tail(piece, violetSteel, scale(gem, 1.23), 98, 2)
+    tail(piece, 0x4b318e, gem, 101, 2)
+    disc(deep, 0, 5, -334, 34, 34, 12)
+    disc(violetSteel, 0, 5, -352, 25, 4, 12)
+    disc(deep, 0, 5, -355, 18, 3, 12)
+    for (const s of [-1, 1]) {
+      panel(
+        carbon,
+        43 * s,
+        5,
+        [
+          [-337, -23],
+          [-327, 16],
+          [-164, 22],
+          [53, 36],
+          [74, 31],
+          [90, -32],
+          [58, -49],
+          [-12, -37],
+          [-140, -45],
+          [-273, -45],
+        ],
+        2,
+      )
+      panel(
+        glaze,
+        44 * s,
+        7,
+        [
+          [-339, 1],
+          [-332, 37],
+          [-302, 47],
+          [-112, 44],
+          [54, 41],
+          [26, 23],
+          [-125, -13],
+          [-301, -6],
+        ],
+        2,
+      )
+      panel(
+        white,
+        46 * s,
+        8,
+        [
+          [-334, 9],
+          [-318, 40],
+          [-186, 46],
+          [-147, 38],
+          [-43, 43],
+          [45, 40],
+          [-16, 18],
+          [-117, -4],
+          [-152, -7],
+          [-261, 2],
+          [-286, 13],
+        ],
+        3,
+      )
+      panel(
+        0xfffdf7,
+        s * 53,
+        1,
+        [
+          [-297, 38],
+          [-267, 41],
+          [-193, 41],
+          [-263, 39],
+        ],
+        0.3,
+      )
+      panel(
+        glaze,
+        51 * s,
+        2,
+        [
+          [-282, 12],
+          [-258, 1],
+          [-168, -6],
+          [-223, 4],
+        ],
+        0.5,
+      )
+      panel(
+        violet,
+        48 * s,
+        4,
+        [
+          [-320, -12],
+          [-268, -22],
+          [-226, -40],
+          [-288, -32],
+          [-323, -21],
+        ],
+        1,
+      )
+      panel(
+        violetSteel,
+        49 * s,
+        4,
+        [
+          [-91, -21],
+          [32, 8],
+          [59, 11],
+          [78, -24],
+          [45, -35],
+          [6, -23],
+          [-47, -35],
+        ],
+        1,
+      )
+      panel(
+        deep,
+        52 * s,
+        4,
+        [
+          [-81, -21],
+          [44, 6],
+          [68, -20],
+          [41, -30],
+          [3, -19],
+          [-45, -31],
+        ],
+        1,
+      )
+      panel(
+        0x6542a8,
+        55 * s,
+        3,
+        [
+          [-65, -21],
+          [26, 1],
+          [42, -8],
+          [10, -12],
+        ],
+        1,
+      )
+      panel(
+        0x301d5d,
+        55 * s,
+        3,
+        [
+          [30, -12],
+          [46, -8],
+          [61, -20],
+          [43, -26],
+        ],
+        1,
+      )
+      panel(
+        violet,
+        42 * s,
+        5,
+        [
+          [3, -65],
+          [60, -52],
+          [82, -84],
+          [95, -196],
+          [37, -210],
+          [22, -159],
+        ],
+        2,
+      )
+      panel(
+        deep,
+        45 * s,
+        3,
+        [
+          [27, -94],
+          [46, -73],
+          [68, -99],
+          [85, -180],
+          [43, -195],
+        ],
+        1,
+      )
+      for (let i = 0; i < 4; i++)
+        panel(
+          violetSteel,
+          47 * s,
+          2,
+          [
+            [40 + i * 5, -127 - i * 17],
+            [49 + i * 5, -117 - i * 17],
+            [67 + i * 5, -114 - i * 17],
+            [51 + i * 5, -128 - i * 17],
+          ],
+          0.5,
+        )
+      panel(
+        carbon,
+        30 * s,
+        19,
+        [
+          [8, 45],
+          [39, 63],
+          [74, 66],
+          [79, 42],
+        ],
+        2,
+      )
+      panel(
+        violet,
+        23 * s,
+        9,
+        [
+          [-165, 49],
+          [-146, 53],
+          [-103, 55],
+          [-122, 49],
+        ],
+        1,
+      )
+    }
+  })
+  const trim = buildPart(node, solsticeGold(), ({ piece, box, disc, panel }) => {
+    panel(
+      gild,
+      0,
+      62,
+      [
+        [-341, 44],
+        [-318, 55],
+        [-203, 58],
+        [-150, 58],
+        [-137, 53],
+        [-156, 47],
+        [-329, 41],
+      ],
+      3,
+    )
+    panel(
+      gild,
+      0,
+      68,
+      [
+        [-42, 47],
+        [-27, 56],
+        [57, 59],
+        [74, 54],
+        [64, 40],
+      ],
+      3,
+    )
+    panel(
+      bright,
+      0,
+      10,
+      [
+        [-313, 55],
+        [-281, 70],
+        [-270, 68],
+        [-267, 55],
+      ],
+      1.5,
+    )
+    box(bright, 0, 61, -212, 6, 2, 103, 1)
+    tail(piece, antique, scale(inlay, 1.12), 91, 2)
+    tail(piece, bright, scale(gem, 1.13), 99, 2)
+    tail(
+      piece,
+      gild,
+      [
+        [-44, 38],
+        [-17, 46],
+        [17, 46],
+        [44, 38],
+        [39, 34],
+        [0, 38],
+        [-39, 34],
+      ],
+      88,
+      5,
+      1.3,
     )
     for (const s of [-1, 1]) {
       panel(
-        pearl,
-        s * 49,
-        19,
+        bright,
+        22 * s,
+        3,
         [
-          [-380, 27],
-          [-310, 51],
-          [-147, 63],
-          [-196, 25],
-          [-280, -23],
-          [-367, -22],
+          [-315, 52],
+          [-302, 59],
+          [-196, 60],
+          [-185, 54],
         ],
-        6,
+        1,
       )
       panel(
-        slate,
-        s * 57,
+        bright,
+        40 * s,
+        10,
+        [
+          [-339, 41],
+          [-306, 53],
+          [-161, 55],
+          [-135, 46],
+          [-167, 36],
+          [-215, 37],
+          [-197, 42],
+        ],
+        1.5,
+      )
+      panel(
+        gild,
+        41 * s,
         9,
         [
-          [-301, -37],
-          [-123, 47],
-          [82, 38],
-          [100, 6],
-          [25, 13],
-          [-181, -38],
+          [-44, 46],
+          [-20, 54],
+          [42, 60],
+          [57, 66],
+          [75, 64],
+          [77, 40],
+          [54, 29],
+          [59, 43],
         ],
+        2,
+      )
+      panel(
+        gild,
+        21 * s,
+        5,
+        [
+          [7, 57],
+          [42, 63],
+          [61, 63],
+          [55, 57],
+          [18, 54],
+        ],
+        1,
+      )
+      panel(
+        bright,
+        50 * s,
+        5,
+        [
+          [-337, 2],
+          [-249, -2],
+          [-146, -10],
+          [-115, -8],
+          [31, 29],
+          [59, 50],
+          [54, 25],
+          [6, 12],
+          [-128, -19],
+          [-291, -9],
+          [-337, -4],
+        ],
+        1,
+      )
+      panel(
+        bright,
+        52 * s,
+        2,
+        [
+          [-337, 2],
+          [-186, -8],
+          [-120, -13],
+          [-314, -2],
+        ],
+        0.5,
+      )
+      panel(
+        antique,
+        49 * s,
         4,
+        [
+          [-326, -9],
+          [-132, -19],
+          [-78, -13],
+          [-132, -23],
+          [-283, -17],
+        ],
+        0.7,
       )
       panel(
-        shadow,
-        s * 60,
+        gild,
+        52 * s,
+        5,
+        [
+          [-119, -27],
+          [-93, -27],
+          [-27, -41],
+          [-3, -40],
+          [4, -52],
+          [-37, -50],
+          [-82, -42],
+        ],
+        1,
+      )
+      panel(
+        bright,
+        48 * s,
+        4,
+        [
+          [12, -51],
+          [42, -45],
+          [66, -57],
+          [72, -83],
+          [53, -65],
+          [22, -62],
+        ],
+        1,
+      )
+      panel(
+        gild,
+        46 * s,
+        4,
+        [
+          [18, -77],
+          [26, -80],
+          [46, -201],
+          [41, -213],
+        ],
+        1,
+      )
+      panel(
+        bright,
+        43 * s,
         7,
         [
-          [-123, 41],
-          [64, 40],
-          [29, 23],
-          [-136, 21],
+          [17, -211],
+          [110, -215],
+          [115, -223],
+          [17, -219],
         ],
+        1,
+      )
+      disc(antique, 52 * s, -28, -192, 9, 6, 8, true)
+      disc(bright, 56 * s, -28, -192, 5, 3, 6, true)
+      tail(
+        piece,
+        bright,
+        [
+          [s * 38, 31],
+          [s * 37, -8],
+          [s * 26, -28],
+          [s * 31, 2],
+        ],
+        92,
         3,
+        0.7,
       )
-      disc(shadow, s * 62, -3, -70, 43, 14, 24, true)
-      disc(edge, s * 68, -3, -70, 36, 8, 24, true)
-      disc(ink, s * 70, -3, -70, 30, 9, 24, true)
-      box(ink, s * 44, 61, 18, 16, 38, 97, 4)
-      box(edge, s * 47, 77, 32, 12, 12, 74, 3)
-      for (let i = 0; i < 4; i++) box(navy, s * 63, 21, -335 + i * 22, 4, 21, 7, 1, -0.2)
-    }
-    box(pearl, 0, 49, -61, 78, 48, 174, 6)
-    for (const s of [-1, 1]) {
-      panel(
-        brass,
-        64 * s,
-        9,
+      tail(
+        piece,
+        gild,
         [
-          [-353, 46],
-          [-135, 67],
-          [-55, 52],
-          [-144, 49],
-          [-320, 28],
+          [s * 28, -19],
+          [s * 22, -43],
+          [0, -53],
+          [s * 14, -39],
         ],
-        3,
-      )
-      panel(
-        pearl,
-        68 * s,
-        7,
-        [
-          [-248, -28],
-          [-166, 18],
-          [-126, 15],
-          [-162, -11],
-          [-223, -29],
-        ],
-        2,
-      )
-      panel(
-        brass,
-        66 * s,
-        8,
-        [
-          [-66, -29],
-          [-7, 34],
-          [101, 23],
-          [93, -21],
-          [55, 6],
-          [-9, 9],
-        ],
-        2,
-      )
-      box(brass, 45 * s, 75, 10, 21, 13, 96, 3)
-      box(0xf1e8e4, 44 * s, 65, -28, 14, 18, 85, 2)
-      piece(new T.OctahedronGeometry(1).scale(9, 24, 24), 0xb093ff, 82 * s, -3, -70)
-    }
-    box(brass, 0, 42, 103, 108, 34, 53, 4)
-    box(ink, 0, 42, 130, 72, 25, 16, 4)
-    for (const s of [-1, 1]) {
-      panel(
-        pearl,
-        56 * s,
-        14,
-        [
-          [-43, 48],
-          [92, 47],
-          [116, 25],
-          [91, 9],
-          [44, 9],
-        ],
-        3,
-      )
-      panel(
-        brass,
-        s * 65,
-        9,
-        [
-          [-71, 1],
-          [-20, 27],
-          [82, -12],
-          [77, -28],
-        ],
-        3,
-      )
-      panel(
-        0x1c1330,
-        s * 61,
-        7,
-        [
-          [48, 0],
-          [87, -16],
-          [98, -47],
-          [63, -32],
-        ],
-        2,
+        92,
+        4,
+        1,
       )
     }
-    box(pearl, 0, -17, 128, 99, 39, 25, 8)
-    box(brass, 0, -6, 141, 79, 6, 5, 2)
-    box(0x584182, 0, -20, 143, 53, 10, 6, 2)
-    piece(new T.OctahedronGeometry(1).scale(22, 16, 94), 0x8544ea, 0, 75, -56)
-    box(pearl, 0, 27, 94, 107, 63, 75, 13)
-    box(ink, 0, 28, 127, 81, 43, 23, 7)
-    disc(ink, 0, 0, -363, 46, 60, 20)
-    piece(new T.TorusGeometry(48, 10, 7, 18), edge, 0, 0, -389)
   })
-  buildPart(node, light, ({ box, piece, disc }) => {
+  // A long reflection across the enamel lip breaks into short strokes at each bevel.
+  const { position, color } = trim.geometry.attributes
+  for (let i = 0; i < position.count; i++) {
+    const z = position.getZ(i),
+      y = position.getY(i),
+      x = position.getX(i)
+    const angle = 0.041 * z + 0.028 * y + 0.024 * x
+    const reflection = 0.79 + 0.19 * cos(angle) + 0.34 * Math.pow(0.5 + 0.5 * sin(angle * 2.3), 3)
+    color.setXYZ(i, color.getX(i) * reflection, color.getY(i) * reflection, color.getZ(i) * reflection)
+  }
+  buildPart(node, light, ({ piece, box, panel }) => {
+    box(0x9563ed, 0, 59, -93, 19, 5, 92, 2)
+    box(0xe3d5ff, 0, 62, -88, 4, 2, 77, 1)
+    box(0xf8eeff, 0, 64, -268, 5, 11, 4, 1)
     for (const s of [-1, 1]) {
-      disc(0xe6c7ff, s * 91, -3, -70, 17, 4, 8, true)
-      box(0xc295ff, s * 49, 74, 71, 7, 9, 4, 1)
-      box(0xc295ff, s * 57, 34, -36, 4, 7, 126, 1)
+      panel(0xd3bdff, s * 57, 2, [
+        [-60, -21],
+        [22, -1],
+        [32, -7],
+        [7, -10],
+      ])
+      panel(0xfff7ff, s * 58, 1, [
+        [-21, -14],
+        [20, -2],
+        [17, -6],
+      ])
+      panel(0x9a86ff, s * 57, 2, [
+        [34, -12],
+        [46, -10],
+        [54, -20],
+      ])
+      tail(
+        piece,
+        0xb192ff,
+        [
+          [s * 24, 56],
+          [s * 38, 59],
+          [s * 31, 49],
+          [s * 19, 47],
+        ],
+        88,
+        6,
+        0.5,
+      )
+      tail(
+        piece,
+        0xfcf4ff,
+        [
+          [s * 25, 55],
+          [s * 35, 56],
+          [s * 28, 50],
+          [s * 22, 49],
+        ],
+        95,
+        1,
+        0.4,
+      )
     }
-    piece(new T.TorusGeometry(43, 4, 5, 22), 0xc295ff, 0, 0, -393)
-    piece(new T.OctahedronGeometry(1).scale(21, 15, 7), 0xaa77ff, 0, 31, 147)
-    piece(new T.OctahedronGeometry(1).scale(8, 8, 5), 0xf6dfff, 0, 31, 152)
-    box(0xe1ceff, 0, 90, -60, 4, 3, 75)
+    // A brilliant cut rather than a glowing sprite. The faces share a raised apex.
+    const cuts = [0xe7dbff, 0x9366ee, 0x5933c7, 0xba90ff, 0x754bf3, 0xdab1ff]
+    gem.forEach(([x, y], i) => {
+      const [a, b] = gem[(i + 1) % gem.length]
+      const geo = new T.BufferGeometry()
+      geo.setAttribute(
+        'position',
+        new T.Float32BufferAttribute([0, 4, 113, a, b, 104 - 0.28 * b, x, y, 104 - 0.28 * y], 3),
+      )
+      geo.computeVertexNormals()
+      piece(geo, cuts[i])
+    })
   })
 }

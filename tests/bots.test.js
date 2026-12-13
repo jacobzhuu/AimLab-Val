@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Raycaster, Vector3 } from 'three'
-import { createBot } from '../src/bots.js'
+import { createBot, setBotColor } from '../src/bots.js'
 import { lanes } from '../src/training.js'
 
 function cast(hitboxes, x, y) {
@@ -16,10 +16,16 @@ test('invisible hit meshes distinguish each zone and gaps in the silhouette', ()
   assert.equal(cast(hitboxes, 0, 2.14), 'head')
   assert.equal(cast(hitboxes, 0, 1.6), 'body')
   for (const side of [-1, 1]) {
-    // The widest edge of the raised shoulder sits just below the collar.
-    assert.equal(cast(hitboxes, side * 0.44, 1.75), 'body')
+    // The diagonal shoulder wheel projects further than the narrow upper arm.
+    assert.equal(cast(hitboxes, side * 0.44, 1.75), undefined)
+    assert.equal(cast(hitboxes, side * 0.31, 1.75), 'body')
+    assert.equal(cast(hitboxes, side * 0.39, 1.96), 'body')
+    assert.equal(cast(hitboxes, side * 0.155, 1.49), undefined)
+    assert.equal(cast(hitboxes, side * 0.12, 2.22), undefined)
     assert.equal(cast(hitboxes, side * 0.33, 1.9), 'body')
-    assert.equal(cast(hitboxes, side * 0.24, 0.42), 'leg')
+    assert.equal(cast(hitboxes, side * 0.228, 0.75), 'leg')
+    assert.equal(cast(hitboxes, side * 0.29, 0.42), 'leg')
+    assert.equal(cast(hitboxes, side * 0.32, 0.05), 'leg')
   }
   assert.equal(cast(hitboxes, 0, 0.42), undefined)
   assert.equal(cast(hitboxes, 0, 2.5), undefined)
@@ -27,7 +33,7 @@ test('invisible hit meshes distinguish each zone and gaps in the silhouette', ()
 
 test('all ten starting lanes have a clear sightline to the intended head', () => {
   const eye = new Vector3(0, 1.66, 12)
-  const scale = 0.84
+  const scale = 1.66 / 2.17
   assert.equal(lanes.length, 10)
   const bots = lanes.map(([x, z], i) => {
     const bot = createBot(i)
@@ -40,11 +46,7 @@ test('all ten starting lanes have a clear sightline to the intended head', () =>
   })
   const meshes = bots.flatMap((bot) => bot.hitboxes)
   for (const bot of bots) {
-    const aim = bot.group.position
-      .clone()
-      .setY(2.14 * scale)
-      .sub(eye)
-      .normalize()
+    const aim = bot.group.position.clone().setY(eye.y).sub(eye).normalize()
     const hit = new Raycaster(eye, aim).intersectObjects(meshes, false)[0]?.object
     assert.ok(bot.hitboxes.includes(hit))
     assert.equal(hit.userData.zone, 'head')
@@ -61,4 +63,46 @@ test('strafing in both directions keeps the boots grounded and the head hittable
     assert.ok(Math.abs(bounds.min.y) < 0.001)
     assert.equal(cast(bot.hitboxes, 0, 2.13), 'head')
   }
+})
+
+test('the new silhouette keeps the single visor on the eye plane with long segmented legs', () => {
+  const { group, hitboxes } = createBot()
+  group.updateMatrixWorld(true)
+  const all = new Box3().setFromObject(group, true)
+  const visor = hitboxes.find((m) => m.userData.zone === 'head')
+  const mask = new Box3().setFromObject(visor, true)
+  const legTop = Math.max(
+    ...hitboxes.filter((m) => m.userData.zone === 'leg').map((m) => new Box3().setFromObject(m, true).max.y),
+  )
+  assert.ok(Math.abs(all.max.y - 2.35) < 0.01)
+  assert.ok(Math.abs((mask.max.y + mask.min.y) / 2 - 2.17) < 0.025)
+  assert.ok(mask.max.x - mask.min.x < 0.26)
+  assert.ok(legTop / all.max.y > 0.56 && legTop / all.max.y < 0.62)
+  for (const mesh of hitboxes) {
+    const visible = mesh.parent.children.find((m) => m.visible && m.material === mesh.material)
+    assert.equal(visible.geometry, mesh.geometry)
+    assert.ok(visible.matrixWorld.equals(mesh.matrixWorld))
+    assert.ok(mesh.geometry.attributes.contour.array.every(Number.isFinite))
+  }
+})
+
+test('accent colours are shared by all lanes and restore without moving the target', () => {
+  const a = createBot(0),
+    b = createBot(1)
+  const arm = a.hitboxes[2].geometry
+  const pos = arm.attributes.position.array.slice()
+  const colors = arm.attributes.color.array
+  const yellow = colors.slice()
+  try {
+    assert.equal(arm, b.hitboxes[2].geometry)
+    for (const name of ['red', 'violet']) {
+      setBotColor(name)
+      assert.notDeepEqual(colors, yellow)
+      assert.deepEqual(arm.attributes.position.array, pos)
+      assert.equal(arm.attributes.color.array, colors)
+    }
+  } finally {
+    setBotColor('yellow')
+  }
+  assert.deepEqual(colors, yellow)
 })

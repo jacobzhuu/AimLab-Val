@@ -1,6 +1,13 @@
-# 训练靶场 · RANGE 04 · 捷风
+# 训练靶场 · RANGE 05 · 捷风
 
 用支持 WebGL 2 的桌面浏览器打开 `dist/IndoorRange.html` 即可离线运行。推荐横屏 16∶9。代码、字体和许可文本均已嵌入，三维场景、音效和界面在本地生成。
+
+## V5 画面更新
+
+- 机器人采用单眼面甲、外倾的肩轮、合握的双臂和分段腿甲。横移时双脚轮流落地。头部、躯干和腿部用各自的可见网格判断命中，彩色描边不参与判定。
+- 绯林采用顺纹分叉的白木外壳、红色晶体和暗金细线。曜金缩小了第一人称占屏面积，重做双手接触位置。按 Y 可以近看检视时的表面反光。
+- 潮汐在默认右手设置下为左手正握、右手反握。链条随动作摆动，蓝色拖尾沿两把刀各自经过的位置短暂保留。按 B 可切换左右手。
+- 同一浏览器允许读取上一版设置时，V5 首次启动会沿用 V4 偏好。若主装备显示其他外观，可在 B 菜单中选回「绯林」。两版设置与成绩分开保存。
 
 ## 快速开始
 
@@ -56,9 +63,16 @@ Mac 的功能键被系统占用时，可使用 Fn 组合键或点击待机画面
 
 ## 模型与参考范围
 
-工程中的 1280 × 720 实机录屏用于校准视角、手套、机器人比例和站姿。捷风的小头像裁自录屏约 6.5 秒处，原图为 26 × 26 像素。第一人称手臂、手套、技能特效和机器人由代码建模。供参考的机器人仅在远景中可见，面甲、肩甲和姿态按可见特征重建，背面及遮挡部位做了补全。工程未包含完整第三人称角色、官方三维网格、客户端贴图或原声音频。录屏本身无需随包分发。
+工程中的 1280 × 720 实机录屏用于校准视角、手套、机器人比例和站姿。捷风的小头像裁自录屏约 6.5 秒处，原图为 26 × 26 像素。第一人称手臂、手套、技能特效和机器人由代码建模。项目原始录屏中的机器人只在远景中可见，面甲、肩甲和姿态按可见特征重建，背面及遮挡部位做了补全。工程未包含完整第三人称角色、官方三维网格、客户端贴图或原声音频。录屏本身无需随包分发。
 
-三件内置装备采用原创模型。配色和材质分别参考了[盖亚狂徒](https://club.gamersky.com/activity/635034?club=206)、[紫金标配](https://www.gamersdecide.com/articles/valorant-best-classic-skins)及[黑波之刃](https://club.gamersky.com/activity/754365?club=206)的公开展示图。网页运行时不加载这些站点。
+公开实机图用于观察画面比例、持握方向和材质。三件内置装备为原创三维模型。原始展示图和外部视频未打入离线包，运行时无需联网。
+
+| 观察对象 | 参考画面 | 调整内容 |
+| --- | --- | --- |
+| 机器人 | 项目录屏 6.5 秒处、[近景参考](https://playerassist.com/how-to-change-enemy-highlight-color-in-valorant/) | 调整整体比例、中线轮廓和机械关节 |
+| 主装备 | [盖亚系列演示画面](https://x.com/ValorantV/status/1498692235419738113) | 调整前端高度、亮暗分布与晶体覆盖面积 |
+| 副装备 | [紫金标配实机图](https://bo3.gg/valorant/articles/the-best-spots-for-smokes-on-the-map-haven)、[第一人称补充画面](https://lineupsvalorant.com/?id=5767) | 校准屏幕宽度、手背位置、金属高光和紫色装饰 |
+| 双刃 | [黑波展示画面](https://www.dcard.tw/f/valorant/p/254332442)、[实机演示](https://www.bilibili.com/video/BV1LS2vYJEEz/) | 调整双手朝向、刀尖位置与链条动态 |
 
 技能参考了[版本说明](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-7-04/)和[瞬云](https://wiki.playvalorant.com/en-us/Cloudburst)、[凌空](https://wiki.playvalorant.com/en-us/Updraft)、[逐风](https://wiki.playvalorant.com/en-us/Tailwind)、[飓刃](https://wiki.playvalorant.com/en-us/Blade_Storm)的机制介绍。碰撞、动画、冷却和判定按本训练场实现，数值与手感可能与特定客户端版本有差异。
 
@@ -80,6 +94,6 @@ npm run build
 npm run dev
 ```
 
-技能状态位于 `src/controller.js`，烟幕位于 `src/wind.js`，手部和装备位于 `src/viewmodel.js`、`src/fieldKit.js`、`src/grove.js` 和 `src/tides.js`，机器人位于 `src/bots.js`。
+技能状态位于 `src/controller.js`，烟幕位于 `src/wind.js`，手部和装备位于 `src/viewmodel.js`、`src/fieldKit.js`、`src/grove.js`、`src/grips.js` 和 `src/tides.js`，机器人位于 `src/bots.js`。
 
 构建会生成多文件网页及单文件 `dist/IndoorRange.html`。测试覆盖视野换算、输入、技能、装备、第一人称姿态、控制台投影、机器人、场地碰撞、计分、环靶、音效和 GLB 校验。

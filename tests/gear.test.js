@@ -148,3 +148,72 @@ test('blade display follows remaining charges independently of stowed equipment'
     )
   }
 })
+
+test('at 1280 by 720 the side slot stays compact, and both grips keep the sightline clear', () => {
+  const prop = rig()
+  const focal = 640 / (Math.tan(Math.PI / 6) * 1.52)
+  const screen = (v) => ({ x: 640 + (v.x * focal) / -v.z, y: 360 - (v.y * focal) / -v.z })
+  const tip = new Vector3(0, 0, -429)
+  for (const slot of [1, 2, 3]) {
+    prop.update(1 / 60, 1, { slot })
+    prop.group.updateMatrixWorld(true)
+    if (slot === 3) {
+      const pair = prop.group.getObjectsByProperty('name', 'Tide')
+      assert.equal(pair.length, 2)
+      const [left, right] = pair.map((o) => screen(tip.clone().applyMatrix4(o.matrixWorld)))
+      assert.ok(left.x < 608 && left.x > 505 && left.y > 399 && left.y < 489)
+      assert.ok(right.x > 735 && right.x < 862 && right.y > 596 && right.y < 700)
+      continue
+    }
+    const p = new Vector3()
+    let xMin = Infinity,
+      xMax = -Infinity,
+      yMin = Infinity
+    prop.equipped()[slot - 1].traverseVisible((obj) => {
+      if (!obj.isMesh) return
+      const points = obj.geometry.attributes.position
+      for (let i = 0; i < points.count; i++) {
+        const { x, y } = screen(p.fromBufferAttribute(points, i).applyMatrix4(obj.matrixWorld))
+        if (y > 720 || x > 1280) continue
+        yMin = Math.min(y, yMin)
+        xMin = Math.min(x, xMin)
+        if (y < 568) xMax = Math.max(x, xMax)
+      }
+    })
+    assert.ok(xMin > 720 && xMin < 830)
+    assert.ok(yMin > 375 && yMin < 444)
+    if (slot === 2) assert.ok(xMax - xMin > 136 && xMax - xMin < 205)
+  }
+})
+
+test('blade wakes follow each tip and the chains keep a fixed pitch through a swing', () => {
+  const model = rig()
+  const pair = model.group.getObjectsByProperty('name', 'Tide')
+  const tracks = model.group.getObjectsByProperty('name', 'Wake')
+  assert.equal(tracks.length, 2)
+  const point = new Vector3(),
+    reference = new Vector3(),
+    origin = new Vector3()
+  for (let step = 1; step < 35; step++) {
+    const cut = step / 35
+    model.update(1 / 60, step / 60, { slot: 3, heavy: true, cut, swing: Math.sin(Math.PI * cut) })
+    model.group.updateMatrixWorld(true)
+    for (let i = 0; i < 2; i++) {
+      const tool = pair[i],
+        trail = tracks[i]
+      if (step > 1) assert.ok(trail.visible)
+      point.fromBufferAttribute(trail.geometry.attributes.position, 1).applyMatrix4(trail.matrixWorld)
+      reference.set(0, 0, -429).applyMatrix4(tool.matrixWorld)
+      assert.ok(reference.distanceTo(point) < 1e-5)
+      const chain = tool.getObjectByName('pendant')
+      for (let j = 0; j < chain.count; j++) {
+        const m = chain.instanceMatrix.array
+        point.fromArray(m, j * 16 + 12)
+        if (j) assert.ok(Math.abs(point.distanceTo(origin) - 17.1) < 0.001)
+        origin.copy(point)
+      }
+    }
+  }
+  model.update(0.02, 1, { slot: 3 })
+  assert.ok(tracks.every((t) => !t.visible))
+})

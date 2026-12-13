@@ -1634,7 +1634,7 @@ export function createViewmodel() {
       relay = slot === 3
     const ads = relay ? 0 : (motion.ads ?? 0)
     carrier.visible = slot === 1 && !(motion.storm > 0.02 && motion.blades)
-    pulse.setOrigin(compact || !ivory.visible ? 0 : -46, compact ? -405 : -970)
+    pulse.setOrigin(compact || !ivory.visible ? 0 : -46, compact ? -364 : -970)
     const mark = (ivory.visible ? ivory : shell).userData.wordmark
     mark.repeat.x = left ? -1 : 1
     mark.offset.x = left ? 1 : 0
@@ -1652,7 +1652,7 @@ export function createViewmodel() {
     const star = carrier.visible && (shell.visible || grove.visible)
     const isGrove = star && grove.visible
     group.position.set(
-      (relay ? 0.323 : compact ? 0.342 : isGrove ? 0.359 : star ? 0.36 : 0.374) * idle +
+      (relay ? 0.323 : compact ? 0.356 : isGrove ? 0.369 : star ? 0.36 : 0.374) * idle +
         bob * sin(phase) * 0.009 -
         0.05 * tilt -
         0.032 * sprint -
@@ -1660,7 +1660,7 @@ export function createViewmodel() {
         swayX * sway * 0.011 +
         0.065 * ability +
         0.067 * swap,
-      (relay ? -0.158 : compact ? -0.181 : isGrove ? -0.222 : star ? -0.213 : -0.236) * idle -
+      (relay ? -0.158 : compact ? -0.192 : isGrove ? -0.222 : star ? -0.213 : -0.236) * idle -
         (compact ? 0.138 : 0.174) * ads +
         idle * (cos(elapsed * 2) * 0.0018 + bob * cos(2 * phase) * 0.005) -
         0.014 * airborne +
@@ -1672,7 +1672,7 @@ export function createViewmodel() {
         0.56 * swap -
         0.108 * ability +
         swayY * sway * 0.01,
-      (relay ? -0.802 : compact ? -0.753 : isGrove ? -0.722 : star ? -0.63 : -0.68) * idle -
+      (relay ? -0.802 : compact ? -0.841 : isGrove ? -0.764 : star ? -0.63 : -0.68) * idle -
         (compact ? 0.536 : 0.547) * ads +
         0.043 * recoil +
         0.026 * tilt -
@@ -1681,7 +1681,7 @@ export function createViewmodel() {
         0.05 * swap,
     )
     group.rotation.set(
-      (relay ? -0.3 : 0.074) * idle +
+      (relay ? -0.3 : compact ? 0.05 : 0.074) * idle +
         0.035 * recoil +
         0.22 * tilt -
         0.09 * sprint +
@@ -1691,7 +1691,7 @@ export function createViewmodel() {
         0.19 * swap -
         0.08 * ability -
         0.017 * swayY * sway,
-      0.038 * idle +
+      (compact ? -0.01 : 0.038) * idle +
         0.112 * tilt +
         0.125 * sprint +
         (relay ? 0.22 : 0.92) * examine +

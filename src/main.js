@@ -43,14 +43,17 @@ import {
 const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
-    return JSON.parse(localStorage.getItem('indoor.v4.' + key)) ?? fallback
+    const current = localStorage.getItem('indoor.v5.' + key)
+    const previous =
+      key === 'settings' && current === null ? localStorage.getItem('indoor.v4.settings') : null
+    return JSON.parse(current ?? previous) ?? fallback
   } catch {
     return fallback
   }
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v4.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v5.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -1042,6 +1045,7 @@ async function boot() {
       castTime = Math.max(0, castTime - dt)
       swingTime = Math.max(0, swingTime - dt)
       volleyTime = Math.max(0, volleyTime - dt)
+      motion.cut = swingTime ? 1 - swingTime / (motion.heavy ? 0.6 : 0.39) : 0
       motion.swing = swingSide * Math.sin((Math.PI * swingTime) / (motion.heavy ? 0.6 : 0.39))
       motion.volley = Math.sin((Math.PI * volleyTime) / 0.22)
       motion.swap = Math.sin((swapTime / 0.32) * 2.22)
@@ -1103,6 +1107,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>04</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>05</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

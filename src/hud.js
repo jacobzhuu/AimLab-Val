@@ -372,12 +372,8 @@ export function createHUD(settings) {
     }
     $('windFx').style.opacity = dash ? 1 : state.lift > 0 ? 0.65 : wind ? 0.28 : state.drift ? 0.17 : 0
     const trail = $('trail')
-    trail.style.opacity = String(Math.max(Math.abs(motion.swing), motion.volley) * 0.8)
-    trail.style.transform =
-      (motion.swing < 0 || (motion.volley && motion.volleySide < 0) ? 'scaleX(-1) ' : '') +
-      'rotate(' +
-      Math.round(50 * Math.abs(motion.swing) - 26) +
-      'deg)'
+    trail.style.opacity = String(motion.volley * 0.8)
+    trail.style.transform = (motion.volleySide < 0 ? 'scaleX(-1) ' : '') + 'rotate(-26deg)'
     const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
     $('crosshair').style.setProperty('--bloom', gap + 'px')
     for (let i = 0; i < icons.length; i++) {

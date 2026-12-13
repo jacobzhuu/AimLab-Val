@@ -130,7 +130,25 @@ export function createScene(canvas) {
     try {
       prop.equipped().forEach((source, i) => {
         const canvas = canvases[i]
-        const asset = source.clone()
+        let asset = source.clone()
+        if (i === 2 && asset.name === 'Tide') {
+          // Arrange both halves as a set, independent of the current motion.
+          const chain = asset.getObjectByName('pendant')
+          if (chain) {
+            chain.removeFromParent()
+            chain.dispose()
+          }
+          const pair = new T.Group()
+          const second = asset.clone()
+          asset.quaternion.identity()
+          asset.visible = true
+          second.quaternion.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI)
+          second.visible = true
+          asset.position.set(0, 60, 101)
+          second.position.set(0, -60, -101)
+          pair.add(asset, second)
+          asset = pair
+        }
         asset.visible = true
         asset.position.set(0, 0, 0)
         asset.rotation.set(0.09, i === 2 ? 1.4 : 1.33, i === 2 ? -0.11 : -0.04, 'ZXY')
