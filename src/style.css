@@ -37,6 +37,29 @@ body {
   display: block;
   outline: none;
   touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+#app[data-locking]::after {
+  content: '正在锁定鼠标…';
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #081521bb;
+  font-size: 15px;
+  cursor: wait;
+  opacity: 0;
+  animation: showLock 100ms 180ms forwards;
+}
+@keyframes showLock {
+  to { opacity: 1; }
+}
+#dialog[data-menu='mouse'] p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.65;
 }
 #loading {
   position: absolute;

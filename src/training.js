@@ -55,6 +55,7 @@ export const modes = [
 ]
 export const defaults = {
   sensitivity: 0.4,
+  rawMouse: 0,
   adsScale: 1,
   challenge: 'reflex',
   count: 5,

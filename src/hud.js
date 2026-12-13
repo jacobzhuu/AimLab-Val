@@ -70,7 +70,7 @@ const helpers = [
   ['Tab', '查看成绩'],
   ['L', '锁定鼠标'],
   ['K', '测量转角'],
-  ['Esc', '暂停'],
+  ['Esc P', '暂停'],
 ]
 const cross = '<i></i><i></i><i></i><i></i>'
 const hudTemplate = `
@@ -224,7 +224,7 @@ export function createHUD(settings) {
         : modeInfo(settings.challenge).info
     }
   }
-  function screen(phase, panel, s, record, newRecord, report) {
+  function screen(phase, panel, s, record, newRecord, report, lockReason) {
     app.dataset.phase = phase
     $('hud').inert = !!panel
     if (panel || phase === 'lobby') {
@@ -238,7 +238,20 @@ export function createHUD(settings) {
       return
     }
     let title, sub, body
-    if (panel === 'mode') {
+    if (panel === 'mouse') {
+      const missing = lockReason === 'unavailable'
+      const unsupported = lockReason === 'unsupported'
+      title = missing ? '当前窗口不支持鼠标锁定' : unsupported ? '原始输入不可用' : '鼠标尚未锁定'
+      sub = 'INPUT　/　PAUSED'
+      const message = {
+        unavailable: '请用桌面浏览器直接打开本页，或选择窗口模式。',
+        unsupported: '可以切换到标准输入继续，灵敏度数值保持不变。',
+        focus: '请将训练页切到前台，再点击锁定。若仍无法锁定，请用桌面浏览器直接打开本页。',
+        retry: '训练已暂停。请稍等片刻，点击下方按钮或按 L 重试。下次可按 P 暂停和继续。',
+      }[lockReason]
+      body = `<p>${message}</p><p>窗口模式会显示光标，移出画面时自动暂停。</p>
+        <footer>${call('windowMode', '窗口模式', missing)}${missing ? '' : unsupported ? call('standardMouse', '使用标准输入', true) : call('resume', '锁定鼠标并继续', true)}</footer>`
+    } else if (panel === 'mode') {
       title = '靶场设置'
       sub = 'F3　/　TRAINING'
       body = `<div class="choices">${modes
@@ -300,6 +313,7 @@ export function createHUD(settings) {
       body = `<div class="settings">
       <div>
       ${range('瞄准灵敏度', 'sensitivity', 0.01, 3, 0.001)}
+      ${row('鼠标输入', options('rawMouse', ['标准', '原始']))}
       ${range('开镜倍率系数', 'adsScale', 0.1, 2, 0.001)}
       ${row('开镜方式', options('toggleADS', ['按住', '切换']))}
       ${row('鼠标滚轮', options('wheelJump', ['切换装备', '下滚跳', '上滚跳']))}
@@ -346,7 +360,8 @@ export function createHUD(settings) {
       `<header><div><small>${sub}</small><h2 id="dialogTitle">${title}</h2></div>${btn('back', 'close', '关闭')}</header>${body}`
     $('dialog').scrollTop = 0
     sync()
-    $('back').focus({ preventScroll: true })
+    const focus = panel === 'mouse' ? $('dialog').querySelector('.primary') : $('back')
+    focus.focus({ preventScroll: true })
   }
   function toast(message) {
     clearTimeout(msgId)

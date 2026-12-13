@@ -10,6 +10,8 @@ import {
   tideTimings,
 } from './actionTrack.js'
 import './style.css'
+import { createMouseLock } from './mouseLock.js'
+import { guardCanvas, protectGameplayKeys } from './gameKeys.js'
 import { createClouds } from './wind.js'
 import { surfaceAt } from './walk.js'
 import { locomotion, requestJump, movePlayer } from './locomotion.js'
@@ -66,7 +68,7 @@ import {
 const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
-    const current = localStorage.getItem('indoor.v7.' + key)
+    const current = localStorage.getItem('indoor.v8.' + key) ?? localStorage.getItem('indoor.v7.' + key)
     const previous =
       key === 'settings' && current === null
         ? (localStorage.getItem('indoor.v6.settings') ??
@@ -80,7 +82,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v7.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v8.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -118,16 +120,14 @@ async function boot() {
     cloudDelay = 0,
     queuedDash = false,
     heavyHeld = false,
-    hover = '',
-    edgeX = 0,
-    edgeY = 0
-  let fallbackNotice = false,
+    hover = ''
+  let windowed = false,
     mouseInside = false,
-    pendingLock = false,
-    rawRequested = false,
     pointerX = 0,
     pointerY = 0,
-    edgeSince = 0,
+    resumeSkill = null,
+    lastUnlock = -Infinity,
+    lockReason = '',
     lastWheel = -Infinity
   let surface = surfaceAt(0, 10.34)
   const motion = {
@@ -169,19 +169,31 @@ async function boot() {
     aim = false,
     lastVolume = settings.volume || 55
   let touch = matchMedia('(pointer:coarse)').matches,
-    locked = false,
     drag = null,
     stickX = 0,
     stickY = 0
   let record = null,
     newRecord = false,
     dirty = true
+  const mouse = createMouseLock(canvas, {
+    ready: enterPlay,
+    lost: () => {
+      lastUnlock = performance.now()
+      pause()
+    },
+    denied: (reason) => {
+      lockReason = reason
+      suspend('mouse')
+    },
+  })
+  const activeInput = () => phase === 'playing' && (touch || windowed || mouse.held)
+  guardCanvas(canvas, () => phase === 'playing' || mouse.pending)
   window.addEventListener('resize', () => {
     dirty = true
   })
   function paint() {
     dirty = true
-    hud.screen(phase, panel, s, record, newRecord, report)
+    hud.screen(phase, panel, s, record, newRecord, report, lockReason)
     hud.sync()
     hud.update(s, skillsNow)
     if (panel === 'loadout') {
@@ -201,15 +213,19 @@ async function boot() {
     clouds.release()
     fireHeld = aim = false
     drag = null
-    stickX = stickY = edgeX = edgeY = 0
+    stickX = stickY = 0
+    lastWheel = -Infinity
+    resumeSkill = null
+    control.adsProgress = motion.ads = 0
     mouseInside = false
     $('aim').classList.remove('active')
     $('stick').firstElementChild.style.transform = ''
     $('app').classList.remove('stats-open')
     canvas.style.cursor = ''
     sound.ambience(false)
-    locked = false
-    if (document.pointerLockElement === canvas) document.exitPointerLock()
+    $('inputState').textContent = ''
+    $('app').removeAttribute('data-locking')
+    mouse.release()
   }
   function returnDesk() {
     Object.assign(body, locomotion())
@@ -226,7 +242,6 @@ async function boot() {
     surface = surfaceAt(0, 10.34)
     camera.position.set(0, 1.66, hud.imported.map ? 12 : 10.34)
     camera.rotation.set(0, 0, 0, 'YXZ')
-    edgeX = edgeY = 0
     Object.assign(motion, {
       moving: 0,
       stride: 0,
@@ -288,8 +303,7 @@ async function boot() {
     phase = 'lobby'
     switchSlot(s, 1)
     motion.slot = 1
-    $('inputState').textContent = ''
-    fallbackNotice = false
+    windowed = false
     panel = ''
     checkpoint = 0
     board.reset()
@@ -317,6 +331,7 @@ async function boot() {
     if (key === 'autoSkills' && phase === 'paused') s.unranked = true
     motion.left = settings.left
     view.prop.setIvory(settings.ivory)
+    if (key === 'rawMouse') windowed = false
     if (key === 'ivory') view.preview(document.querySelectorAll('[data-preview]'))
     setBotColor(['yellow', 'red', 'violet'][settings.outline])
     sound.volume(settings.volume * 0.01)
@@ -330,45 +345,38 @@ async function boot() {
     hud.sync()
     hud.update(s, skillsNow)
   }
-  function fallback() {
-    if (phase !== 'playing' || locked || touch) return
-    $('inputState').textContent = '边缘转向 · Alt 移回鼠标'
-    if (fallbackNotice) return
-    fallbackNotice = true
-    hud.toast('未锁定鼠标 · 按住 Alt 可移回鼠标，按 L 重试锁定')
+  // Do not hide a free desktop pointer, advance the timer or consume a shot
+  // until the browser actually grants the same input mode on every entry.
+  function start(skill = null) {
+    if (phase === 'playing' || mouse.pending) return
+    sound.unlock()
+    resumeSkill = skill
+    if (touch || windowed) return enterPlay(touch ? 'touch' : 'window')
+    $('app').setAttribute('data-locking', '')
+    $('inputState').textContent = '正在锁定鼠标…'
+    mouse.request(!!settings.rawMouse)
   }
-  async function lock() {
-    if (locked || touch || pendingLock) return
-    pendingLock = true
-    try {
-      if (!canvas.requestPointerLock) return fallback()
-      try {
-        const result = canvas.requestPointerLock({ unadjustedMovement: true })
-        rawRequested = !!result?.then
-        await result
-      } catch {
-        rawRequested = false
-        await canvas.requestPointerLock()
-      }
-      setTimeout(fallback, 350)
-    } catch {
-      fallback()
-    } finally {
-      pendingLock = false
-    }
-  }
-  function start() {
+  function enterPlay(mode) {
     const fresh = phase === 'lobby'
     phase = 'playing'
-    canvas.style.cursor = 'none'
     panel = ''
+    mouseInside = false
+    drag = null
+    $('app').removeAttribute('data-locking')
+    $('inputState').textContent = {
+      touch: '',
+      window: '窗口模式 · Alt 移回鼠标',
+      standard: '标准输入 · 已锁定',
+      raw: '原始输入 · 已锁定',
+    }[mode]
+    canvas.style.cursor = windowed ? 'crosshair' : 'none'
     paint()
     canvas.focus({ preventScroll: true })
-    lock()
-    sound.unlock()
     sound.ambience(true, surface.outdoor, skillsNow.drift)
     if (fresh) sound.play('start')
     lastPlay = last = performance.now()
+    if (resumeSkill !== null) cast(resumeSkill)
+    resumeSkill = null
   }
   function begin(mode) {
     panel = ''
@@ -377,7 +385,10 @@ async function boot() {
     else sound.play('start')
   }
   function pause(which = 'pause') {
-    if (phase !== 'playing') return
+    if (phase !== 'playing' && !mouse.pending) return
+    suspend(which)
+  }
+  function suspend(which) {
     phase = 'paused'
     panel = which
     clearControls()
@@ -418,7 +429,8 @@ async function boot() {
     paint()
   }
   function back() {
-    if (phase === 'paused') start()
+    if (panel === 'mouse') open('pause')
+    else if (phase === 'paused') start()
     else {
       panel = ''
       paint()
@@ -643,7 +655,7 @@ async function boot() {
         return hud.toast('请在未开镜、静止瞄准时按 K 开始测量')
       for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) pressed.delete(key)
       measuring = true
-      measuredAngle = edgeX = edgeY = 0
+      measuredAngle = 0
       return
     }
     measuring = false
@@ -664,6 +676,15 @@ async function boot() {
     },
     start: () => start(),
     resume: () => start(),
+    windowMode: () => {
+      windowed = true
+      start()
+    },
+    standardMouse: () => {
+      settings.rawMouse = 0
+      settingsChanged('rawMouse')
+      start()
+    },
     retry: () => begin(report?.mode ?? s.mode),
     practice: () => begin(freeMode()),
     challenge: () => begin(settings.challenge),
@@ -684,11 +705,13 @@ async function boot() {
       sound.play('click')
     },
     defaults: () => {
+      windowed = false
       Object.assign(settings, defaults)
       settingsChanged()
     },
   }
   $('app').addEventListener('click', (e) => {
+    if (mouse.pending) return
     const el = e.target.closest('button')
     if (!el) {
       if (e.target === $('modal')) back()
@@ -709,8 +732,8 @@ async function boot() {
       equip(Number(el.dataset.slot))
       back()
     } else if (el.dataset.ability) {
-      if (phase === 'lobby') start()
-      cast(Number(el.dataset.ability))
+      if (phase === 'lobby') start(Number(el.dataset.ability))
+      else cast(Number(el.dataset.ability))
     } else if (setting) {
       settings[setting] = setting === 'challenge' ? value : setting === 'unlimited' ? Boolean(+value) : +value
       settingsChanged(setting)
@@ -732,22 +755,7 @@ async function boot() {
       settings[key] = Math.round(1000 * math.clamp(input.valueAsNumber, +input.min, +input.max)) / 1000
     settingsChanged(key)
   })
-  document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement === canvas) {
-      if (phase !== 'playing') {
-        document.exitPointerLock()
-        return
-      }
-      locked = true
-      $('inputState').textContent = rawRequested ? '原始输入' : '鼠标已锁定'
-      edgeX = edgeY = 0
-      drag = null
-    } else if (locked) {
-      locked = false
-      pause()
-    }
-  })
-  document.addEventListener('pointerlockerror', () => setTimeout(fallback, 250))
+  window.addEventListener('pagehide', () => pause())
   window.addEventListener('blur', () => pause())
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause()
@@ -764,26 +772,37 @@ async function boot() {
   for (const name of ['keydown', 'keyup', 'mousedown', 'mouseup', 'wheel', 'pointerdown', 'pointerup'])
     window.addEventListener(name, sampleInput, { capture: true, passive: true })
 
+  for (const type of ['keydown', 'keyup']) {
+    window.addEventListener(
+      type,
+      (e) => {
+        if (phase === 'playing' || mouse.pending) protectGameplayKeys(e)
+      },
+      { capture: true },
+    )
+  }
   const menus = { F2: 'agent', F3: 'mode', KeyB: 'loadout', KeyM: 'map', KeyO: 'settings', KeyP: 'pause' }
   window.addEventListener('keydown', (e) => {
     const k = e.code
-    if (k === 'AltLeft' || k === 'AltRight') {
-      if (phase === 'playing' && !locked) {
-        e.preventDefault()
-        edgeX = edgeY = 0
-        canvas.style.cursor = 'crosshair'
-      }
-      return
-    }
-    if (e.metaKey || e.altKey || e.isComposing) return
     if (k === 'Escape') {
-      e.preventDefault()
-      if (e.repeat) return
-      if (phase === 'playing') pause()
+      // Some browsers report lock loss just before the same Esc keydown.
+      if (e.repeat || (phase === 'paused' && performance.now() - lastUnlock < 180)) return
+      if (phase === 'playing' || mouse.pending) pause()
       else if (panel) back()
       return
     }
+    if (mouse.pending) return
+    if (k === 'AltLeft' || k === 'AltRight') {
+      if (phase === 'playing' && windowed) mouseInside = false
+      return
+    }
+    if (e.metaKey || e.altKey || e.isComposing || (e.ctrlKey && phase !== 'playing')) return
     if (panel) {
+      if (panel === 'mouse' && k === 'KeyL' && !e.repeat) {
+        e.preventDefault()
+        start()
+        return
+      }
       if (k === 'Enter' && panel === 'calibration' && e.target.id === 'targetAngle') {
         e.preventDefault()
         if (!e.repeat) actions.applyAngle()
@@ -805,14 +824,7 @@ async function boot() {
       return
     }
     if (k === 'Tab' && phase === 'lobby') return
-    if (
-      menus[k] ||
-      k === 'Space' ||
-      k === 'Tab' ||
-      k.startsWith('Arrow') ||
-      (e.ctrlKey && phase === 'playing')
-    )
-      e.preventDefault()
+    if (menus[k] || k === 'Space' || k === 'Tab' || k.startsWith('Arrow')) e.preventDefault()
     if (e.repeat) return
     if (menus[k]) {
       if (k !== 'KeyP' || phase === 'playing') open(menus[k])
@@ -824,10 +836,11 @@ async function boot() {
       !e.target.closest('button')
     ) {
       e.preventDefault()
+      if (k !== 'Enter' && k !== 'Space') pressed.add(k)
       start()
-      if (k === 'Enter' || k === 'Space') return
+      return
     }
-    if (phase !== 'playing') return
+    if (!activeInput()) return
     if (k === 'KeyK') return measure()
     if (measuring) return
     if (k === 'Space') jump()
@@ -866,9 +879,11 @@ async function boot() {
       equip([1, 2, 3].find((id) => !marker.missing(id)))
       sound.play('interact')
     }
-    if (k === 'KeyL') {
-      fallbackNotice = false
-      lock()
+    if (k === 'KeyL' && windowed) {
+      pause()
+      windowed = false
+      start()
+      return
     }
     if (k === 'Tab') $('app').classList.add('stats-open')
     if (/^Digit[123]$/.test(k)) equip(+k.slice(-1))
@@ -879,7 +894,6 @@ async function boot() {
   window.addEventListener('keyup', (e) => {
     pressed.delete(e.code)
     if (phase === 'playing' && (e.code === 'AltLeft' || e.code === 'AltRight')) {
-      canvas.style.cursor = 'none'
       mouseInside = false
     }
     if (e.code === 'KeyC') clouds.release()
@@ -888,9 +902,9 @@ async function boot() {
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (phase !== 'playing' || !e.deltaY) return
-      e.preventDefault()
-      if (measuring) return
+      if (!activeInput() || measuring || !e.deltaY || e.metaKey || e.altKey) return
+      if (e.ctrlKey && !pressed.has('ControlLeft') && !pressed.has('ControlRight')) return
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
       if (settings.wheelJump === (e.deltaY > 0 ? 1 : 2)) {
         jump()
         return
@@ -1073,43 +1087,31 @@ async function boot() {
   }
   document.addEventListener('mousemove', (e) => {
     if (phase !== 'playing' || touch) return
-    if (locked) return look(e.movementX, e.movementY)
-    if (e.target !== canvas) {
-      edgeX = edgeY = 0
+    if (mouse.held) return look(e.movementX, e.movementY)
+    if (!windowed) return
+    if (e.target !== canvas || e.altKey) {
       mouseInside = false
       return
     }
-    // In unlocked browsers movementX is not consistently available.
-    // Client coordinates are already CSS pixels, including on Retina.
-    if (!e.altKey) {
-      if (mouseInside) look(e.clientX - pointerX, e.clientY - pointerY)
-      else if (measuring && e.movementX) look(e.movementX, e.movementY)
-    }
+    // Explicit window mode never hides the cursor or adds edge acceleration.
+    if (mouseInside) look(e.clientX - pointerX, e.clientY - pointerY)
     pointerX = e.clientX
     pointerY = e.clientY
     mouseInside = true
-    const edge = (x, n) => Math.max(0, 1 - (n - x) / 18) - Math.max(0, 1 - x / 18)
-    const x = e.altKey || measuring ? 0 : edge(pointerX, innerWidth)
-    const y = e.altKey || measuring ? 0 : edge(pointerY, innerHeight)
-    if (!edgeX && !edgeY && (x || y)) edgeSince = performance.now()
-    edgeX = x
-    edgeY = y
   })
   canvas.addEventListener('mouseleave', () => {
-    edgeX = edgeY = 0
     mouseInside = false
+    if (phase === 'playing' && windowed) pause()
   })
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   // Mouse events report each button independently, even while the other is held.
   canvas.addEventListener('mousedown', (e) => {
-    if (e.sourceCapabilities?.firesTouchEvents) return
+    if (mouse.pending || e.sourceCapabilities?.firesTouchEvents) return
     if (phase === 'lobby' && e.button === 0) {
       touch = false
       if (!terminal(deskAt(e))) start()
       return
     }
-    if (phase !== 'playing') return
-    if (measuring || (!locked && e.altKey)) return
+    if (!activeInput() || measuring || e.altKey || e.metaKey) return
     if (e.button === 2 && (skillsNow.armed || s.slot !== 1)) return pressAction(true)
     if (e.button === 2) {
       motion.inspect = 0
@@ -1121,11 +1123,11 @@ async function boot() {
     pressAction()
   })
   function dragLook(e, id) {
-    if (drag?.id !== id || phase !== 'playing' || locked) return
+    if (drag?.id !== id || !activeInput() || mouse.held) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
     drag.distance += Math.hypot(dx, dy)
-    look(dx, dy, id !== 'mouse')
+    look(dx, dy, true)
     drag.x = e.clientX
     drag.y = e.clientY
   }
@@ -1135,14 +1137,14 @@ async function boot() {
     if (e.button === 0) fireHeld = false
   })
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return
+    if (e.pointerType === 'mouse' || mouse.pending) return
     e.preventDefault()
     if (phase === 'lobby') {
       touch = true
       if (!terminal(deskAt(e))) start()
       return
     }
-    if (phase !== 'playing') return
+    if (!activeInput() || mouse.held) return
     canvas.setPointerCapture(e.pointerId)
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, distance: 0 }
   })
@@ -1206,10 +1208,9 @@ async function boot() {
     const walk = key('ShiftLeft') || key('ShiftRight')
     const boost = skillsNow.dash > 0
     const keySpeed = walk ? 0.24 : 1.52
-    const edgeFactor = edgeX || edgeY ? math.smoothstep(performance.now() - edgeSince, 55, 170) : 0
     turn(
-      (key('ArrowRight') - key('ArrowLeft') + edgeX * 1.15 * edgeFactor) * keySpeed * dt,
-      (key('ArrowDown') - key('ArrowUp') + edgeY * 0.8 * edgeFactor) * keySpeed * dt,
+      (key('ArrowRight') - key('ArrowLeft')) * keySpeed * dt,
+      (key('ArrowDown') - key('ArrowUp')) * keySpeed * dt,
     )
     const scoped = aim && !s.reload && !swapTime && s.slot === 1 && !skillsNow.armed && !skillsNow.lock
     control.adsProgress = transition(control.adsProgress, scoped, dt, 0.16)
@@ -1348,7 +1349,7 @@ async function boot() {
     } else fire(tide.queue ? tide.queue === 'heavy' : heavyHeld)
   }
   function playTo(now) {
-    if (phase !== 'playing' || now <= lastPlay) return
+    if (!activeInput() || now <= lastPlay) return
     const delta = (now - lastPlay) / 1000
     lastPlay = now
     // Long system stalls count against a challenge, but never replay a
