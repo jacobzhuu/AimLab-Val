@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Scene, Vector3 } from 'three'
+import { Box3, Group, Scene, Vector3 } from 'three'
 import { createMarker } from '../src/marker.js'
 import { createViewmodel } from '../src/viewmodel.js'
 import { session, advance, beginReload, shoot, switchSlot, refill } from '../src/training.js'
@@ -52,18 +52,21 @@ test('two devices can be recovered separately at the right floor height', () => 
   assert.equal(marker.near(upper), 0)
 })
 
-test('three avatars and three slots keep finite transforms while swapping, inspecting and casting', () => {
+test('one agent and three slots keep finite transforms while swapping, inspecting and casting', () => {
   const prop = rig()
-  for (let avatar = 0; avatar < 3; avatar++)
+  for (const ability of [0, 1, 2])
     for (let slot = 1; slot <= 3; slot++) {
       for (let frame = 0; frame <= 20; frame++) {
         const t = frame / 20
         const motion = {
-          avatar,
+          storm: ability === 2 ? 1 : 0,
+          blades: 5,
+          volley: t,
+          swing: t,
           slot,
           swap: Math.sin(Math.PI * t),
           inspect: t,
-          ability: 1 - t,
+          ability: ability === 1 ? 1 - t : 0,
           recoil: t,
           reload: t,
           moving: 1,
@@ -103,4 +106,45 @@ test('charge is deducted from the selected reserve only after a successful refil
   advance(s, refill)
   assert.equal(s.ammo, 25)
   assert.equal(s.reserve[0], 50)
+})
+
+test('three equipment previews follow independent model overrides and restore separately', () => {
+  const prop = rig()
+  const originals = prop.equipped()
+  assert.deepEqual(
+    originals.map((item) => item.name),
+    ['Garnet', 'Solstice', 'Tide'],
+  )
+  const slots = ['prop', 'side', 'melee']
+  const imported = slots.map(() => new Group())
+  slots.forEach((slot, i) => prop.setCustom(imported[i], slot))
+  for (const i of [1, 0, 2]) {
+    prop.equipped().forEach((obj, j) => assert.equal(obj, imported[j] ?? originals[j]))
+    prop.setCustom(null, slots[i])
+    imported[i] = null
+    assert.equal(prop.equipped()[i], originals[i])
+  }
+})
+test('blade display follows remaining charges independently of stowed equipment', () => {
+  const prop = rig()
+  const sky = prop.group.getObjectByName('free pose')
+  const blades = sky.getObjectByName('Blade Storm')
+  for (const slot of [1, 2, 3]) {
+    for (const n of [5, 4, 3, 2, 1, 5]) {
+      prop.update(1 / 60, 1, { slot, storm: 1, blades: n, volley: 0 })
+      assert.ok(sky.visible && blades.visible)
+      assert.equal(blades.children.filter((x) => x.visible).length, n)
+      const shown = new Set()
+      prop.group.traverseVisible((o) => shown.add(o))
+      assert.ok(prop.equipped().every((o) => !shown.has(o)))
+    }
+    prop.update(1 / 60, 1, { slot, storm: 0, blades: 0, volley: 0 })
+    assert.equal(sky.visible, slot === 3)
+    const restored = new Set()
+    prop.group.traverseVisible((o) => restored.add(o))
+    assert.deepEqual(
+      prop.equipped().map((o) => restored.has(o)),
+      [slot === 1, slot === 2, slot === 3],
+    )
+  }
 })

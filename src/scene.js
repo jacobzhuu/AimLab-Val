@@ -43,7 +43,7 @@ export function createScene(canvas) {
   hall.add(ambient, cyan)
   const arena = createArena(hall)
   let customMap,
-    customProp,
+    customProp = {},
     hover = ''
   function replace(role, model) {
     if (role === 'map') {
@@ -54,9 +54,9 @@ export function createScene(canvas) {
       hover = ''
       return
     }
-    prop.setCustom(model)
-    if (customProp) disposeLocalModel(customProp)
-    customProp = model
+    prop.setCustom(model, role)
+    if (customProp[role]) disposeLocalModel(customProp[role])
+    customProp[role] = model
   }
   function target(point) {
     hover = customMap ? '' : arena.interact(camera, point)
@@ -96,7 +96,7 @@ export function createScene(canvas) {
   resize()
   window.addEventListener('resize', () => resize())
   function render(dt, time, motion) {
-    const fov = verticalFov(camera.aspect, motion.ads, motion.focus)
+    const fov = verticalFov(camera.aspect, motion.ads, motion.focus) + 6 * (motion.wind || 0)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
@@ -109,5 +109,54 @@ export function createScene(canvas) {
     renderer.clearDepth()
     renderer.render(hands, handsCamera)
   }
-  return { scene, camera, renderer, render, prop, resize, replace, target, refresh, worldMesh: hall }
+  // Reuse the active geometry, including local replacements, for the menu.
+  // Draw into an offscreen target only when the loadout panel changes.
+  function preview(canvases) {
+    if (!canvases.length) return
+    const showroom = new T.Scene()
+    const eye = new T.OrthographicCamera(-2, 2, 0.7, -0.7, 0.1, 30)
+    eye.position.set(0, 0, 8)
+    showroom.add(key.clone(), rim.clone(), new T.HemisphereLight(0xeaf5ff, 0xd7ad98, 1.9))
+    const w = 440,
+      h = 154
+    const rt = new T.WebGLRenderTarget(w, h, { samples: 0 })
+    rt.texture.colorSpace = T.SRGBColorSpace
+    const pixels = new Uint8Array(w * h * 4)
+    const before = renderer.getRenderTarget()
+    const prevColor = renderer.getClearColor(new T.Color()),
+      alpha = renderer.getClearAlpha()
+    renderer.setRenderTarget(rt)
+    renderer.setClearColor(0x000000, 0)
+    try {
+      prop.equipped().forEach((source, i) => {
+        const canvas = canvases[i]
+        const asset = source.clone()
+        asset.visible = true
+        asset.position.set(0, 0, 0)
+        asset.rotation.set(0.09, i === 2 ? 1.4 : 1.33, i === 2 ? -0.11 : -0.04, 'ZXY')
+        const box = new T.Box3().setFromObject(asset, true)
+        const size = box.getSize(new T.Vector3())
+        const scale = Math.min(3.74 / size.x, 1.29 / size.y)
+        asset.scale.setScalar(scale)
+        asset.position.copy(box.getCenter(new T.Vector3())).multiplyScalar(-scale)
+        showroom.add(asset)
+        renderer.clear()
+        renderer.render(showroom, eye)
+        renderer.readRenderTargetPixels(rt, 0, 0, w, h, pixels)
+        canvas.width = w
+        canvas.height = h
+        const c = canvas.getContext('2d')
+        const img = c.createImageData(w, h)
+        for (let y = 0; y < h; y++)
+          img.data.set(pixels.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4)
+        c.putImageData(img, 0, 0)
+        showroom.remove(asset)
+      })
+    } finally {
+      renderer.setRenderTarget(before)
+      renderer.setClearColor(prevColor, alpha)
+      rt.dispose()
+    }
+  }
+  return { scene, camera, renderer, render, prop, resize, replace, target, refresh, preview, worldMesh: hall }
 }

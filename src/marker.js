@@ -4,7 +4,7 @@ import * as T from 'three'
 // prop has its own transform, so there is no second animation or material load.
 export function createMarker(scene, prop) {
   const ring = new T.RingGeometry(0.25, 0.27, 6)
-  const source = [prop.group.getObjectByName('VESPER 7'), prop.group.getObjectByName('ARC 2')]
+  const source = [prop.group.getObjectByName('Garnet'), prop.group.getObjectByName('Solstice')]
   const drops = source.map((part, i) => {
     const group = new T.Group()
     group.visible = false

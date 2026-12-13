@@ -5,21 +5,24 @@ import * as THREE from 'three'
 function paint(red, yellow, intensity = 1) {
   return [red, yellow].map((hex) => new THREE.Color(hex).multiplyScalar(intensity))
 }
-const black = paint(0x10151d, 0x0e1621)
-const ink = paint(0x192d38, 0x202b37)
-const steel = paint(0x39515a, 0x475966)
-const edge = paint(0x667d82, 0x718693)
-const silver = paint(0xa0acaa, 0x96a9ad)
-const stone = paint(0xe5e4d9, 0x576e76)
-const crown = paint(0x39515a, 0xfff6c4)
-const cheek = paint(0xa0acaa, 0xcfd6c4)
-const shoulder = paint(0xe5e4d9, 0xaaa633)
-const red = paint(0x9e182e, 0x595a3b)
+const black = paint(0x10151d, 0x090914)
+const ink = paint(0x192d38, 0x171b27)
+const steel = paint(0x39515a, 0x303241)
+const edge = paint(0x667d82, 0x576574)
+const silver = paint(0xa0acaa, 0x635877)
+const stone = paint(0xe5e4d9, 0x483560)
+const crown = paint(0x39515a, 0xffeddc)
+const cheek = paint(0xa0acaa, 0xe2d6e8)
+const shoulder = paint(0xe5e4d9, 0xceba44)
+const red = paint(0x9e182e, 0x372e48)
 const hot = paint(0xfa2440, 0xfff923)
 const lamp = paint(0xff202e, 0xffd629, 2)
 const core = paint(0xff9a7b, 0xffef9e, 3)
 for (const plate of [crown, cheek, shoulder]) plate[1].multiplyScalar(1.38)
 hot[1].multiplyScalar(1.6)
+const mask = paint(0x332631, 0xe9c7e3, 1.36)
+const optic = paint(0xff8082, 0xfff8e9, 2.35)
+const jointAccent = paint(0x931933, 0x574d65)
 const violet = new Map(
   [
     [black, 0x11131c],
@@ -28,6 +31,9 @@ const violet = new Map(
     [edge, 0x696485],
     [silver, 0x9893b4],
     [stone, 0x403e54],
+    [mask, 0xd6caff],
+    [optic, 0xf9d4ff],
+    [jointAccent, 0x674681],
     [crown, 0x9998aa],
     [cheek, 0x66637b],
     [shoulder, 0x534389],
@@ -60,7 +66,7 @@ finish.onBeforeCompile = (shader) => {
     float grainCoord = dot(platePosition, vec3(14., 278., 32.));
     float grain = sin(grainCoord) * sin(grainCoord * 0.57 + 0.4);
     outgoingLight *= 1.0 + 0.12 * grain * (1.0 - smoothstep(.3, 2., fwidth(grainCoord)));
-    outgoingLight += rimColor * .19 * grazing * grazing * grazing;
+    outgoingLight += rimColor * .12 * grazing * grazing * grazing;
     if (diffuseColor.r > 1.5) outgoingLight = diffuseColor.rgb;
     #include <opaque_fragment>
   `,
@@ -82,7 +88,7 @@ const outline = new THREE.ShaderMaterial({
       dir *= inversesqrt(max(0.18, dot(dir, dir)));
       vec2 scale = vec2(projectionMatrix[0].x / projectionMatrix[1].y, 1.0);
       gl_Position = projectionMatrix * p;
-      gl_Position.xy += dir * scale * gl_Position.w * 0.0024;
+      gl_Position.xy += dir * scale * gl_Position.w * 0.00145;
       p.z -= length(modelViewMatrix[0].xyz) * 0.72;
       vec4 back = projectionMatrix * p;
       gl_Position.z = back.z * gl_Position.w / back.w;
@@ -352,6 +358,62 @@ function helmet() {
       )
     }
   }
+  // Wide pearl faceplate with an inset lavender lens and slender temples.
+  shell(
+    mask,
+    [2.029, 0.074, 0.04, 0, 0.198],
+    [2.091, 0.158, 0.07, 0, 0.198],
+    [2.197, 0.248, 0.069, 0, 0.182],
+    [2.263, 0.219, 0.059, 0, 0.166],
+  )
+  for (const k of [-1, 1]) {
+    panel(
+      cheek,
+      0.232,
+      [
+        [0, 2.088],
+        [0.005, 2.145],
+        [0.092, 2.175],
+        [0.059, 2.089],
+        [0.017, 2.053],
+      ],
+      k,
+    )
+    panel(
+      stone,
+      0.236,
+      [
+        [0.008, 2.19],
+        [0.099, 2.215],
+        [0.084, 2.164],
+        [0.023, 2.139],
+      ],
+      k,
+    )
+    panel(
+      optic,
+      0.238,
+      [
+        [0.019, 2.174],
+        [0.089, 2.198],
+        [0.065, 2.166],
+        [0.024, 2.158],
+      ],
+      k,
+    )
+    shell(
+      crown,
+      [2.15, 0.024, 0.12, 0.12 * k, 0.08],
+      [2.24, 0.042, 0.157, 0.13 * k, 0.07],
+      [2.314, 0.016, 0.088, 0.095 * k, 0.034],
+    )
+  }
+  panel(optic, 0.225, [
+    [0, 2.262],
+    [0.03, 2.221],
+    [0, 2.199],
+    [-0.03, 2.221],
+  ])
   return finishGeometry(0, 1.976, 0)
 }
 
@@ -464,17 +526,54 @@ function chassis() {
       s,
     )
   }
-  shell(
-    black,
-    [1.533, 0.03, 0.053, 0, 0.151],
-    [1.717, 0.08, 0.066, 0, 0.173],
-    [1.795, 0.064, 0.061, 0, 0.14],
-  )
+  shell(black, [1.533, 0.03, 0.053, 0, 0.151], [1.717, 0.08, 0.066, 0, 0.173], [1.795, 0.064, 0.061, 0, 0.14])
   panel(lamp, 0.211, [
     [-0.017, 1.737],
     [0.017, 1.737],
     [0.011, 1.657],
     [-0.011, 1.657],
+  ])
+  for (const k of [-1, 1]) {
+    panel(
+      ink,
+      0.205,
+      [
+        [0.02, 1.673],
+        [0.211, 1.71],
+        [0.119, 1.546],
+        [0.03, 1.544],
+      ],
+      k,
+    )
+    panel(
+      stone,
+      0.208,
+      [
+        [0.024, 1.662],
+        [0.166, 1.688],
+        [0.101, 1.578],
+        [0.017, 1.538],
+      ],
+      k,
+    )
+    panel(
+      silver,
+      0.21,
+      [
+        [0.025, 1.624],
+        [0.125, 1.658],
+        [0.087, 1.627],
+        [0.031, 1.592],
+      ],
+      k,
+    )
+  }
+  shell(stone, [1.027, 0.121, 0.046, 0, 0.13], [1.144, 0.2, 0.058, 0, 0.139], [1.189, 0.18, 0.036, 0, 0.14])
+  panel(jointAccent, 0.168, [
+    [-0.062, 1.145],
+    [0, 1.175],
+    [0.064, 1.145],
+    [0, 1.06],
   ])
   return finishGeometry(0, 1.115, 0)
 }
@@ -588,6 +687,41 @@ function arm() {
     [0.6, 0.062, 0.062],
     [1, 0.043, 0.043],
   )
+  // Raised triangular shoulder plates, dark recess and double yellow rim.
+  shell(
+    ink,
+    [1.643, 0.172, 0.237, 0.391, 0.038],
+    [1.8, 0.178, 0.272, 0.38, 0.031],
+    [1.872, 0.115, 0.203, 0.365, 0.028],
+    [1.924, 0.053, 0.119, 0.35, 0.017],
+  )
+  shell(
+    shoulder,
+    [1.779, 0.211, 0.298, 0.376, 0.024],
+    [1.89, 0.16, 0.226, 0.36, 0.022],
+    [1.955, 0.046, 0.099, 0.349, 0.011],
+  )
+  panel(black, 0.18, [
+    [0.299, 1.765],
+    [0.397, 1.869],
+    [0.467, 1.775],
+    [0.407, 1.705],
+  ])
+  panel(hot, 0.182, [
+    [0.314, 1.759],
+    [0.391, 1.866],
+    [0.468, 1.778],
+    [0.39, 1.826],
+  ])
+  panel(hot, 0.183, [
+    [0.345, 1.759],
+    [0.391, 1.803],
+    [0.437, 1.762],
+    [0.39, 1.777],
+  ])
+  hub(black, 0.406, 1.721, 0.034, 0.099, 0.128)
+  hub(jointAccent, 0.477, 1.721, 0.034, 0.072, 0.02)
+  hub(hot, 0.492, 1.721, 0.034, 0.036, 0.017)
   return finishGeometry(0.318, 1.762, 0)
 }
 
@@ -630,7 +764,7 @@ function thigh() {
     [0.826, 0.046, 0.083, 0.081, 0.015],
   )
   limb(red, joint, hip, [0.208, 0.172, 0.192, 0, 0.008], [0.285, 0.173, 0.197, 0, 0.008])
-  limb(hot, joint, hip, [0.373, 0.027, 0.066, 0.097, 0.031], [0.69, 0.036, 0.088, 0.102, 0.03])
+  limb(jointAccent, joint, hip, [0.373, 0.027, 0.066, 0.097, 0.031], [0.69, 0.036, 0.088, 0.102, 0.03])
   return finishGeometry(...hip)
 }
 
@@ -699,6 +833,26 @@ function shin() {
     [0.051, 0.169, 0.062, 0.304, 0.164],
     [0.082, 0.138, 0.056, 0.3, 0.149],
   )
+  for (const k of [-1, 1]) {
+    shell(
+      ink,
+      [0.478, 0.038, 0.129, 0.228 + 0.078 * k, 0.083],
+      [0.577, 0.049, 0.177, 0.203 + 0.087 * k, 0.078],
+      [0.67, 0.024, 0.144, 0.195 + 0.077 * k, 0.072],
+    )
+  }
+  shell(
+    ink,
+    [0.178, 0.065, 0.055, 0.271, 0.047],
+    [0.421, 0.157, 0.099, 0.237, 0.08],
+    [0.479, 0.109, 0.071, 0.226, 0.081],
+  )
+  shell(
+    jointAccent,
+    [0.205, 0.03, 0.026, 0.27, 0.083],
+    [0.413, 0.052, 0.037, 0.238, 0.131],
+    [0.441, 0.032, 0.031, 0.235, 0.125],
+  )
   return finishGeometry(...joint)
 }
 
@@ -751,6 +905,9 @@ export function createBot(index = 0) {
   group.add(pose)
   const body = attach(pose, parts.body, 'body', 0, 1.115, 0)
   const head = attach(body, parts.head, 'head', 0, 0.861, 0)
+  body.scale.x = 0.95
+  head.scale.set(1.02, 0.96, 1)
+
   const limbs = [-1, 1].map((side) => {
     const arm = attach(body, parts.arm, 'body', side * 0.318, 0.647, 0, side)
     const thigh = attach(pose, parts.thigh, 'leg', side * 0.119, 1.115, -0.016, side)
@@ -777,19 +934,19 @@ export function createBot(index = 0) {
     body.position.y = 1.115 + 0.006 * breath - running * (0.029 + 0.014 * Math.cos(2 * gait))
     body.rotation.x = 0.045 + 0.011 * breath - 0.13 * reaction + 0.085 * settle
     body.rotation.z = -0.063 * motion + transfer + lead * 0.038 * reaction
-    body.rotation.y = 0.145 * lead * stanceBias + Math.sin(elapsed * 1.35 + offset) * 0.028 - 0.16 * motion
+    body.rotation.y = 0.235 * lead * stanceBias + Math.sin(elapsed * 1.35 + offset) * 0.028 - 0.16 * motion
     head.rotation.x = -0.013 * breath - 0.048 * reaction
     head.rotation.y = -0.74 * body.rotation.y + Math.sin(elapsed * 0.97 + offset) * 0.076
     head.rotation.z = -0.8 * body.rotation.z
     for (const { arm, thigh, shin, side } of limbs) {
       const lift = running * Math.max(0, Math.cos(gait) * side)
       const stance = side * lead
-      arm.rotation.x = 0.064 + 0.134 * stance * stanceBias + 0.024 * breath - 0.146 * lift - 0.16 * reaction
-      arm.rotation.z = side * (0.006 + 0.014 * breath + 0.165 * settle) + 0.075 * motion * sway
-      arm.rotation.y = 0.064 * lead + 0.046 * motion * sway
-      thigh.rotation.z = side * (0.225 * motion * sway - 0.018 * running)
-      thigh.rotation.x = 0.145 * stance * stanceBias - 0.13 * running - 0.32 * lift
-      shin.rotation.x = -0.095 * stance + 0.26 * running + 0.58 * lift
+      arm.rotation.x = -0.59 + 0.075 * stance * stanceBias + 0.024 * breath - 0.146 * lift - 0.16 * reaction
+      arm.rotation.z = side * (-0.04 + 0.014 * breath + 0.165 * settle) + 0.075 * motion * sway
+      arm.rotation.y = -side * 0.174 - 0.078 * lead + 0.046 * motion * sway
+      thigh.rotation.z = side * (0.225 * motion * sway - 0.018 * running + 0.026 - 0.052 * stance)
+      thigh.rotation.x = -0.092 + 0.22 * stance * stanceBias - 0.13 * running - 0.32 * lift
+      shin.rotation.x = 0.161 - 0.124 * stance + 0.26 * running + 0.58 * lift
       shin.rotation.z = -0.62 * thigh.rotation.z
       plantFoot(thigh, shin, side, 0.078 * lift)
     }

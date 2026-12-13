@@ -54,7 +54,7 @@ function effects(scene, camera) {
   dust.renderOrder = 1
   shards.renderOrder = 2
   const ember = [0xff9c34, 0xffed8e, 0xfff4ca, 0xff722e].map((c) => new T.Color(c))
-  const flake = [0xf74434, 0xff5842, 0x89effa, 0xff9c40, 0xe73430].map((c) => new T.Color(c))
+  const flake = [0xf74434, 0xff5842, 0xffce38, 0xff9c40, 0xe73430].map((c) => new T.Color(c))
   const smoke = new T.Color(0x99a7b1)
   const dummy = new T.Object3D()
   const axis = new T.Vector3()
@@ -70,8 +70,8 @@ function effects(scene, camera) {
           mesh: bloom,
           color: i === 0 ? white : amber,
           t: 0,
-          life: i === 0 ? 0.12 : 0.19,
-          width: i === 0 ? 1.25 : 0.74,
+          life: i === 0 ? 0.15 : 0.23,
+          width: i === 0 ? 1.47 : 1.08,
         })
       }
     }
@@ -495,7 +495,14 @@ export function createField(scene, camera, worldMesh) {
     }
     return points
   }
-  function cast(dx = 0, dy = 0) {
+  const smokeRay = new T.Raycaster()
+  function trace(origin, direction, distance) {
+    smokeRay.set(origin, direction)
+    smokeRay.far = distance
+    return smokeRay.intersectObjects(map ? mapMeshes : hallMeshes, false)[0]
+  }
+  function cast(dx = 0, dy = 0, maxDistance = 49) {
+    ray.far = maxDistance
     camera.updateMatrixWorld()
     ray.setFromCamera(center.set(dx, dy), camera)
     const hits = []
@@ -505,7 +512,7 @@ export function createField(scene, camera, worldMesh) {
       ray.intersectObjects(b.hitboxes, false, hits)
     }
     const hit = hits[0]
-    ray.far = hit?.distance ?? 49
+    ray.far = hit?.distance ?? maxDistance
     contact = ray.intersectObjects(map ? mapMeshes : hallMeshes, false)[0]
     ray.far = Infinity
     if (contact || !hit) return
@@ -528,6 +535,7 @@ export function createField(scene, camera, worldMesh) {
     reset,
     update,
     obstacles,
+    trace,
     cast,
     spawn,
     impact,

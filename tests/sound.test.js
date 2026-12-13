@@ -76,7 +76,7 @@ function fixture(t) {
 test('synthesised cues are finite and cached, with distinct training tools and floor surfaces', (t) => {
   const { sound, sources, shapers } = fixture(t)
   const names =
-    'hit head down reload ready jump click start pause last end swap inspect interact pulseScan focus return boost checkpoint'
+    'hit head down reload ready jump click start pause last end swap inspect interact cloud lift gust storm wind blade slash checkpoint'
   for (const name of names.split(' ')) sound.play(name)
   for (const slot of [1, 2, 3]) sound.play('pulse', { slot })
   for (const surface of ['stone', 'wood', 'tile']) {

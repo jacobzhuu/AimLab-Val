@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createGrove } from './grove.js'
 import { addPrisms } from './prism.js'
 import { createFieldKit } from './fieldKit.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -1579,7 +1580,12 @@ export function createViewmodel() {
   const ivory = new THREE.Group()
   ivory.visible = false
   carrier.add(ivory)
-  let white = false
+  const grove = new THREE.Group()
+  grove.name = 'Garnet'
+  carrier.add(grove)
+  const animateGrove = createGrove(grove, buildPart, paint)
+  let white = false,
+    skin = 0
   const connector = buildPart(carrier, paint, ({ box }) => {
     box(shadow, 0, -131, 66, 92, 184, 96, 22)
     box(slate, 0, -218, 66, 96, 16, 98, 5)
@@ -1590,17 +1596,21 @@ export function createViewmodel() {
     custom = null
 
   function setIvory(enabled) {
-    white = Boolean(enabled)
+    skin = Number(enabled)
+    white = skin === 1
     if (white && !ivory.children.length) makeIvory(ivory, paint, glow)
     ivory.visible = white && !custom
     connector.visible = !custom
-    shell.visible = !white && !custom
+    shell.visible = skin === 2 && !custom
+    grove.visible = skin === 0 && !custom
   }
 
-  function setCustom(model) {
+  setIvory(0)
+  function setCustom(model, role = 'prop') {
+    if (role !== 'prop') return poseKit.setCustom(role, model)
     if (custom) carrier.remove(custom)
     custom = model
-    setIvory(white)
+    setIvory(skin)
     if (model) carrier.add(model)
   }
 
@@ -1623,7 +1633,7 @@ export function createViewmodel() {
     const compact = slot === 2,
       relay = slot === 3
     const ads = relay ? 0 : (motion.ads ?? 0)
-    carrier.visible = slot === 1
+    carrier.visible = slot === 1 && !(motion.storm > 0.02 && motion.blades)
     pulse.setOrigin(compact || !ivory.visible ? 0 : -46, compact ? -405 : -970)
     const mark = (ivory.visible ? ivory : shell).userData.wordmark
     mark.repeat.x = left ? -1 : 1
@@ -1639,9 +1649,10 @@ export function createViewmodel() {
     const sway = idle * (1 - examine) * (1 - swap)
     // Preserve the original centered view while giving each tool a distinct
     // idle balance. A swap travels below the frame before changing silhouette.
-    const star = carrier.visible && shell.visible
+    const star = carrier.visible && (shell.visible || grove.visible)
+    const isGrove = star && grove.visible
     group.position.set(
-      (relay ? 0.323 : compact ? 0.342 : star ? 0.36 : 0.374) * idle +
+      (relay ? 0.323 : compact ? 0.342 : isGrove ? 0.359 : star ? 0.36 : 0.374) * idle +
         bob * sin(phase) * 0.009 -
         0.05 * tilt -
         0.032 * sprint -
@@ -1649,7 +1660,7 @@ export function createViewmodel() {
         swayX * sway * 0.011 +
         0.065 * ability +
         0.067 * swap,
-      (relay ? -0.158 : compact ? -0.181 : star ? -0.213 : -0.236) * idle -
+      (relay ? -0.158 : compact ? -0.181 : isGrove ? -0.222 : star ? -0.213 : -0.236) * idle -
         (compact ? 0.138 : 0.174) * ads +
         idle * (cos(elapsed * 2) * 0.0018 + bob * cos(2 * phase) * 0.005) -
         0.014 * airborne +
@@ -1661,7 +1672,7 @@ export function createViewmodel() {
         0.56 * swap -
         0.108 * ability +
         swayY * sway * 0.01,
-      (relay ? -0.802 : compact ? -0.753 : star ? -0.63 : -0.68) * idle -
+      (relay ? -0.802 : compact ? -0.753 : isGrove ? -0.722 : star ? -0.63 : -0.68) * idle -
         (compact ? 0.536 : 0.547) * ads +
         0.043 * recoil +
         0.026 * tilt -
@@ -1702,9 +1713,11 @@ export function createViewmodel() {
     poseKit(elapsed, motion, examine, roll, reach, seat, phase, ivory.visible)
     setCharge(reload > 0 ? smoothstep(reload, 0.25, 0.84) : charge)
     if (carrier.visible && shell.visible) lit(elapsed, recoil)
+    if (isGrove) animateGrove(elapsed, recoil, examine, charge)
     pulse.update(dt)
     glow.color.setScalar(1 + 0.05 * cos(elapsed * 3) + recoil * 0.6 - 0.52 * reach)
   }
   update(0, 0)
-  return { group, update, fire: pulse.trigger, setCustom, setIvory }
+  const equipped = () => [custom || [grove, ivory, shell][skin], ...poseKit.getKit()]
+  return { group, update, fire: pulse.trigger, setCustom, setIvory, equipped }
 }

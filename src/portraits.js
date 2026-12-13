@@ -1,24 +1,6 @@
-// Original helmet silhouettes. These are rendered at both badge and roster size.
-const shell = [
-  '<path fill="#285765" d="M8 29 6 12 14 17 24 5 45 5 55 21 45 40Z"/><path fill="#d7fff4" d="M10 23 21 9 42 6 49 12 27 14 20 26Z"/><path fill="currentColor" d="m13 23 19-11 12 2-9 4-15 9Z"/>',
-  '<path fill="#5b2f27" d="M5 25 16 7 26 9 33 2 43 11 50 9 54 27 35 41 13 44Z"/><path fill="currentColor" d="m11 29 5-18 9 2 6-9 4 11 11-5-3 8-13 5Z"/><path fill="#ffdda7" d="m27 20 10-8-4 7 12-5-7 8Z"/>',
-  '<path fill="#473272" d="M8 35 3 15 17 21 18 5 30 12 48 5 45 15 53 16 55 35 28 46Z"/><path fill="currentColor" d="M10 18 16 25 23 7 26 20 47 8 38 22 19 37Z"/><path fill="#dfd7ff" d="M29 22 44 13 37 21 51 19 40 26Z"/>',
-]
-export function portrait(i) {
-  return `<svg viewBox="0 0 64 64" aria-hidden="true">
-  <path d="M0 0H64V64H0Z" fill="#274050"/>
-  <path d="M0 0H64L0 54Z" fill="currentColor" opacity=".48"/>
-  <path d="M64 26V64H7Z" fill="currentColor" opacity=".25"/>
-  <path fill="#101b2f" d="M0 64 3 57 19 48 23 30 41 31 44 52 61 64Z"/>
-  <path fill="currentColor" d="M3 58 16 51 38 64H14Z"/>
-  ${shell[i]}
-  <path fill="#101e2a" d="M12 28 27 19 49 17 55 25 54 33 48 36 49 46 42 54 32 53 16 41Z"/>
-  <path fill="#83afbe" d="M18 27 32 19 49 18 54 26 43 23 27 28Z"/>
-  <path fill="currentColor" d="M25 31 40 26 54 26 51 30 37 35Z"/>
-  <path fill="white" d="M38 29 54 26 48 30 40 31Z"/>
-  <path fill="#41667a" d="M23 36 36 40 48 35 44 46 38 52 30 47Z"/>
-  <path fill="#13293b" d="M30 39 39 45 46 40 42 49 36 48Z"/>
-  <path fill="currentColor" d="M12 35 19 28 26 35 20 45 12 44Z"/>
-  <path fill="#214352" d="M14 37 21 32 23 36 19 41 15 41Z"/>
-  <path fill="#b9d9dc" d="m16 44 5 1 10 10-6-2Z"/></svg>`
+// Cropped HUD badge from the supplied 1280 x 720 practice clip, frame at 6.5 s.
+const badge =
+  'data:image/png;base64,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'
+export function portrait() {
+  return '<img src="' + badge + '" width="26" height="26" alt="捷风">'
 }

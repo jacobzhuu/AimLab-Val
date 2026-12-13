@@ -1,9 +1,11 @@
 const drawings = {
   energy: '<path d="M4 5L12 2L20 5V13Q20 18 12 22Q4 18 4 13Z"/>',
-  scan: '<path d="M12 2Q4 6 4 13a8 8 0 1016 0Q20 6 12 2Z"/><path stroke="none" fill="currentColor" d="M6 15q5-7 12-5-3 1-4 4t-8 1Z"/>',
-  focus: '<path d="M3 13l9-10 9 10M5 18l7-8 7 8M10 21l2-3 2 3"/>',
-  return: '<path stroke="none" fill="currentColor" d="M1 10h13L9 4l4-1 10 9-10 9-4-1 5-6H1l4-2Z"/>',
-  speed: '<path d="m3 6 5 8-1-6m14-2-5 8 1-6M12 2v13M4 18h16m-14 3h12"/>',
+  cloud:
+    '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22M9 5c-7 7-2 15 5 13-4-2-4-4-3-7 2-2 1-4-2-6m4 1c3 3 1 5 0 7-1 3 1 5 4 4 6-6 0-11-4-11"/>',
+  lift: '<path fill="currentColor" stroke="none" d="M2 10 12 0 22 10V15L12 5 2 15ZM4 17 12 9 20 17V22L12 14 4 22ZM10 24V20L12 18 14 20V24L12 22Z"/>',
+  gust: '<path fill="currentColor" stroke="none" d="M0 10H15L10 5H7V3H14L24 12 14 21H7V19H10L15 14H0L4 12ZM3 6H9L11 8H3ZM3 16H11L9 18H3Z"/>',
+  storm:
+    '<path fill="currentColor" stroke="none" d="M12 0 14 10 12 14 10 10ZM1 4 7 11 7 15 4 13ZM23 4 20 13 17 15 17 11Z"/><path stroke-width="1.3" d="M12 16v6M7 16l3 5m7-5-3 5"/><g stroke-width="1.2"><circle cx="12" cy="16" r="1.5"/><circle cx="8" cy="17" r="1.2"/><circle cx="16" cy="17" r="1.2"/></g>',
   logo: '<path fill="currentColor" stroke="none" d="M0 26 21 0l5.5 6.8L11 26zm14.6 0L28.7 8.7 43.2 26H32.6l-4-5-4 5zm19.9-15.3L39 5l11.6 14.4H42z"/>',
   target:
     '<circle cx="12" cy="12" r="8.3"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>',
@@ -29,8 +31,7 @@ const drawings = {
   reload: '<path d="M20 8a9 9 0 1 0 0 8M15 8h5V3"/>',
   aim: '<circle cx="12" cy="12" r="8"/><path d="M12 1v8m0 6v8M1 12h8m6 0h8"/>',
   jump: '<path d="m4 11 8-8 8 8m-8-8v16M4 22h16"/>',
-  trophy:
-    '<path d="M7 3h10v6a5 5 0 1 1-10 0zM7 5H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4m-5 3v6m-5 0h10"/>',
+  trophy: '<path d="M7 3h10v6a5 5 0 1 1-10 0zM7 5H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4m-5 3v6m-5 0h10"/>',
 }
 export const icon = (key, cls = '') =>
   `<svg class="${cls}" viewBox="0 0 ${key === 'logo' ? '51 26' : '24 24'}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">${drawings[key]}</svg>`

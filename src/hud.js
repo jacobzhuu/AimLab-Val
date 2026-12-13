@@ -1,7 +1,6 @@
-import { Vector3 } from 'three'
 import { portrait } from './portraits.js'
 import { icon } from './icons.js'
-import { skills, active } from './controller.js'
+import { skills, active, dashWindow } from './controller.js'
 import {
   devices,
   practice,
@@ -56,32 +55,28 @@ const helpers = [
   ['Ctrl', '下蹲'],
   ['Space', '跳跃'],
   ['左键', '发射'],
-  ['右键', '瞄准'],
+  ['右键', '开镜 / 特殊动作'],
   ['Y', '检视'],
   ['R', '重新装填'],
   ['1 2 3', '切换装备'],
   ['G', '放下装备'],
   ['F', '交互 / 拾取'],
-  ['E', '返回控制台'],
+  ['T', '返回控制台'],
+  ['C Q E X', '捷风技能'],
   ['M', '地图'],
   ['B', '装备'],
-  ['F2', '角色'],
+  ['F2', '捷风技能'],
   ['F3', '靶场设置'],
   ['O', '偏好设置'],
   ['Tab', '查看成绩'],
   ['L', '锁定鼠标'],
   ['Esc', '暂停'],
 ]
-const avatars = [
-  ['澜', '海蓝 · 潜水腕表', '#59ffe1'],
-  ['焰', '日落橙 · 编绳', '#ffa46c'],
-  ['弦', '星紫 · 光环', '#c8a0ff'],
-]
 const cross = '<i></i><i></i><i></i><i></i>'
 const hudTemplate = `
 <div id="shade"></div>
 <section id="hud" aria-label="训练面板">
-  <div id="focusTint"></div>
+  
   <div class="performance">客户端 FPS　<span id="fps">—</span>　<span id="inputState"></span></div>
   <div class="ribbon">
     <div class="teal"><span id="portrait"></span><b id="countWin">0</b></div>
@@ -96,7 +91,8 @@ const hudTemplate = `
       <span>无限弹药 <b id="infinite"></b></span>
       <span id="configure">按 F3 更改设置</span>
     </button>
-    <button class="shortcut" data-action="agent">按 <kbd>F2</kbd> 更换角色</button>
+    <button class="shortcut" data-action="agent">按 <kbd>F2</kbd> 捷风技能</button>
+    <button class="shortcut" id="gearMenu" data-action="loadout">按 <kbd>B</kbd> 装备选择</button>
     <button class="shortcut" id="go" data-action="start" aria-label="进入靶场"><kbd>↵</kbd> 进入靶场</button>
   </div>
   <div class="score">
@@ -108,7 +104,7 @@ const hudTemplate = `
   <div class="tools">
    ${btn('sound', 'sound', '静音')}${btn('settings', 'settings', '偏好设置')}${btn('full', 'expand', '全屏')}${btn('pause', 'pause', '暂停')}
   </div>
-  <div id="scan" hidden>${'<i></i>'.repeat(10)}</div>
+  <div id="windHint" hidden></div><div id="windFx"></div><div id="trail"></div>
   <div class="center">
     <svg id="brackets" viewBox="0 0 120 90" fill="none" aria-hidden="true"><path d="M53 3H34L4 17V73L34 87H53M67 3H86L116 17V73L86 87H67" stroke="white" stroke-width="1.6"/><circle cx="60" cy="45" r="1.35" fill="var(--cross)"/></svg>
     <div id="crosshair" class="reticle">${cross}</div>
@@ -124,7 +120,7 @@ const hudTemplate = `
       ${skills
         .map(
           ({ key, icon: ico, name }, i) =>
-            `<button title="${name}" aria-label="${name}" data-ability="${i}">${icon(ico)}<i></i><small>${key}</small></button>`,
+            `<button title="${name}" aria-label="${name}" data-ability="${i}">${icon(ico)}<i></i><em></em><small>${key}</small></button>`,
         )
         .join('')}
     </div>
@@ -133,7 +129,7 @@ const hudTemplate = `
   <div id="slots">${devices
     .slice()
     .reverse()
-    .map((d) => `<div data-index="${d.id}">${d.name}<b>${d.id}</b></div>`)
+    .map((d) => `<div data-index="${d.id}"><span>${d.name}</span><b>${d.id}</b></div>`)
     .join('')}</div>
   <div id="caption"></div>
   <div class="touchcontrols">
@@ -150,19 +146,28 @@ export function createHUD(settings) {
   const setText = (el, val) => {
     if (el.textContent !== String(val)) el.textContent = val
   }
+  const loadoutName = (i) =>
+    imported[['prop', 'side', 'melee'][i]]
+      ? '自定义'
+      : i === 0
+        ? ['绯林', '象牙白', '星晶'][settings.ivory]
+        : devices[i].name
   function sync() {
     setText($('armored'), settings.armor ? '已启用' : '已停用')
     setText($('infinite'), settings.unlimited ? '已启用' : '已停用')
-    if ($('portrait').dataset.look !== String(settings.avatar)) {
-      $('portrait').innerHTML = portrait(settings.avatar)
-      $('portrait').dataset.look = settings.avatar
-    }
-    app.style.setProperty('--agent', avatars[settings.avatar][2])
+    if (!$('portrait').children.length) $('portrait').innerHTML = portrait()
+    app.style.setProperty('--agent', '#68ffde')
+
     for (const slot of document.querySelectorAll('[data-asset]')) {
       const name = imported[slot.dataset.asset]
       slot.querySelector('small').textContent = name || '内置模型'
       slot.querySelector('button').hidden = !name
     }
+    for (let i = 0; i < 3; i++)
+      for (const name of document.querySelectorAll(
+        '[data-index="' + (i + 1) + '"] span,[data-slot="' + (i + 1) + '"] strong',
+      ))
+        setText(name, loadoutName(i))
     const muted = !settings.volume
     $('sound').title = muted ? '打开声音' : '静音'
     $('sound').setAttribute('aria-label', $('sound').title)
@@ -226,28 +231,24 @@ export function createHUD(settings) {
       ${row('无限弹药', options('unlimited', ['关闭', '开启']))}
       <footer>${call('back', '返回')}${call('practice', '自由练习')}${call('challenge', '开始挑战', true)}</footer>`
     } else if (panel === 'agent') {
-      title = '更换角色'
-      sub = 'F2　/　CREW'
-      body = `<div class="crew">${avatars
-        .map(
-          ([name, look, c], i) =>
-            `<button data-setting="avatar" data-value="${i}" style="--shade:${c}">${portrait(i)}<b>${name}</b><small>${look}</small></button>`,
-        )
-        .join('')}</div>
-        <div class="skillList">${skills.map(({ key, icon: ico, name, cost, cooldown }) => `<div>${icon(ico)}<kbd>${key}</kbd><b>${name}</b><span>${cost} 能量　${cooldown} s 冷却</span></div>`).join('')}</div>
-        <p>三名角色共用训练技能，手套和腕饰随角色切换。能量每秒恢复 6 点。</p>
-        <footer>${call('loadout', '更换装备')}${call('back', '确认', true)}</footer>`
+      title = '捷风'
+      sub = 'F2　/　JETT'
+      body = `<div class="jettHead">${portrait()}<b>决斗者</b><span>被动 · 漂移　空中按住空格缓降</span></div>
+      <div class="skillList">${skills.map(({ key, icon: ico, name, detail }) => `<div>${icon(ico)}<kbd>${key}</kbd><b>${name}</b><span>${detail}</span></div>`).join('')}</div>
+      ${row('技能自动补充', options('autoSkills', ['关闭', '开启']))}
+      <p>每轮开始时技能全满。开启自动补充后，技能消耗后 4 秒自动恢复。关闭时，飓刃耗尽后需击破 8 靶重新充能。按 T 返回控制台。</p>
+      <footer>${call('loadout', '更换装备')}${call('back', '返回靶场', true)}</footer>`
     } else if (panel === 'loadout') {
       title = '装备选择'
       sub = 'B　/　LOADOUT'
       body = `<div class="loadout">${devices
         .map(
           (d) =>
-            `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><div><strong>${d.name}</strong><small>${d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '左键扫描'}</b></button>`,
+            `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><canvas data-preview="${d.id}" aria-hidden="true"></canvas><div><strong>${d.name}</strong><small>${d.id === 1 ? '主武器' : d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '双持'}</b></button>`,
         )
         .join('')}</div>
         ${row('持握方向', options('left', ['右手', '左手']))}
-        ${row('主装备外观', options('ivory', ['星晶', '象牙白']))}
+        ${row('主装备外观', options('ivory', ['绯林', '象牙白', '星晶']))}
         ${row('机器人轮廓', options('outline', ['黄色', '红色', '紫色']))}
         <footer>${call('equipment', '自定义模型')}${call('back', '完成', true)}</footer>`
     } else if (panel === 'equipment') {
@@ -256,6 +257,8 @@ export function createHUD(settings) {
       body = `${[
         ['map', '训练地图'],
         ['prop', '主装备模型'],
+        ['side', '副装备模型'],
+        ['melee', '近战模型'],
         ['bot', '机器人'],
       ]
         .map(
@@ -297,7 +300,7 @@ export function createHUD(settings) {
       sub = report ? 'LAST SESSION' : 'PAUSED'
       body = `<div class="summary">${icon(mode.icon)} ${mode.title} · ${formatTime(score.elapsed)}<span>${score.hits} / ${score.shots} 命中</span></div>
         ${stats(score)}${report && record !== null ? `<p class="record">${icon('trophy')}${newRecord ? '新纪录' : '历史最佳'}　${record}</p>` : ''}
-        <footer class="menu">${call('resume', '继续训练', true)}${call('retry', '重新开始')}${call('mode', '靶场设置')}${call('agent', '更换角色')}${call('loadout', '装备选择')}${call('map', '靶场地图')}${call('settings', '偏好设置')}${call('full', '切换全屏')}${call('finish', '结束训练')}</footer>`
+        <footer class="menu">${call('resume', '继续训练', true)}${call('retry', '重新开始')}${call('mode', '靶场设置')}${call('agent', '捷风技能')}${call('loadout', '装备选择')}${call('map', '靶场地图')}${call('settings', '偏好设置')}${call('full', '切换全屏')}${call('finish', '结束训练')}</footer>`
     }
     $('dialog').dataset.menu = panel
     $('dialog').innerHTML =
@@ -343,42 +346,71 @@ export function createHUD(settings) {
     slotTimer = setTimeout(() => $('slots').classList.remove('visible'), 1600)
   }
   const icons = [...document.querySelectorAll('.belt button')]
-  const pos = new Vector3()
-  function scan(camera, bots) {
-    const layer = $('scan')
-    if (!bots) {
-      if (!layer.hidden) layer.hidden = true
-      return
-    }
-    layer.hidden = false
-    camera.updateMatrixWorld()
-    for (let i = 0; i < layer.children.length; i++) {
-      const el = layer.children[i]
-      if (!bots[i]) {
-        el.hidden = true
-        continue
-      }
-      pos.set(bots[i][0], 2.14, bots[i][1]).project(camera)
-      el.hidden = Math.abs(pos.z) > 1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1
-      el.style.left = 50 * (1 + pos.x) + '%'
-      el.style.top = 50 * (1 - pos.y) + '%'
-    }
-  }
-  function live(state, prompt, error, focus, score) {
+  function live(state, prompt, error, motion, score) {
     setText($('prompt'), prompt)
-    setText($('energy'), Math.floor(state.energy))
-    $('focusTint').style.opacity = focus.toFixed(2)
+    const wind = state.wind
+    const priming = wind > dashWindow
+    const dash = state.dash > 0
+    const label = $('windHint')
+    label.hidden = !(wind || state.drift || dash)
+    if (!label.hidden) {
+      setText(
+        label,
+        dash
+          ? '逐风'
+          : wind
+            ? (priming ? '逐风准备中' : '再按 E 冲刺') +
+              '　' +
+              (priming ? wind - dashWindow : wind).toFixed(1) +
+              ' s'
+            : '漂移',
+      )
+      label.style.setProperty(
+        '--time',
+        (priming ? 1 - (wind - dashWindow) : wind ? wind / dashWindow : 1) * 100 + '%',
+      )
+    }
+    $('windFx').style.opacity = dash ? 1 : state.lift > 0 ? 0.65 : wind ? 0.28 : state.drift ? 0.17 : 0
+    const trail = $('trail')
+    trail.style.opacity = String(Math.max(Math.abs(motion.swing), motion.volley) * 0.8)
+    trail.style.transform =
+      (motion.swing < 0 || (motion.volley && motion.volleySide < 0) ? 'scaleX(-1) ' : '') +
+      'rotate(' +
+      Math.round(50 * Math.abs(motion.swing) - 26) +
+      'deg)'
     const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
     $('crosshair').style.setProperty('--bloom', gap + 'px')
     for (let i = 0; i < icons.length; i++) {
-      const button = icons[i],
-        skill = skills[i]
+      const button = icons[i]
       const left = state.timers[i]
-      const pct = Math.floor(100 * (1 - left / skill.cooldown))
-      button.style.setProperty('--ready', pct + '%')
-      button.classList.toggle('spent', !!left || state.energy < skill.cost)
+      const count = state.charges[i]
+      const ratio =
+        i === 0
+          ? count / 2
+          : i === 3
+            ? state.blades
+              ? state.blades / 5
+              : count / 8
+            : i === 2
+              ? wind
+                ? Math.min(1, wind / dashWindow)
+                : count || state.kills / 2
+              : count
+      button.style.setProperty('--ready', Math.round(100 * ratio) + '%')
+      button.classList.toggle('spent', !count && !(i === 2 && wind) && !(i === 3 && state.blades))
       button.classList.toggle('active', active(state, i))
-      setText(button.lastElementChild, left ? Math.ceil(left) : skill.key)
+      setText(
+        button.querySelector('em'),
+        i === 3 && state.blades
+          ? state.blades
+          : settings.autoSkills && left && !count
+            ? Math.ceil(left)
+            : i === 2 && !count && !wind
+              ? state.kills + '/2'
+              : i === 3 && count < 8
+                ? count + '/8'
+                : '',
+      )
     }
     setText($('countWin'), score.kills)
     setText(
@@ -394,7 +426,8 @@ export function createHUD(settings) {
     setText($('bestCombo'), score.bestCombo)
     setText($('clock'), formatTime(score.elapsed))
   }
-  function update(s) {
+  function update(s, state) {
+    const storm = state?.armed && app.dataset.phase !== 'lobby'
     const challenge = practice(s.mode) ? settings.challenge : s.mode
     setText(
       $('modeName'),
@@ -402,23 +435,24 @@ export function createHUD(settings) {
         ? difficulty[practice(s.mode) ? settings.level : s.level]
         : { century: '100 靶', fifty: '50 靶', time: '60 秒', drill: '追踪' }[challenge],
     )
-    setText($('caption'), limits[s.mode] ? formatTime(second(s)) : devices[s.slot - 1].name)
-    setText($('ammo'), s.slot === 3 ? '◇' : s.ammo)
-    setText($('reserve'), s.slot === 3 ? 'C' : s.reserve[s.slot - 1])
-    $('ammo').classList.toggle('low', s.ammo <= 5 && s.slot !== 3)
+    setText($('caption'), limits[s.mode] ? formatTime(second(s)) : storm ? '飓刃' : loadoutName(s.slot - 1))
+    setText($('ammo'), storm ? state.blades : s.slot === 3 ? '◇' : s.ammo)
+    setText($('reserve'), storm ? '刃' : s.slot === 3 ? '双刃' : s.reserve[s.slot - 1])
+    $('ammo').classList.toggle('low', !storm && s.ammo <= 5 && s.slot !== 3)
     $('refill').hidden = !s.reload
     if (s.reload) $('refill').querySelector('i').style.transform = 'scaleX(' + (1 - s.reload / refill) + ')'
     if (app.dataset.phase === 'lobby') {
       setText($('countWin'), 0)
       setText($('countLoss'), 0)
       setText($('energy'), 100)
-      $('focusTint').style.opacity = 0
+
       setText($('prompt'), '')
-      $('scan').hidden = true
+      $('windHint').hidden = true
+      $('windFx').style.opacity = $('trail').style.opacity = 0
       for (let i = 0; i < icons.length; i++) {
         icons[i].classList.remove('spent', 'active')
         icons[i].style.setProperty('--ready', '100%')
-        setText(icons[i].lastElementChild, skills[i].key)
+        setText(icons[i].querySelector('em'), '')
       }
     }
   }
@@ -431,5 +465,5 @@ export function createHUD(settings) {
   document.addEventListener('fullscreenchange', fullscreen)
   document.addEventListener('webkitfullscreenchange', fullscreen)
   sync()
-  return { screen, imported, toast, feedback, update, sync, showSlot, live, scan, ring }
+  return { screen, imported, toast, feedback, update, sync, showSlot, live, ring }
 }

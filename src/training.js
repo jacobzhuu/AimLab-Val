@@ -62,7 +62,7 @@ export const defaults = {
   length: 3,
   dot: 0,
   dynamic: 0,
-  avatar: 0,
+  autoSkills: 1,
   volume: 55,
   quality: 1,
   reticle: 0,
@@ -70,7 +70,7 @@ export const defaults = {
   toggleADS: 0,
   left: 0,
   ivory: 0,
-  outline: 2,
+  outline: 0,
   armor: 0,
   unlimited: true,
   level: 2,
@@ -80,9 +80,9 @@ export const difficulty = ['简单', '普通', '困难']
 export const capacity = 25,
   refill = 1.35
 export const devices = [
-  { id: 1, name: 'VESPER 7', title: '脉冲训练器', capacity: 25, delay: 0.112 },
-  { id: 2, name: 'ARC 2', title: '短程训练器', capacity: 12, delay: 0.18 },
-  { id: 3, name: 'RELAY', title: '接力信标', capacity: 0, delay: 0 },
+  { id: 1, name: '绯林', title: '主武器 · 赤晶与白木', capacity: 25, delay: 0.112 },
+  { id: 2, name: '曜金', title: '副武器 · 紫金棱镜', capacity: 12, delay: 0.18 },
+  { id: 3, name: '潮汐', title: '近战 · 玄银双刃', capacity: 0, delay: 0.46 },
 ]
 export function switchSlot(s, id) {
   if (!devices[id - 1] || id === s.slot) return false
@@ -97,8 +97,7 @@ export function switchSlot(s, id) {
 export const practice = (mode) => mode === 'free' || mode === 'move'
 export const goals = { century: 100, fifty: 50 }
 export const limits = { time: 60, drill: 45 }
-export const second = (s) =>
-  limits[s.mode] ? Math.ceil(limits[s.mode] - s.elapsed) : Math.floor(s.elapsed)
+export const second = (s) => (limits[s.mode] ? Math.ceil(limits[s.mode] - s.elapsed) : Math.floor(s.elapsed))
 export const lanes = [
   [-5.43, -3.54],
   [-2.46, -0.48],
@@ -200,6 +199,13 @@ export function shoot(s, target, zone, unlimited = false) {
     return null
   s.cooldown = devices[s.slot - 1].delay
   if (!unlimited) s.ammo--
+  return registerHit(s, target, zone)
+}
+
+// Special actions bypass the inventory and have their own animation times.
+// Resolve individual contacts so a volley cannot hit a removed target twice.
+export function registerHit(s, target, zone, type = 'pulse') {
+  if (s.finished || s.kills >= goals[s.mode]) return null
   s.shots++
   if (!target) {
     s.combo = 0
@@ -207,8 +213,26 @@ export function shoot(s, target, zone, unlimited = false) {
   }
   const head = zone === 'head'
   s.hits++
-  target.hp -= head ? 100 : zone === 'leg' ? (s.armor ? 26 : 35) : s.armor ? 39 : 55
-  const down = target.hp <= 0
+  const value =
+    type === 'heavy'
+      ? 100
+      : type === 'slash'
+        ? 55
+        : type === 'storm'
+          ? (head ? 100 : zone === 'leg' ? 42 : 50) * (s.armor && !head ? 2 / 3 : 1)
+          : type === 'burst'
+            ? (head ? 78 : zone === 'leg' ? 22 : 28) * (s.armor ? 2 / 3 : 1)
+            : head
+              ? 100
+              : zone === 'leg'
+                ? s.armor
+                  ? 26
+                  : 35
+                : s.armor
+                  ? 39
+                  : 55
+  target.hp -= value
+  const down = target.hp < 0.00001
   if (down) {
     s.kills++
     if (head) s.heads++

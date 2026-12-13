@@ -1091,25 +1091,6 @@ footer {
 }
 
 /* Screen-space cues stay anchored to the viewport, independent of render scale. */
-#focusTint,
-#scan {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-#focusTint {
-  background: radial-gradient(ellipse, transparent 30%, #003141a8 97%);
-  opacity: 0;
-}
-#scan i {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  transform: translate(-50%, -50%) rotate(45deg);
-  background: #a9fff3;
-  box-shadow: 0 0 15px 3px #04dfbf;
-  border: 2px solid #113636;
-}
 #prompt {
   position: absolute;
   left: 0;
@@ -1431,36 +1412,10 @@ footer {
   border-left: 2px solid var(--gold);
   margin-bottom: 10px;
 }
-.crew {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 20px;
-}
-.crew button,
 .loadout button {
   background: #122330;
   border: 1px solid #8fb6ce40;
   gap: 10px;
-}
-.crew button {
-  flex-direction: column;
-  padding: 14px 4px;
-}
-.crew button:hover,
-.crew button[aria-pressed='true'] {
-  border-color: var(--shade);
-  color: var(--shade);
-}
-.crew b {
-  padding: 10px 14px;
-  font-size: 25px;
-  background: linear-gradient(125deg, #1e3f4c, var(--shade));
-  color: white;
-  clip-path: polygon(0 0, 100% 0, 100% 72%, 68% 100%, 0 100%);
-}
-.crew small {
-  font-size: 12px;
 }
 .loadout button,
 .skillList div {
@@ -1524,9 +1479,6 @@ footer {
   .skillList div {
     gap: 6px;
     padding: 9px 2px;
-  }
-  .crew small {
-    font-size: 10px;
   }
   .range-info {
     top: 8vh;
@@ -1641,23 +1593,6 @@ footer {
   width: 100%;
   height: 100%;
 }
-.crew svg {
-  width: 100%;
-  height: auto;
-  color: var(--shade);
-}
-.crew button {
-  padding: 0 0 12px;
-  gap: 5px;
-  overflow: hidden;
-}
-.crew b {
-  background: none;
-  padding: 0;
-  font-size: 19px;
-  color: var(--shade);
-  clip-path: none;
-}
 @media (max-height: 500px) {
   #dialog[data-menu='mode'] {
     padding: 10px 14px;
@@ -1695,7 +1630,193 @@ footer {
   .lower {
     font-size: 1.75vh;
   }
-  .crew svg {
-    max-height: 75px;
+}
+#portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.jettHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+  background: linear-gradient(110deg, #3d868666, transparent);
+  border-left: 3px solid #8df9e8;
+  margin: 5px 0 10px;
+  font-size: 14px;
+}
+.jettHead img {
+  width: 32px;
+  height: 32px;
+}
+.jettHead span {
+  margin-left: auto;
+  color: #bdedef;
+  font-size: 13px;
+}
+.skillList div {
+  min-height: 54px;
+}
+.skillList b,
+.skillList svg,
+.skillList kbd {
+  flex-shrink: 0;
+}
+.skillList span {
+  color: #d8e7eb;
+  line-height: 1.6;
+  text-align: right;
+}
+.skillList {
+  margin-bottom: 14px;
+}
+.loadout canvas {
+  width: 33%;
+  max-width: 218px;
+  aspect-ratio: 440/154;
+  filter: drop-shadow(0 4px 4px #050a11ab);
+}
+.loadout button {
+  padding-block: 5px;
+  min-height: 68px;
+  background: linear-gradient(110deg, #263c4c94, #26374852);
+}
+.loadout button strong {
+  font:
+    700 18px 'PingFang SC',
+    sans-serif;
+}
+.loadout button small {
+  margin-top: 4px;
+}
+#windHint {
+  position: absolute;
+  left: 50%;
+  top: 71%;
+  transform: translateX(-50%);
+  padding: 6px 19px;
+  font-weight: 600;
+  font-size: clamp(12px, 1.55vh, 18px);
+  background: #0c2c3cb3;
+  letter-spacing: 0.1em;
+  color: #e7ffff;
+}
+#windHint:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: #87fff0;
+  width: var(--time);
+}
+#windFx,
+#trail {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+#windFx {
+  inset: 0;
+  background:
+    radial-gradient(ellipse, transparent 53%, #74faff59 84%, #fbfffdc7),
+    repeating-conic-gradient(from 11deg, transparent 0deg 4.8deg, #a5ffff85 5deg, transparent 5.3deg 8.9deg);
+  mask-image: radial-gradient(ellipse, transparent 45%, black 89%);
+  transition: opacity 0.12s;
+}
+#trail {
+  width: 90%;
+  height: 100%;
+  left: 5%;
+  top: -12%;
+  background: radial-gradient(
+    ellipse at 65% 15%,
+    transparent 62%,
+    #34c1ff33 65%,
+    #6ff0ffa3 68%,
+    #ddffff 68.6%,
+    transparent 69%,
+    transparent 70%,
+    #82eafa88 70.2%,
+    transparent 70.7%
+  );
+  mask-image: linear-gradient(90deg, transparent, #000 45%, transparent);
+}
+.belt button {
+  position: relative;
+}
+.belt em {
+  position: absolute;
+  top: -6px;
+  right: 0.25em;
+  background: #09232dc4;
+  font: 700 12px Rajdhani;
+  min-width: 1.1em;
+  line-height: 1.1em;
+  color: white;
+}
+.belt em:empty {
+  display: none;
+}
+.belt button:first-child i {
+  mask-image: linear-gradient(90deg, #000 48%, transparent 48% 52%, #000 52%);
+}
+.belt button:last-child i {
+  mask-image: repeating-linear-gradient(90deg, #000 0 10%, transparent 10% 12.5%);
+}
+@media (pointer: coarse) {
+  #app[data-phase='playing'] #hud .belt button {
+    pointer-events: auto;
   }
+}
+@media (max-width: 620px) {
+  .loadout button {
+    gap: 6px;
+  }
+  .loadout button strong {
+    font-size: 14px;
+  }
+  .loadout button small {
+    font-size: 10px;
+  }
+  .loadout canvas {
+    width: 26%;
+  }
+  .jettHead span {
+    font-size: 11px;
+  }
+  .jettHead {
+    padding: 6px;
+    gap: 6px;
+    font-size: 12px;
+  }
+}
+#dialog[data-menu='agent'],
+#dialog[data-menu='loadout'] {
+  width: min(590px, 100%);
+}
+#dialog[data-menu='agent'] .skillList div {
+  display: grid;
+  grid-template-columns: 26px 26px 38px 1fr;
+}
+#dialog[data-menu='agent'] .skillList span {
+  text-align: left;
+  margin: 0;
+  line-height: 1.6;
+}
+#dialog[data-menu='loadout'] .loadout canvas {
+  width: 35%;
+}
+@media (max-height: 720px) {
+  #dialog[data-menu='loadout'] .loadout canvas {
+    max-width: 146px;
+  }
+}
+
+#hud .range-info #gearMenu.shortcut {
+  margin-top: 0.55em;
+}
+[data-phase='playing'] #gearMenu {
+  display: none;
 }

@@ -35,6 +35,8 @@ test('GLB map preserves coordinates; bot stands centered on floor; prop fits the
     ['map', 3, 1],
     ['bot', 0, 2.35],
     ['prop', -88.75, 177.5],
+    ['side', -33.125, 66.25],
+    ['melee', -41.25, 82.5],
   ]) {
     const model = await loadLocalModel(triangle(), role)
     const box = new Box3().setFromObject(model, true)
@@ -66,10 +68,7 @@ test('rejects external references, compressed assets and malformed containers be
     'blob:other',
   ]) {
     await assert.rejects(loadLocalModel(triangle({ images: [{ uri }] }), 'map'), /外部链接/)
-    await assert.rejects(
-      loadLocalModel(triangle({ buffers: [{ uri, byteLength: 36 }] }), 'map'),
-      /外部链接/,
-    )
+    await assert.rejects(loadLocalModel(triangle({ buffers: [{ uri, byteLength: 36 }] }), 'map'), /外部链接/)
   }
   await assert.rejects(
     loadLocalModel(triangle({ extensionsUsed: ['KHR_draco_mesh_compression'] }), 'map'),

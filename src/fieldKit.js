@@ -1,15 +1,14 @@
+import { buildTide, buildStorm } from './tides.js'
 import * as T from 'three'
 
 const { PI, sin, cos } = Math
-const ink = 0x0f1522,
-  shadow = 0x1c2332,
-  navy = 0x2c3953,
-  slate = 0x52637e
-const edge = 0xa0afc2,
-  pearl = 0xd0d7df,
-  brass = 0xc5884f
-const colors = [0x43cdd8, 0xff873e, 0xae88ff]
-const halo = [0x89fff3, 0xffdb87, 0xe7caff]
+const ink = 0x0d121a,
+  shadow = 0x101d26,
+  navy = 0x23373f,
+  slate = 0x3b525d,
+  edge = 0x7897a2,
+  pearl = 0xedece4,
+  brass = 0xe0ad59
 const forward = new T.Vector3(0, 0, 1)
 
 function branch(parent, name, x = 0, y = 0, z = 0) {
@@ -42,7 +41,8 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
   const fabric = cloth()
   const accent = new T.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x485776 })
   const light = new T.MeshBasicMaterial({ vertexColors: true })
-  let previousAvatar = -1
+  accent.color.setHex(0x53dbe8)
+  light.color.setHex(0x92fff6)
 
   function arm(side) {
     // Both gloves share the same palm coordinates. Reflect the right palm only
@@ -76,17 +76,42 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
         ]),
         shadow,
       )
-      box(navy, -30, 38, -29, 41, 53, 84, 15, 0.32, 0.04, -0.18)
-      box(ink, -45, 39, -30, 17, 45, 68, 8, 0.32, 0.04, -0.18)
-      for (let i = 0; i < 6; i++) box(edge, -54, 17 + i * 3, -49 + i * 9, 3, 2, 5, 0, 0.32)
-      for (let j = 0; j < 3; j++)
-        box(slate, -29, 73 - j * 6, -67 + 8 * j, 35, 10, 26, 4, 0.32, -0.12, -0.26)
+      box(navy, -28, 36, -32, 38, 56, 86, 13, 0.33, 0.03, -0.15)
+      box(ink, -46, 34, -32, 6, 33, 62, 2, 0.33, 0.03, -0.15)
+      for (let j = 0; j < 3; j++) box(ink, -19, 69 - j * 6, -74 + j * 11, 31, 7, 21, 3, 0.28, -0.14, -0.32)
     })
-    buildPart(palm, accent, ({ box }) => {
-      box(0xadbdcd, -54, 40, -33, 3, 28, 43, 1, 0.32, 0.04, -0.17)
-      for (let j = 0; j < 3; j++) box(0xffffff, -41, 70 - 6 * j, -65 + 8 * j, 11, 9, 6, 1, 0.32)
+    // White chevron and cyan-bound cuffs follow the reference gloves.
+    buildPart(palm, paint, ({ box, panel }) => {
+      panel(
+        0xcad9dc,
+        -50,
+        3,
+        [
+          [-55, 48],
+          [-19, 46],
+          [-31, 38],
+          [-14, 22],
+          [-36, 29],
+        ],
+        1,
+      )
+      box(0xd8e9ea, 28, -31, -76, 14, 4, 58, 1, 0, 0.44, 0.08)
+      box(0xb1cdd4, 45, -31, -80, 12, 4, 48, 1, 0, -0.45, 0.08)
     })
     buildPart(thumb, fabric, ({ piece }) => {
+      piece(
+        sweep(
+          [
+            [15, 32, -28, 27],
+            [19, 38, -33, 29],
+            [23, 46, -41, 27],
+            [25, 49, -45, 24],
+          ],
+          20,
+        ),
+        ink,
+      )
+
       piece(
         sweep([
           [0, 0, 0, 31],
@@ -106,8 +131,8 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       )
       piece(
         sweep([
-          [20, 36, -31, 26],
-          [27, 51, -46, 25],
+          [21, 40, -37, 21],
+          [27, 51, -46, 22],
           [37, 64, -69, 23],
           [39, 67, -85, 20],
           [39, 66, -94, 15],
@@ -200,179 +225,53 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
         [260, 78],
       ])
       // Overlapping cuff panels stay attached while the wrist rotates.
-      band(0x1a333b, [
-        [55, 61],
-        [64, 65],
-        [99, 64],
-        [142, 72],
-        [163, 70],
-        [212, 80],
-      ])
-      band(0x273b47, [
-        [55, 62],
-        [61, 67],
-        [72, 67],
-        [77, 64],
-      ])
-      band(0x101e2b, [
-        [93, 65],
-        [101, 68],
-        [120, 69],
-        [148, 75],
-        [158, 72],
-      ])
-      band(0x36515d, [
-        [143, 74],
-        [147, 75],
-        [150, 74],
+      band(0xb87b62, [
+        [125, 62],
+        [249, 78],
+        [388, 89],
+        [566, 103],
+        [722, 104],
       ])
       band(ink, [
-        [-21, 52],
-        [4, 60],
-        [31, 61],
-        [37, 57],
-      ])
-      band(slate, [
-        [-10, 60],
-        [-5, 63],
-        [0, 61],
-      ])
-      band(navy, [
-        [4, 62],
-        [10, 64],
-        [20, 63],
+        [-14, 55],
+        [0, 60],
         [24, 61],
+        [34, 56],
       ])
-      band(shadow, [
-        [196, 72],
-        [214, 80],
-        [227, 86],
-        [318, 94],
-        [549, 109],
+      band(0x192f39, [
+        [58, 59],
+        [65, 66],
+        [115, 69],
+        [123, 64],
       ])
+      band(0x101d29, [
+        [73, 67],
+        [86, 68],
+        [104, 69],
+        [112, 68],
+      ])
+      box(0x3e8899, 1, 69, 91, 29, 4, 8, 1, 0, 0.38)
+      for (const z of [63, 117])
+        band(0x4297a6, [
+          [z - 4, 66],
+          [z, 70],
+          [z + 5, 69],
+        ])
       band(navy, [
-        [230, 85],
-        [241, 97],
-        [256, 96],
-        [275, 92],
-        [300, 99],
-        [340, 106],
-        [380, 104],
-        [550, 116],
+        [459, 102],
+        [469, 106],
+        [643, 112],
       ])
-      band(slate, [
-        [235, 88],
-        [241, 99],
-        [245, 98],
-      ])
-      band(ink, [
-        [264, 95],
-        [274, 96],
-        [280, 95],
-      ])
-      for (let j = 0; j < 32; j++) {
-        const a = (PI * j) / 16
-        box(edge, 96 * cos(a), 96 * sin(a), 274, 8, 3, 2, 0, 0, 0, a + PI / 2)
-      }
-      for (let j = 0; j < 3; j++) box(slate, 0, 100 + 3 * j, 304 + 14 * j, 61, 8, 6, 2, 0.13, 0.16)
     })
-    buildPart(sleeve, accent, ({ piece, box }) => {
-      function trim(z, r, d) {
-        piece(
-          sweep(
-            [
-              [0, 0, z, r - 1],
-              [0, 0, z + 2, r + 2],
-              [0, 0, z + d, r + 2],
-              [0, 0, z + d + 1, r - 1],
-            ],
-            20,
-          ),
-          0xfafaff,
-        )
-      }
-      trim(18, 62, 7)
-      trim(249, 97, 8)
-      trim(285, 95, 4)
-      box(0xffffff, 0, 106, 367, 15, 7, 81, 2, -0.04, 0.16)
-    })
-
-    const ornaments = ['tide', 'braid', 'orbit'].map((name) => branch(sleeve, name))
-    buildPart(ornaments[0], paint, ({ piece, box }) => {
-      piece(
-        sweep(
-          [
-            [0, 0, 42, 56],
-            [0, 0, 49, 61],
-            [0, 0, 89, 64],
-            [0, 0, 97, 60],
-          ],
-          24,
-        ),
-        shadow,
-      )
-      box(slate, 0, 58, 72, 73, 20, 59, 8)
-      box(ink, 0, 67, 72, 66, 13, 54, 6)
-      box(navy, 0, 73, 72, 54, 5, 45, 2)
-      for (const s of [-1, 1]) box(edge, s * 34, 67, 72, 5, 8, 22, 1)
-    })
-    buildPart(ornaments[0], light, ({ piece, box }) => {
-      piece(new T.TorusGeometry(16, 1.6, 6, 26, PI * 1.64), 0xffffff, 0, 77, 72, PI / 2, 0.4)
-      box(0xffffff, 0, 77, 68, 3, 2, 12, 1, 0, 0.28)
-      box(0xffffff, 5, 77, 72, 13, 2, 3, 1, 0, 0.57)
-      box(0xffffff, -22, 77, 72, 2, 2, 15)
-    })
-    buildPart(ornaments[1], paint, ({ piece }) => {
-      piece(
-        sweep(
-          [
-            [0, 0, 44, 57],
-            [0, 0, 52, 63],
-            [0, 0, 69, 63],
-            [0, 0, 76, 60],
-          ],
-          20,
-        ),
-        0xb94b30,
-      )
-      for (let k = 0; k < 2; k++) {
-        const pts = []
-        for (let i = 0; i < 72; i++) {
-          const a = (PI * i) / 36,
-            r = 62 + 1.9 * cos(12 * a + k * PI)
-          pts.push(new T.Vector3(r * cos(a), r * sin(a), 93 + 3.5 * sin(12 * a + k * PI)))
-        }
-        piece(
-          new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 96, 4, 6, true),
-          k ? 0x2b625b : 0x9cd8bd,
-        )
-      }
-      for (let i = -3; i <= 3; i++)
-        piece(
-          new T.IcosahedronGeometry(i ? 7 : 12, 1),
-          i ? shadow : brass,
-          64 * sin(i * 0.24),
-          64 * cos(i * 0.24),
-          107,
-        )
-    })
-    buildPart(ornaments[2], paint, ({ piece }) => {
-      for (const z of [47, 76, 104]) piece(new T.TorusGeometry(62, 6, 6, 26), 0x52456b, 0, 0, z, 0.17, 0.08)
-      piece(new T.OctahedronGeometry(20), 0xa37cde, 0, 67, 82, 0.26)
-    })
-    buildPart(ornaments[2], light, ({ piece }) => {
-      for (const i of [-1, 1]) piece(new T.OctahedronGeometry(8), 0xffffff, i * 25, 59, 85)
-      piece(new T.TorusGeometry(17, 2, 6, 18), 0xffffff, 0, 71, 82, 1.33)
+    buildPart(sleeve, accent, ({ piece }) => {
+      for (const z of [61, 115]) piece(new T.TorusGeometry(z === 61 ? 65 : 69, 3, 6, 24), 0xbbfcff, 0, 0, z)
     })
 
     const direction = new T.Vector3(),
       rotation = new T.Quaternion()
     return {
       wrist,
-      pose(avatar, spread, time, indexTap, wristAngle, roll, tucked = 0) {
-        ornaments.forEach((node, i) => {
-          node.visible = i === avatar
-        })
+      pose(spread, time, indexTap, wristAngle, roll, tucked = 0) {
         thumb.rotation.x = 0.23 * spread + 0.02 * sin(time * 3) - 0.12 * indexTap
         thumb.rotation.z = -0.47 * spread
         for (let i = 0; i < 4; i++) {
@@ -414,39 +313,110 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
         j * 0.6,
       )
   })
-  const compact = branch(parent, 'ARC 2')
-  const beacon = branch(parent, 'RELAY')
-  makeArc(compact, buildPart, paint, light)
-  const rings = makeRelay(beacon, buildPart, paint, light)
+  const compact = branch(parent, 'Solstice')
+  const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 54, specular: 0xe8c384 })
+  const crystal = new T.MeshBasicMaterial({ vertexColors: true })
+  makeArc(compact, buildPart, trim, crystal)
+  const pair = [buildTide(buildPart), buildTide(buildPart)]
+  const storm = buildStorm(buildPart)
+  const sky = branch(parent, 'free pose')
+  sky.add(storm.node, ...pair.map((p) => p.node))
+  const externals = [branch(parent, 'side import'), branch(sky, 'melee import')]
+  const home = new T.Vector3()
   const inverse = new T.Quaternion(),
     world = new T.Vector3()
   const handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
-  function update(
-    time,
-    { avatar = 0, slot = 1, ability = 0, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 },
-    examine,
-    roll,
-    reach,
-    seat,
-    phase,
-    ivory,
-  ) {
-    if (avatar !== previousAvatar) {
-      accent.color.setHex(colors[avatar] ?? colors[0])
-      light.color.setHex(halo[avatar] ?? halo[0])
-      previousAvatar = avatar
+  function update(time, m, examine, roll, reach, seat, phase, ivory) {
+    const {
+      slot = 1,
+      ability = 0,
+      ads = 0,
+      swap = 0,
+      recoil = 0,
+      moving = 0,
+      swayX = 0,
+      swing = 0,
+      heavy = false,
+    } = m
+    const blades = m.storm > 0.02 && !!m.blades
+    const dual = slot === 3 && !blades
+    const [pistol, melee] = externals
+    compact.visible = slot === 2 && !blades && !pistol.children.length
+    pistol.visible = slot === 2 && !blades
+    melee.visible = dual
+    sky.visible = dual || blades
+    sky.quaternion.copy(parent.quaternion).invert()
+    sky.position.copy(parent.position).multiplyScalar(-1000).applyQuaternion(sky.quaternion)
+    if (sky.visible) {
+      storm.update(time, m)
+      const arms = [support, lead]
+      for (let i = 0; i < 2; i++) {
+        const sign = i ? 1 : -1
+        const hand = arms[i]
+        const tool = pair[i]
+        const hit = dual && (heavy || swing * sign > 0) ? Math.abs(swing) : 0
+        const toss = blades && (m.volleyAll || sign === m.volleySide) ? m.volley : 0
+        const up = blades ? m.storm : examine
+        const rise = ability * (i ? -0.2 : 1)
+        const x = sign * (386 + 14 * moving * sin(phase) - (blades ? 67 : 64) * up - 260 * hit - 130 * toss)
+        const y =
+          -239 +
+          8 * sin(time * 3 + sign) +
+          10 * moving * cos(phase) +
+          (blades ? -15 : 85) * up +
+          145 * hit +
+          103 * toss -
+          430 * swap +
+          84 * rise
+        const z = -694 - 78 * up - 125 * hit - 165 * toss
+        tool.node.visible = dual && !melee.children.length
+        tool.node.position.set(x, y, z)
+        tool.node.rotation.set(
+          0.045 + 0.25 * hit + 0.48 * examine,
+          sign * (0.47 + hit * 0.69 - 0.1 * examine),
+          sign * (-0.42 + 0.28 * roll - 1.22 * hit + examine * 2 * PI),
+          'YXZ',
+        )
+        if (dual) tool.hang(time, hit, swayX)
+        if (i) {
+          melee.position.copy(tool.node.position)
+          melee.rotation.copy(tool.node.rotation)
+        }
+        const pose = hand.wrist
+        // Drive both palms from a local contact point, keeping the grip fixed
+        // while the free blade rotates about its own long axis.
+        pose.scale.setScalar(0.88)
+        rotation.set(
+          blades ? -0.03 : 0.07 + 0.19 * examine,
+          sign * (blades ? 0.27 : 0.48 + 0.58 * hit - 0.1 * examine),
+          sign * (blades ? 0.47 : -0.14 - 0.2 * hit),
+          'YXZ',
+        )
+        handOrientation.setFromEuler(rotation)
+        if (blades) home.set(x + sign * 64, y - 17, z + 42)
+        else {
+          home
+            .set(sign * 93, -53, 72)
+            .multiplyScalar(0.88)
+            .applyQuaternion(handOrientation)
+          home.add(tool.node.position)
+        }
+        pose.position.copy(home).addScaledVector(parent.position, -1000).applyQuaternion(sky.quaternion)
+        pose.quaternion.copy(handOrientation).premultiply(sky.quaternion)
+        hand.pose(blades ? 0.71 - toss * 0.35 : 0.02, time, hit, up * 0.21, 0.05 * roll)
+      }
+      signal.visible = ability > 0.2
+      signal.scale.setScalar(ability)
+      core.rotation.y = time * 4.8
+      return
     }
-    compact.visible = slot === 2
-    beacon.visible = slot === 3
-    if (beacon.visible) {
-      rings.rotation.y = time * 1.63 + examine * 2.6
-      rings.position.y = 102 + 6 * sin(time * 3.8)
-      rings.rotation.z = 0.12 * sin(time * 2.1)
-    }
+    signal.visible = false
+    lead.wrist.scale.setScalar(1)
+    support.wrist.scale.setScalar(1)
     lead.wrist.position.set(94, -194, -24)
     lead.wrist.rotation.set(PI / 2, 0.03 * recoil + 0.02 * examine, 0.02 * roll)
-    lead.pose(avatar, 0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
+    lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
 
     const tuck = ivory && slot === 1 ? ads : 0
     const hand = support.wrist
@@ -477,7 +447,6 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
     }
     const spread = Math.min(1, 0.09 * examine + 0.25 * reach + 0.17 * free + ability)
     support.pose(
-      avatar,
       spread,
       time,
       seat + 0.12 * recoil,
@@ -492,11 +461,22 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       signal.position.y = 117 + 8 * sin(7 * time)
     }
   }
+  update.setCustom = (role, model) => {
+    const socket = externals[role === 'side' ? 0 : 1]
+    socket.clear()
+    if (model) socket.add(model)
+  }
+  update.getKit = () => [externals[0].children[0] || compact, externals[1].children[0] || pair[1].node]
   return update
 }
 
 function makeArc(node, buildPart, paint, light) {
-  // An open optical pod around a glowing ceramic core.
+  const shadow = 0x20172f,
+    navy = 0x382964,
+    ink = 0x1d1438,
+    slate = 0x7754af,
+    edge = brass
+  // Chamfered enamel plates surrounding a suspended amethyst.
   buildPart(node, paint, ({ piece, box, panel, disc }) => {
     box(shadow, 0, -130, 63, 102, 215, 102, 32)
     box(slate, 0, -235, 63, 105, 22, 108, 9)
@@ -567,59 +547,111 @@ function makeArc(node, buildPart, paint, light) {
       box(edge, s * 47, 77, 32, 12, 12, 74, 3)
       for (let i = 0; i < 4; i++) box(navy, s * 63, 21, -335 + i * 22, 4, 21, 7, 1, -0.2)
     }
-    box(pearl, 0, 48, -40, 71, 45, 152, 9)
-    box(slate, 0, 27, 94, 107, 63, 75, 13)
+    box(pearl, 0, 49, -61, 78, 48, 174, 6)
+    for (const s of [-1, 1]) {
+      panel(
+        brass,
+        64 * s,
+        9,
+        [
+          [-353, 46],
+          [-135, 67],
+          [-55, 52],
+          [-144, 49],
+          [-320, 28],
+        ],
+        3,
+      )
+      panel(
+        pearl,
+        68 * s,
+        7,
+        [
+          [-248, -28],
+          [-166, 18],
+          [-126, 15],
+          [-162, -11],
+          [-223, -29],
+        ],
+        2,
+      )
+      panel(
+        brass,
+        66 * s,
+        8,
+        [
+          [-66, -29],
+          [-7, 34],
+          [101, 23],
+          [93, -21],
+          [55, 6],
+          [-9, 9],
+        ],
+        2,
+      )
+      box(brass, 45 * s, 75, 10, 21, 13, 96, 3)
+      box(0xf1e8e4, 44 * s, 65, -28, 14, 18, 85, 2)
+      piece(new T.OctahedronGeometry(1).scale(9, 24, 24), 0xb093ff, 82 * s, -3, -70)
+    }
+    box(brass, 0, 42, 103, 108, 34, 53, 4)
+    box(ink, 0, 42, 130, 72, 25, 16, 4)
+    for (const s of [-1, 1]) {
+      panel(
+        pearl,
+        56 * s,
+        14,
+        [
+          [-43, 48],
+          [92, 47],
+          [116, 25],
+          [91, 9],
+          [44, 9],
+        ],
+        3,
+      )
+      panel(
+        brass,
+        s * 65,
+        9,
+        [
+          [-71, 1],
+          [-20, 27],
+          [82, -12],
+          [77, -28],
+        ],
+        3,
+      )
+      panel(
+        0x1c1330,
+        s * 61,
+        7,
+        [
+          [48, 0],
+          [87, -16],
+          [98, -47],
+          [63, -32],
+        ],
+        2,
+      )
+    }
+    box(pearl, 0, -17, 128, 99, 39, 25, 8)
+    box(brass, 0, -6, 141, 79, 6, 5, 2)
+    box(0x584182, 0, -20, 143, 53, 10, 6, 2)
+    piece(new T.OctahedronGeometry(1).scale(22, 16, 94), 0x8544ea, 0, 75, -56)
+    box(pearl, 0, 27, 94, 107, 63, 75, 13)
     box(ink, 0, 28, 127, 81, 43, 23, 7)
     disc(ink, 0, 0, -363, 46, 60, 20)
     piece(new T.TorusGeometry(48, 10, 7, 18), edge, 0, 0, -389)
   })
   buildPart(node, light, ({ box, piece, disc }) => {
     for (const s of [-1, 1]) {
-      disc(0xffffff, s * 76, -3, -70, 17, 4, 8, true)
-      box(0xffffff, s * 49, 74, 71, 7, 9, 4, 1)
-      box(0xffffff, s * 57, 34, -36, 4, 7, 126, 1)
+      disc(0xe6c7ff, s * 91, -3, -70, 17, 4, 8, true)
+      box(0xc295ff, s * 49, 74, 71, 7, 9, 4, 1)
+      box(0xc295ff, s * 57, 34, -36, 4, 7, 126, 1)
     }
-    piece(new T.TorusGeometry(43, 4, 5, 22), 0xffffff, 0, 0, -393)
-    for (let i = -2; i <= 2; i++) box(0xffffff, 14 * i, 28, 139, 8, 15, 3, 1)
+    piece(new T.TorusGeometry(43, 4, 5, 22), 0xc295ff, 0, 0, -393)
+    piece(new T.OctahedronGeometry(1).scale(21, 15, 7), 0xaa77ff, 0, 31, 147)
+    piece(new T.OctahedronGeometry(1).scale(8, 8, 5), 0xf6dfff, 0, 31, 152)
+    box(0xe1ceff, 0, 90, -60, 4, 3, 75)
   })
-}
-
-function makeRelay(node, buildPart, paint, light) {
-  const rings = branch(node, 'signal rings', 0, 102, 66)
-  buildPart(node, paint, ({ piece }) => {
-    const band = (color, y, r, h) => piece(new T.CylinderGeometry(r, r, h, 20), color, 0, y, 66)
-    band(shadow, -128, 44, 268)
-    band(slate, -258, 50, 16)
-    band(edge, -264, 48, 6)
-    band(navy, 7, 56, 34)
-    band(pearl, 21, 57, 14)
-    band(slate, 29, 52, 8)
-    band(ink, 35, 42, 17)
-    band(pearl, 38, 34, 20)
-    for (let i = 0; i < 5; i++) band(i % 2 ? navy : slate, -209 + i * 40, 46, 10)
-  })
-  buildPart(node, light, ({ piece }) => {
-    piece(new T.CylinderGeometry(55, 55, 7, 20), 0xffffff, 0, 14, 66)
-    piece(new T.CylinderGeometry(31, 31, 9, 20), 0xffffff, 0, 49, 66)
-    piece(new T.CylinderGeometry(47, 47, 7, 20), 0xffffff, 0, -253, 66)
-  })
-  buildPart(rings, light, ({ piece }) => {
-    piece(new T.IcosahedronGeometry(26, 0), 0xffffff)
-    for (let j = 0; j < 3; j++)
-      piece(
-        new T.TorusGeometry(48 + j * 9, 2.2, 6, 42, PI * 1.59),
-        0xffffff,
-        0,
-        0,
-        0,
-        PI / 2 + j * 0.42,
-        0.6 * j,
-        j * 0.73,
-      )
-  })
-  buildPart(rings, paint, ({ piece }) => {
-    for (let i = 0; i < 3; i++)
-      piece(new T.OctahedronGeometry(10), brass, 66 * cos((2 * i * PI) / 3), 0, 66 * sin((2 * i * PI) / 3))
-  })
-  return rings
 }

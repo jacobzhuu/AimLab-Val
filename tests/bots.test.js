@@ -16,7 +16,9 @@ test('invisible hit meshes distinguish each zone and gaps in the silhouette', ()
   assert.equal(cast(hitboxes, 0, 2.14), 'head')
   assert.equal(cast(hitboxes, 0, 1.6), 'body')
   for (const side of [-1, 1]) {
-    assert.equal(cast(hitboxes, side * 0.44, 1.65), 'body')
+    // The widest edge of the raised shoulder sits just below the collar.
+    assert.equal(cast(hitboxes, side * 0.44, 1.75), 'body')
+    assert.equal(cast(hitboxes, side * 0.33, 1.9), 'body')
     assert.equal(cast(hitboxes, side * 0.24, 0.42), 'leg')
   }
   assert.equal(cast(hitboxes, 0, 0.42), undefined)

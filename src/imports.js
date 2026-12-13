@@ -55,7 +55,7 @@ function checkContainer(bytes) {
 const owners = new WeakMap()
 
 export async function loadLocalModel(file, role) {
-  if (!['map', 'prop', 'bot'].includes(role)) throw new Error('请选择地图、手持模型或靶机。')
+  if (!['map', 'prop', 'side', 'melee', 'bot'].includes(role)) throw new Error('请选择地图、手持模型或靶机。')
   if (!file || !/\.glb$/i.test(file.name)) throw new Error('请选择 .glb 文件。')
   const bytes = await file.arrayBuffer().catch(() => {
     throw new Error('无法读取所选文件。')
@@ -82,7 +82,7 @@ export async function loadLocalModel(file, role) {
       if (node.isLight) node.visible = false
       if (!node.isMesh) return
       geometry = true
-      node.castShadow = node.receiveShadow = role !== 'prop'
+      node.castShadow = node.receiveShadow = role === 'map' || role === 'bot'
     })
     if (!geometry) throw new Error()
     if (role !== 'map') {
@@ -93,11 +93,12 @@ export async function loadLocalModel(file, role) {
       // Leave the outer group at identity so game movement never resets the fit.
       const bot = role === 'bot'
       if ((bot ? size.y : size.z) <= 0) throw new Error()
-      const scale = bot ? 2.35 / size.y : Math.min(1420 / size.z, 250 / size.y, 300 / size.x)
+      const length = { prop: 1420, side: 530, melee: 660 }[role]
+      const scale = bot ? 2.35 / size.y : Math.min(length / size.z, 310 / size.y, 300 / size.x)
       scene.scale.setScalar(scale)
       if (bot) center.y = bounds.min.y
       scene.position.copy(center).multiplyScalar(-scale)
-      if (!bot) scene.position.z -= 250
+      if (!bot) scene.position.z -= { prop: 250, side: 124, melee: 195 }[role]
     }
     model.updateMatrixWorld(true)
     return model
