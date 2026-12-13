@@ -13,32 +13,32 @@ export const tideTimings = {
     ],
   },
   light: {
-    duration: 1.22,
+    duration: 1.48,
     ready: 0.49,
     contact: 0.18,
     cues: [
-      [0.11, 'tideLight'],
+      [0.078, 'tideLight'],
       [0.18, 'contact'],
-      [0.63, 'tideReel'],
-      [1.043, 'tideCatch'],
+      [0.8, 'tideReel'],
+      [1.337, 'tideCatch'],
     ],
   },
   heavy: {
-    duration: 1.82,
+    duration: 1.89,
     ready: 1,
     contact: 0.3,
     cues: [
-      [0.13, 'tideThrow'],
-      [0.23, 'tideHeavy'],
+      [0.126, 'tideThrow'],
+      [0.202, 'tideHeavy'],
       [0.3, 'contact'],
-      [1.02, 'tideReel'],
-      [1.61, 'tideCatch'],
+      [1.027, 'tideReel'],
+      [1.714, 'tideCatch'],
     ],
   },
   // Duration refers to the wrist settling into place. Spin is unbounded.
-  inspect: { duration: 0.36, ready: 0, cues: [[0.115, 'tideSpin', 1]] },
+  inspect: { duration: 0.46, ready: 0, cues: [[0.115, 'tideSpin', 1]] },
 }
-export const orbitRates = [0, 2.38, 3.33, 4.45]
+export const orbitRates = [0, 3, 4, 4.8]
 export const createTrack = () => ({
   clip: '',
   time: 0,
@@ -90,7 +90,7 @@ export function advanceTrack(track, dt, cue) {
   if (track.clip === 'inspect') {
     // Integral of exponential approach. A boost changes speed continuously
     // without restarting the motion, even during the initial pickup.
-    const span = Math.max(0, Math.min(dt, track.time - 0.115))
+    const span = Math.max(0, Math.min(dt, track.time - 0.225))
     const goal = orbitRates[track.tier],
       delta = track.rate - goal
     const decay = Math.exp(-span * 14)

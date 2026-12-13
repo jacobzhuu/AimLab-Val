@@ -10,7 +10,8 @@ import {
   tideTimings,
 } from './actionTrack.js'
 import './style.css'
-import { projectEquip } from './equipMotion.js'
+import { reloadCues, inspectCues } from './gestureCues.js'
+import { projectEquip, inspectDuration } from './equipMotion.js'
 import { createMouseLock } from './mouseLock.js'
 import { guardCanvas, protectGameplayKeys } from './gameKeys.js'
 import { createClouds } from './wind.js'
@@ -70,6 +71,7 @@ const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
     const current =
+      localStorage.getItem('indoor.v11.' + key) ??
       localStorage.getItem('indoor.v10.' + key) ??
       localStorage.getItem('indoor.v9.' + key) ??
       localStorage.getItem('indoor.v8.' + key) ??
@@ -87,7 +89,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v10.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v11.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -544,7 +546,7 @@ async function boot() {
       sound.play('tideDraw', { pan: 0.12 * mirror() })
     } else equipCue('swap', 0.15)
   }
-  function equip(id) {
+  function equip(id, keyPress = false) {
     if (marker.missing(id)) {
       if (panel === 'loadout') marker.collect(id)
       else {
@@ -553,7 +555,15 @@ async function boot() {
       }
     }
     const wasStorm = skillsNow.armed
-    if (!switchSlot(s, id) && !wasStorm) return
+    if (!switchSlot(s, id) && !wasStorm) {
+      // A fresh press of 3 can exit an ongoing spin. Never reset a strike
+      // or shorten its recovery by reselecting the current slot.
+      if (keyPress && id === 3 && tide.clip === 'inspect' && !s.cooldown && !skillsNow.lock) {
+        motion.inspect = 0
+        beginEquip(3)
+      }
+      return
+    }
     cancelTrack(tide)
     heavyHeld = false
     if (wasStorm) {
@@ -897,7 +907,8 @@ async function boot() {
         if (!s.cooldown && !fireHeld && !heavyHeld) inspectTide()
       } else {
         sound.stopAction()
-        motion.inspect = 0.001
+        motion.reload = 0
+        motion.inspect = Number.EPSILON
         sound.play('inspect', { slot: s.slot })
       }
     }
@@ -919,7 +930,7 @@ async function boot() {
       return
     }
     if (k === 'Tab') $('app').classList.add('stats-open')
-    if (/^Digit[123]$/.test(k)) equip(+k.slice(-1))
+    if (/^Digit[123]$/.test(k)) equip(+k.slice(-1), true)
     const i = skills.findIndex((skill) => k === 'Key' + skill.key)
     if (i >= 0) cast(i)
     pressed.add(k)
@@ -990,7 +1001,26 @@ async function boot() {
     requestJump(body)
   }
   function reload() {
-    if (!skillsNow.armed && !swapTime && !skillsNow.lock && beginReload(s, settings.unlimited)) {
+    if (skillsNow.armed || swapTime || skillsNow.lock) return
+    // In free practice infinite ammunition would otherwise hide the entire
+    // animation. This preview only drives the pose; any action cancels it.
+    if (
+      settings.unlimited &&
+      s.slot !== 3 &&
+      !s.cooldown &&
+      !s.reload &&
+      !s.finished &&
+      !fireHeld &&
+      practice(s.mode)
+    ) {
+      aim = false
+      motion.inspect = 0
+      sound.stopAction()
+      motion.reload = Number.EPSILON
+      sound.play('reload', { slot: s.slot })
+      return
+    }
+    if (beginReload(s, settings.unlimited)) {
       if (settings.toggleADS) aim = false
       motion.inspect = 0
       sound.stopAction()
@@ -1003,10 +1033,15 @@ async function boot() {
     startTrack(tide, 'inspect', tideCue)
   }
   function tideCue(name, side, clip) {
-    const pan = side * mirror() * (clip === 'draw' && name === 'tideCatch' ? -1 : 1)
+    const reversing =
+      (clip === 'draw' && name === 'tideCatch') ||
+      (clip === 'light' && tide.stroke === 2 && (name === 'tideLight' || name === 'contact'))
+    const pan = side * mirror() * (reversing ? -1 : 1)
     if (name !== 'contact') {
       sound.play(name, {
         pan: pan * (name === 'tideCatch' ? 0.35 : 0.46),
+        clip,
+        turn: Math.floor(tide.turns + 0.5),
         stroke: tide.stroke,
         tier: tide.tier || 1,
         level: name === 'tideOrbit' ? 0.72 : 1,
@@ -1083,8 +1118,8 @@ async function boot() {
       view.prop.fire()
     }
     if ((!storm && s.slot === 2) || alt) fireHeld = false
-    if (motion.inspect) sound.stopAction()
-    motion.inspect = 0
+    if (motion.inspect || motion.reload) sound.stopAction()
+    motion.inspect = motion.reload = 0
     sound.play(storm ? 'blade' : 'pulse', {
       burst,
       slot: s.slot,
@@ -1175,8 +1210,8 @@ async function boot() {
     if (!activeInput() || measuring || e.altKey || e.metaKey) return
     if (e.button === 2 && (skillsNow.armed || s.slot !== 1)) return pressAction(true)
     if (e.button === 2) {
-      if (motion.inspect) sound.stopAction()
-      motion.inspect = 0
+      if (motion.inspect || motion.reload) sound.stopAction()
+      motion.inspect = motion.reload = 0
       aim = settings.toggleADS ? !aim : true
       return
     }
@@ -1359,7 +1394,11 @@ async function boot() {
       field.expire()
       sound.play('last')
     }
-    if (prevReload && !s.reload) sound.play('ready', { slot: s.slot })
+    if (prevReload && !s.finished) {
+      const duration = devices[s.slot - 1].refill
+      reloadCues(s.slot, duration - prevReload, duration - s.reload, equipCue)
+      if (!s.reload) sound.play('ready', { slot: s.slot })
+    }
     if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
       sound.play('last')
     if (!s.ammo && !s.reload && !s.cooldown && s.slot !== 3) reload()
@@ -1391,9 +1430,22 @@ async function boot() {
         if (!pressed.has('KeyC')) clouds.release()
       }
     }
-    if (s.slot !== 3 && motion.inspect) motion.inspect += dt / 1.7
+    if (s.slot !== 3 && motion.inspect && !aim && !s.reload) {
+      const prev = motion.inspect
+      motion.inspect += dt / inspectDuration[s.slot]
+      inspectCues(s.slot, prev, motion.inspect, equipCue)
+    }
     if (s.slot !== 3 && (motion.inspect >= 1 || aim || s.reload)) motion.inspect = 0
-    motion.reload = s.reload ? 1 - s.reload / devices[s.slot - 1].refill : 0
+    if (settings.unlimited && motion.reload > 0 && s.slot !== 3 && !s.reload && !skillsNow.lock && !aim) {
+      const duration = devices[s.slot - 1].refill
+      const prev = motion.reload * duration
+      reloadCues(s.slot, prev, prev + dt, equipCue)
+      motion.reload = (prev + dt) / duration
+      if (motion.reload >= 1) {
+        motion.reload = 0
+        sound.play('ready', { slot: s.slot })
+      }
+    } else motion.reload = s.reload ? 1 - s.reload / devices[s.slot - 1].refill : 0
     motion.recoil = math.damp(motion.recoil, 0, 19, dt)
     field.update(dt, clock, s.elapsed)
     advanceTrack(tide, dt, tideCue)
@@ -1514,6 +1566,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>10</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>11</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

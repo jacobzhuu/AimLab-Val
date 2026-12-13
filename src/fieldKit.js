@@ -1,3 +1,4 @@
+import { createJewelPose } from './jewelMotion.js'
 import { applyEquip } from './equipMotion.js'
 import { createGrips, createTriggerPalm } from './grips.js'
 import { buildTide } from './tides.js'
@@ -37,7 +38,7 @@ function cloth() {
   return new T.MeshPhongMaterial({ vertexColors: true, map, shininess: 15, specular: 0x262833 })
 }
 
-export function createFieldKit(parent, buildPart, sweep, paint) {
+export function createFieldKit(parent, buildPart, sweep, paint, grove) {
   const fabric = cloth()
   const accent = new T.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x485776 })
   accent.color.setHex(0x53dbe8)
@@ -222,8 +223,8 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
         [222, 71, 76],
         [260, 78],
         [388, 89],
-        [566, 103],
-        [722, 104],
+        [566, 96],
+        [628, 91],
       ])
       band(ink, [
         [-14, 55],
@@ -254,6 +255,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
         [459, 102],
         [469, 106],
         [643, 112],
+        [731, 116],
       ])
     })
     buildPart(sleeve, accent, ({ piece }) => {
@@ -271,11 +273,13 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
         thumb.rotation.z = -0.47 * spread
         for (let i = 0; i < 4; i++) {
           const { knuckle, joint } = digits[i]
-          knuckle.rotation.z =
-            0.19 + 0.015 * i - spread * (0.29 - i * 0.035) + 0.06 * (i === 0 ? indexTap : 0)
-          knuckle.rotation.y = (1.5 - i) * 0.23 * spread
+          // The index leads when opening, the little finger when closing.
+          // At both endpoints all four digits return to the authored pose.
+          const open = spread + (1.5 - i) * 0.41 * spread * (1 - spread)
+          knuckle.rotation.z = 0.19 + 0.015 * i - open * (0.29 - i * 0.035) + 0.06 * (i === 0 ? indexTap : 0)
+          knuckle.rotation.y = (1.5 - i) * 0.23 * open
           joint.rotation.z =
-            (0.95 + 0.07 * i) * (1 - 0.96 * spread) +
+            (0.95 + 0.07 * i) * (1 - 0.96 * open) +
             0.028 * sin(3 * time + i) +
             (i === 0 ? 0.12 * indexTap : 0)
         }
@@ -311,6 +315,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
     .map((cuff, i) => windWake(cuff, i ? 1 : -1))
   const inverse = new T.Quaternion(),
     world = new T.Vector3()
+  const poseJewel = createJewelPose(grove, compact, buildPart)
   const supportPose = new Float64Array(7)
   const handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
@@ -332,6 +337,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
     support.wrist.visible = lead.wrist.visible = !dual && !blades
     for (const item of pair) item.node.visible = false
     skyPose(time, m, phase)
+    if (blades || dual) poseJewel.reset()
     if (blades) return
     // The preparation gesture never interrupts normal input. A swirl climbs
     // the wrists, then moves back down the cuffs during a sustained glide.
@@ -351,24 +357,22 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
 
     const tuck = ivory && slot === 1 ? ads : 0
     const hand = support.wrist
-    const free = slot === 1 ? 0 : slot === 2 ? 0.025 * examine : 1
+    const scan = m.inspect || 0
+    const free =
+      slot === 2 ? T.MathUtils.smoothstep(scan, 0, 0.12) * (1 - T.MathUtils.smoothstep(scan, 0.865, 1)) : 0
     hand.position.set(slot === 2 ? -87 : -108, slot === 2 ? -204 : -147, slot === 2 ? 100 : -342)
-    hand.position.x -= reach * 104 + 16 * examine
-    hand.position.y -= reach * 98 + 15 * examine - seat * 8
-    hand.position.z += reach * (slot === 2 ? 35 : 227)
-    hand.rotation.set(
-      0.08 * examine - 0.21 * reach,
-      0.13 * roll + 0.42 * reach,
-      0.19 * tuck - 0.32 * reach - 0.07 * roll,
-    )
+    const turn = sin(PI * T.MathUtils.smoothstep(scan, 0.4, 0.61))
+    hand.position.z -= 54 * examine - 31 * turn
+    hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.19 * tuck + 0.08 * turn)
     const extension = applyEquip(hand, m, true, supportPose)
+    const opening = poseJewel(hand, m)
     const blend = Math.max(ability, free)
     if (blend > 0) {
       // Pin the lifted hand to camera space while the other arm dips.
       inverse.copy(parent.quaternion).invert()
       world.set(
         -351 + 68 * ability + moving * 25 * sin(phase),
-        -327 + 167 * ability + moving * 20 * cos(phase) - 340 * swap,
+        -327 + 167 * ability + moving * 20 * cos(phase) - 340 * swap - 333 * free,
         -654 - 27 * ability,
       )
       world.addScaledVector(parent.position, -1000).applyQuaternion(inverse)
@@ -377,7 +381,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       handOrientation.setFromEuler(rotation).premultiply(inverse)
       hand.quaternion.slerp(handOrientation, blend)
     }
-    const spread = Math.min(1, extension + 0.09 * examine + 0.25 * reach + 0.17 * free + ability)
+    const spread = Math.min(1, extension + opening + 0.08 * turn + 0.41 * free + ability)
     // Move the elbow out to the side as the glove reaches up, then
     // tuck it under the resting pose again before the last settling beat.
     const lift =

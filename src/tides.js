@@ -478,8 +478,13 @@ function suspendedLinks(node) {
   // palm. Only draw that second span when the two anchors separate.
   const spacing = 17.1,
     reserve = Math.ceil(430 / spacing)
-  const linkShape = new T.TorusGeometry(8.4, 2.6, 6, 12).scale(0.86, 1.46, 1)
-  const chainMat = new T.MeshPhongMaterial({ color: 0xbccbe0, specular: 0xb5cff8, shininess: 45 })
+  const linkShape = new T.TorusGeometry(8.4, 3.4, 6, 12).scale(0.86, 1.46, 1)
+  const chainMat = new T.MeshPhongMaterial({
+    color: 0xdce9ff,
+    emissive: 0x132034,
+    specular: 0xc1e8ff,
+    shininess: 37,
+  })
   const links = new T.InstancedMesh(linkShape, chainMat, count)
   const tether = new T.InstancedMesh(linkShape, chainMat, reserve)
   links.name = 'pendant'

@@ -22,65 +22,139 @@ function links(at, gain, pitch = 1) {
   ]
 }
 
-// Two asymmetric passes. The leading edge crosses the centre at 70 ms.
-// The air falls away first, leaving the thin rattle and a low undertone.
-function sweep(heavy) {
-  const depth = heavy ? 1.65 : 1.28
+// Narrow resonances follow the passing object, then separate in pitch.
+// The decay starts at the crest, independently of the pitch glide.
+function bend(at, from, to, glide, gain, rise, decay) {
+  return [at, from, gain, decay, to, glide, { rise, pitched: true }]
+}
+
+// Two offset brushes and a short contact at the end of a hand movement.
+function brush(at, level, pitch = 1, duration = 0.075) {
+  const grain = noiseGenerator(Math.round((at + duration + pitch) * 1000))
+  const friction = Array.from({ length: 11 }, (_, i) => {
+    const t = (i + 0.43 * grain()) / 11
+    const centre = (3250 + grain() * 2140) * pitch
+    return band(
+      at + t * duration * 1.65,
+      centre,
+      0.34 * centre,
+      level * (0.024 + grain() * 0.017),
+      0.004 + grain() * 0.002
+    )
+  })
   return [
-    air(0, 0.06, 0.047, 0.38 * depth, 210, 1890, 0.16, 0.09),
-    band(0.004, 8070, 4100, 0.045, 0.026, 0.051),
-    band(0.023, 1580, 480, 0.047 * depth, 0.036, 0.038),
-    band(0.033, 6390, 2360, 0.159, 0.024, 0.037),
-    band(0.055, 5730, 163, 0.049, 0.036, 0.013),
-    band(0.061, 265, 230, 0.077 * depth, 0.035, 0.013),
-    [0.068, heavy ? 131 : 178, 0.139 * depth, heavy ? 0.081 : 0.045, 59, 0.016],
-    [0.086, 2347, 0.028, 0.052, 2263, 0.022],
-    ...links(0.104, 0.64, heavy ? 0.77 : 0.97),
-    ...links(0.157, 0.35, 1.12),
+    ...friction,
+    air(at, duration, 0.043, 0.078 * level, 420, 3950 * pitch, 0.3, 0.74),
+    band(at + duration * 0.47, 578 * pitch, 370, 0.018 * level, 0.025, duration * 0.46),
+    band(at + duration * 0.71, 3560 * pitch, 1640, 0.017 * level, 0.032, duration * 0.34),
+    band(at + duration * 1.46, 1920 * pitch, 1350, 0.023 * level, 0.014),
+  ]
+}
+
+// A short spray with a high, inharmonic ring. The resonances are purposely
+// detuned relative to one another, with no chord or repeating arpeggio.
+function spray(at, level, pitch = 1) {
+  return [
+    band(at, 8150 * pitch, 4170, 0.073 * level, 0.022, 0.006),
+    band(at + 0.014, 11340 * pitch, 2300, 0.052 * level, 0.039, 0.012),
+    bend(at + 0.004, 5487 * pitch, 5571 * pitch, 0.035, 0.031 * level, 0.009, 0.053),
+    bend(at + 0.022, 4762 * pitch, 4696 * pitch, 0.018, 0.019 * level, 0.006, 0.072),
+    band(at + 0.041, 7310 * pitch, 147, 0.032 * level, 0.034),
+    band(at + 0.112, 9620 * pitch, 567, 0.012 * level, 0.024),
+  ]
+}
+
+// The crossing has a bright 40 ms edge. Low pressure follows it, then
+// a few falling droplets. Each return travels on the opposite stereo side.
+const sweepCrest = { tideLight: 0.102, tideHeavy: 0.098 }
+function sweep(heavy) {
+  const preRoll = sweepCrest[heavy ? 'tideHeavy' : 'tideLight'] - 0.07
+  const depth = heavy ? 1.49 : 1
+  const pass = [
+    air(0, 0.052, 0.037, 0.27 * depth, 324, 2460, 0.18, 0.1),
+    band(0.002, 8240, 3360, 0.058, 0.019, 0.039),
+    band(0.019, 1470, 643, 0.061 * depth, 0.026, 0.027),
+    band(0.028, 3120, 2170, 0.043, 0.022, 0.023),
+    band(0.032, 6780, 2990, 0.182, 0.027, 0.035),
+    band(0.042, 7480, 173, 0.081, 0.032, 0.029),
+    band(0.053, 221, 173, 0.052 * depth, 0.042, 0.023),
+    ...spray(0.056, 1.19, 1.04),
+    bend(0.035, 2467, 2227, 0.047, 0.025, 0.019, 0.051),
+    band(0.065, 1420, 658, 0.054, 0.026),
+    bend(0.054, 142, 58, 0.017, 0.164 * depth, 0.046, heavy ? 0.078 : 0.037),
+    band(0.075, 680, 380, 0.058, 0.03, 0.012),
+    band(0.12, 9210, 553, 0.016, 0.051),
+    ...links(0.168, 0.21, 1.1),
+  ].map(([at, ...layer]) => [at + preRoll, ...layer])
+  return [air(0, 0.024, 0.017, 0.122, 488, 2250), band(0, 9110, 3120, 0.026, 0.021, 0.029), ...pass]
+}
+
+// Cache alternating circular passes. The short low-mid whistle moves
+// forward with the wrist, followed by a much lighter answering rattle.
+function orbit(pitch) {
+  return [
+    air(0, 0.042, 0.031, 0.109, 690, 3020),
+    band(0.008, 1034 * pitch, 537, 0.031, 0.025, 0.034),
+    bend(0.012, 1160 * pitch, 824 * pitch, 0.039, 0.017, 0.03, 0.024),
+    band(0.018, 11070, 2190, 0.023, 0.038, 0.034),
+    bend(0.031, 116, 67, 0.019, 0.026, 0.026, 0.033),
+    band(0.041, 5670 * pitch, 450, 0.014, 0.021),
+    band(0.089, 2950 * pitch, 1250, 0.022, 0.024, 0.013),
+    band(0.107, 7920 * pitch, 1290, 0.019, 0.027),
   ]
 }
 
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
 // Negative Hz selects filtered noise. All times are in seconds.
 const cues = {
-  // The first few milliseconds cut through the mix. The broader, darker
-  // layers linger underneath without filling the gap before the next tap.
+  // Broad low body underneath a dry crack. The energy in the upper
+  // bands falls away well before the diffused, woody midrange does.
   pulse: [
-    [0, -11200, 0.72, 0.006, 1610],
-    [0, 474, 0.31, 0.018, 183, 0.003],
-    band(0, 3430, 2040, 0.142, 0.014),
-    band(0.001, 321, 190, 0.143, 0.029),
-    band(0.002, 920, 870, 0.088, 0.021),
-    [0.003, 182, 0.263, 0.039, 77, 0.013],
-    band(0.005, 153, 135, 0.092, 0.028, 0.008),
-    [0.009, 2195, 0.043, 0.025, 1914, 0.007],
-    band(0.011, 3170, 173, 0.043, 0.025),
-    band(0.019, 557, 173, 0.046, 0.029),
-    band(0.034, 224, 105, 0.065, 0.022),
-    band(0.053, 3520, 1260, 0.045, 0.012),
-    band(0.066, 719, 386, 0.024, 0.027),
+    [0, -10100, 0.63, 0.006, 1520],
+    band(0, 3650, 1350, 0.165, 0.013),
+    band(0, 730, 850, 0.125, 0.018),
+    [0, 413, 0.27, 0.022, 162, 0.003],
+    band(0.003, 296, 153, 0.122, 0.041, 0.004),
+    band(0.004, 122, 97, 0.086, 0.034, 0.017),
+    bend(0.003, 179, 77, 0.021, 0.208, 0.026, 0.036),
+    band(0.006, 3360, 715, 0.053, 0.039),
+    band(0.021, 624, 317, 0.051, 0.024),
+    band(0.027, 242, 67, 0.089, 0.028, 0.014),
+    band(0.038, 102, 82, 0.087, 0.022, 0.022),
+    band(0.061, 3350, 1490, 0.059, 0.018, 0.012),
+    band(0.066, 770, 680, 0.033, 0.046, 0.021),
+    band(0.091, 493, 193, 0.022, 0.124, 0.055),
+    band(0.116, 274, 172, 0.017, 0.113, 0.041),
+    band(0.123, 3140, 1640, 0.017, 0.031, 0.015),
+    band(0.125, 1245, 468, 0.014, 0.046, 0.016),
   ],
   pulse2: [
-    [0, -8630, 0.39, 0.007, 2180],
-    band(0, 2060, 1490, 0.108, 0.013),
-    [0.001, 865, 0.21, 0.022, 256, 0.005],
-    [0.002, 327, 0.355, 0.051, 71, 0.014],
-    band(0.003, 435, 310, 0.113, 0.024),
-    band(0.008, 122, 130, 0.087, 0.04, 0.007),
-    [0.009, 1540, 0.079, 0.042, 684, 0.018],
-    band(0.034, 823, 180, 0.039, 0.049, 0.012),
-    band(0.077, 4640, 1630, 0.028, 0.015),
+    band(0, 7450, 3110, 0.094, 0.006),
+    band(0.001, 1740, 1180, 0.1, 0.015),
+    band(0.002, 468, 170, 0.093, 0.037),
+    bend(0, 396, 73, 0.013, 0.354, 0.018, 0.042),
+    band(0.004, 286, 197, 0.127, 0.021),
+    band(0.011, 125, 82, 0.115, 0.029, 0.023),
+    bend(0.017, 104, 59, 0.033, 0.129, 0.052, 0.024),
+    bend(0.009, 1120, 621, 0.027, 0.103, 0.016, 0.039),
+    band(0.05, 743, 239, 0.042, 0.077, 0.021),
+    band(0.064, 5770, 2310, 0.028, 0.021),
+    band(0.122, 935, 213, 0.027, 0.064, 0.013),
+    band(0.105, 1960, 519, 0.016, 0.037, 0.009),
+    band(0.11, 5010, 2260, 0.015, 0.039),
   ],
   pulseBurst: [
-    band(0, 3180, 2600, 0.162, 0.019),
-    [0, 1110, 0.196, 0.026, 349, 0.003],
-    [0.002, 208, 0.357, 0.065, 66, 0.016],
-    band(0.004, 276, 215, 0.136, 0.039),
-    [0.007, 1400, 0.064, 0.037, 592, 0.023],
-    band(0.008, 5840, 2440, 0.09, 0.021),
-    band(0.024, 1030, 470, 0.093, 0.071),
-    band(0.043, 162, 146, 0.099, 0.044, 0.01),
-    band(0.084, 4520, 2050, 0.043, 0.027),
+    band(0, 2840, 2120, 0.113, 0.018),
+    band(0.002, 437, 145, 0.153, 0.039),
+    band(0.005, 294, 128, 0.122, 0.029),
+    bend(0.003, 261, 79, 0.014, 0.302, 0.027, 0.046),
+    bend(0.009, 1340, 682, 0.018, 0.086, 0.009, 0.047),
+    band(0.016, 4600, 2340, 0.066, 0.019),
+    band(0.023, 227, 316, 0.131, 0.036, 0.018),
+    band(0.045, 98, 124, 0.132, 0.037, 0.027),
+    band(0.057, 706, 298, 0.059, 0.087, 0.028),
+    band(0.098, 5280, 1450, 0.04, 0.034),
+    band(0.179, 990, 226, 0.019, 0.058, 0.039),
   ],
   pulse3: [
     [0, -1220, 0.19, 0.064, 125],
@@ -124,18 +198,45 @@ const cues = {
     band(0.149, 4790, 1330, 0.031, 0.044),
     band(0.223, 6430, 1740, 0.022, 0.049),
   ],
-  reload: [
-    [0, -3100, 0.26, 0.033, 700],
-    [0.032, 260, 0.126, 0.036, 132],
-    [0.137, -2100, 0.19, 0.023, 580],
-    [0.16, 156, 0.066, 0.16, 480, 0.29],
-    [0.167, 160, 0.044, 0.16, 484, 0.29],
+  // Each reload accent is driven by the game clock. No sound is
+  // scheduled over a future movement that can be interrupted or paused.
+  reload: [...brush(0, 0.53), ...brush(0.117, 0.38, 1.16)],
+  reloadLift: [
+    ...brush(0, 0.57, 1.1),
+    band(0.027, 1170, 697, 0.062, 0.029),
+    band(0.036, 7010, 2620, 0.039, 0.036),
+    ...links(0.082, 0.38, 0.8),
   ],
-  ready: [
-    [0, -2400, 0.26, 0.02, 500],
-    [0.02, 170, 0.14, 0.039],
-    [0.04, 784, 0.065, 0.055],
+  reloadTurn: [...brush(0, 0.68, 1.06), ...links(0.095, 0.44, 0.92)],
+  reloadSnap: [
+    band(0, 5840, 2460, 0.069, 0.024),
+    band(0.003, 284, 274, 0.071, 0.037),
+    ...brush(0.034, 0.81),
+    band(0.095, 3580, 970, 0.054, 0.037),
+    ...brush(0.201, 0.6, 0.8),
   ],
+  reloadReturn: [
+    ...brush(0, 0.75),
+    band(0.08, 3480, 2460, 0.073, 0.022),
+    ...brush(0.143, 0.46, 1.46),
+    band(0.24, 3210, 999, 0.056, 0.023),
+  ],
+  reload2: [...brush(0, 0.56, 1.46), band(0.072, 6370, 2180, 0.035, 0.039)],
+  reloadLift2: [
+    ...brush(0, 0.7, 1.43),
+    bend(0.026, 3960, 3380, 0.039, 0.014, 0.022, 0.03),
+    band(0.059, 9170, 720, 0.051, 0.054),
+  ],
+  reloadTurn2: [...brush(0, 0.76, 0.85), ...links(0.051, 0.48, 1.04)],
+  reloadSnap2: [
+    band(0, 1760, 577, 0.076, 0.023),
+    band(0.014, 7010, 2330, 0.048, 0.032),
+    bend(0.017, 1483, 1770, 0.045, 0.013, 0.018, 0.023),
+    band(0.027, 5740, 421, 0.038, 0.043, 0.029),
+    band(0.13, 3550, 1230, 0.048, 0.03),
+  ],
+  reloadReturn2: [...brush(0, 0.76, 1.26), ...links(0.054, 0.49, 1.22), band(0.12, 8360, 670, 0.049, 0.038)],
+  ready: [...brush(0, 0.48, 0.95, 0.036), band(0.021, 1370, 493, 0.021, 0.016)],
   jump: [
     [0, -850, 0.19, 0.08, 180],
     [0, 102, 0.065, 0.043, 199, 0.052],
@@ -176,50 +277,56 @@ const cues = {
   ],
   // Every marker is dispatched by the animation clock. No late clack
   // remains queued when the player changes slots mid-gesture.
-  swap: [
-    air(0, 0.016, 0.042, 0.3, 160, 1960),
-    band(0, 4750, 3310, 0.032, 0.025, 0.014),
-    band(0.012, 268, 230, 0.061, 0.019),
-  ],
-  equipLift: [
-    air(0, 0.036, 0.046, 0.27, 440, 4980),
-    band(0.009, 3412, 2174, 0.045, 0.026),
-    band(0.031, 700, 555, 0.034, 0.021),
-    band(0.06, 2520, 1360, 0.029, 0.017),
-  ],
+  swap: [...brush(0, 0.41, 0.76, 0.028), band(0.004, 374, 360, 0.027, 0.013)],
+  equipLift: [...brush(0, 0.52), ...brush(0.153, 0.43, 0.84), ...links(0.235, 0.19, 0.7)],
+  equipLift2: [...brush(0, 0.83, 1.36), band(0.014, 6430, 1360, 0.047, 0.026)],
   equipSnap: [
-    band(0, 4980, 2980, 0.113, 0.019),
-    band(0.001, 833, 484, 0.073, 0.021),
-    band(0.007, 5560, 510, 0.049, 0.027),
-    band(0.034, 3160, 1250, 0.079, 0.024),
-    [0.036, 1939, 0.023, 0.041, 1763, 0.016],
-    band(0.053, 479, 226, 0.041, 0.023),
+    band(0, 5020, 2310, 0.051, 0.053),
+    band(0.021, 4760, 580, 0.037, 0.023),
+    band(0.047, 3380, 1530, 0.054, 0.037, 0.023),
+    band(0.059, 614, 239, 0.027, 0.021),
+    ...brush(0.058, 0.41, 0.9),
   ],
   equipSettle: [
-    band(0, 320, 310, 0.109, 0.028),
-    band(0.003, 5920, 3360, 0.091, 0.011),
-    [0.006, 282, 0.082, 0.027, 131, 0.012],
-    band(0.022, 1920, 710, 0.042, 0.014),
-    band(0.048, 4170, 1350, 0.035, 0.013),
+    band(0, 4780, 3510, 0.086, 0.032),
+    band(0.008, 918, 515, 0.035, 0.016),
+    band(0.011, 2480, 1280, 0.044, 0.033),
+    band(0.021, 6220, 1380, 0.045, 0.021),
+    ...brush(0.061, 0.32, 1.04, 0.028),
   ],
   equipSnap2: [
-    band(0, 1815, 986, 0.101, 0.012),
-    band(0.006, 6680, 3340, 0.075, 0.019),
-    [0.011, 680, 0.042, 0.034, 1450, 0.023],
-    band(0.032, 3534, 696, 0.051, 0.022),
+    band(0, 2670, 1560, 0.074, 0.017),
+    band(0.006, 7140, 2980, 0.078, 0.024),
+    bend(0.008, 1960, 2218, 0.021, 0.009, 0.009, 0.017),
+    band(0.018, 5210, 389, 0.033, 0.044),
+    band(0.042, 3700, 613, 0.031, 0.032),
   ],
   equipSettle2: [
-    band(0, 513, 375, 0.088, 0.02),
-    band(0.004, 7896, 2490, 0.071, 0.02),
-    [0.01, 1510, 0.037, 0.036, 768, 0.012],
-    band(0.027, 2330, 1853, 0.05, 0.01),
+    band(0, 774, 354, 0.053, 0.018),
+    band(0.004, 8340, 2790, 0.065, 0.024),
+    bend(0.014, 2320, 2183, 0.025, 0.016, 0.017, 0.025),
+    band(0.031, 3340, 1510, 0.051, 0.021),
   ],
   inspect: [
-    [0, -1350, 0.105, 0.082, 340],
-    [0.079, -2700, 0.066, 0.102, 880],
-    [0.18, 430, 0.048, 0.053, 389],
-    [0.235, 787, 0.043, 0.051],
+    ...brush(0.02, 0.25, 0.98, 0.125),
+    ...brush(0.136, 0.46, 1.07, 0.065),
+    ...brush(0.316, 0.31, 0.93),
+    ...brush(0.449, 0.45, 1.08, 0.064),
   ],
+  inspectTurn: [
+    ...brush(0, 0.31, 1.14),
+    band(0.079, 970, 390, 0.019, 0.024),
+    ...brush(0.054, 0.49, 1.16, 0.055),
+    ...brush(0.194, 0.29, 0.83, 0.092),
+  ],
+  inspectReturn: [...brush(0, 0.41, 1.33), ...brush(0.184, 0.54, 0.99, 0.073)],
+  inspect2: [...brush(0.035, 0.28, 1.53, 0.137), ...brush(0.278, 0.46, 0.94, 0.098)],
+  inspectTurn2: [
+    ...brush(0, 0.39, 0.84, 0.034),
+    band(0.011, 1460, 325, 0.016, 0.033),
+    ...brush(0.556, 0.39, 1.25, 0.103),
+  ],
+  inspectReturn2: [...brush(0, 0.35, 0.77), ...brush(0.087, 0.4, 1.21, 0.068)],
   interact: [
     [0, -1930, 0.08, 0.012, 330],
     [0, 588, 0.089, 0.047],
@@ -285,63 +392,80 @@ const cues = {
     [0.028, 2620, 0.026, 0.09],
   ],
   tideDraw: [
-    air(0, 0.024, 0.059, 0.29, 230, 2140),
-    ...links(0.022, 0.91),
-    band(0.046, 1100, 509, 0.052, 0.041, 0.025),
-    band(0.077, 6700, 2500, 0.063, 0.051, 0.038),
-    ...links(0.132, 0.74, 0.86),
-    [0.14, 138, 0.069, 0.042, 66, 0.023],
+    ...links(0, 1.18, 1.07),
+    band(0.006, 6730, 1020, 0.065, 0.015),
+    bend(0.031, 1660, 937, 0.037, 0.047, 0.05, 0.028),
+    band(0.045, 1200, 534, 0.056, 0.027, 0.033),
+    ...spray(0.064, 0.57, 0.98),
+    bend(0.081, 156, 59, 0.029, 0.054, 0.014, 0.027),
+  ],
+  tideDrawReel: [
+    ...brush(0.008, 0.55, 0.72, 0.043),
+    band(0.026, 1690, 558, 0.044, 0.026, 0.021),
+    ...links(0.049, 0.48, 0.81),
+    ...brush(0.151, 0.54, 0.65, 0.03),
+    band(0.172, 2073, 693, 0.035, 0.036),
+  ],
+  tideDrawCatch: [
+    band(0, 1375, 452, 0.043, 0.019),
+    band(0.012, 4380, 940, 0.028, 0.032),
+    ...links(0.016, 0.68),
+    ...spray(0.073, 0.96, 1.06),
+    bend(0.044, 103, 62, 0.025, 0.047, 0.053, 0.036),
   ],
   tideLight: sweep(false),
-  tideLightBack: [...sweep(false), ...links(0.026, 0.41, 1.15)],
-  tideLightCross: [...sweep(false), band(0.048, 415, 285, 0.092, 0.037, 0.019), ...links(0.198, 0.57, 0.8)],
+  tideLightBack: [...sweep(false), ...links(0.035, 0.35, 1.15), band(0.125, 6100, 231, 0.042, 0.037)],
+  tideLightCross: [...sweep(false), band(0.08, 352, 276, 0.082, 0.035, 0.021), ...spray(0.182, 0.44, 0.81)],
   tideHeavy: [
     ...sweep(true),
-    band(0.033, 3970, 1460, 0.074, 0.045, 0.031),
-    air(0.077, 0.049, 0.072, 0.277, 380, 2900),
-    ...links(0.224, 0.57, 0.77),
+    band(0.063, 3800, 1700, 0.061, 0.049, 0.031),
+    air(0.097, 0.053, 0.069, 0.278, 380, 2900),
+    ...spray(0.165, 0.83, 1.08),
+    ...links(0.294, 0.51, 1.19),
+    band(0.318, 9110, 579, 0.022, 0.057),
   ],
   tideSpin: [
-    air(0, 0.036, 0.049, 0.22, 414, 3900),
-    ...links(0.042, 0.67, 1.09),
-    air(0.063, 0.054, 0.05, 0.18, 740, 5800),
-    [0.108, 1726, 0.022, 0.074, 1624, 0.09],
-    ...links(0.148, 0.55, 0.89),
+    ...links(0.006, 0.51, 1.08),
+    bend(0.004, 167, 73, 0.046, 0.051, 0.061, 0.032),
+    band(0.013, 12960, 2850, 0.041, 0.079, 0.091),
+    ...spray(0.05, 0.57),
+    band(0.116, 2270, 1120, 0.022, 0.047),
+    ...spray(0.169, 0.32, 1.12),
   ],
-  // One pass per turn. No looping source survives an interrupted inspection.
-  tideOrbit: [
-    air(0, 0.048, 0.047, 0.218, 190, 2170, 0.15, 0.3),
-    air(0.009, 0.052, 0.032, 0.095, 985, 5570),
-    ...links(0.061, 0.276, 0.93),
-  ],
+  tideOrbit: orbit(1),
+  tideOrbitBack: orbit(0.92),
+  tideOrbitLift: orbit(1.09),
   tideBoost: [
-    ...links(0, 0.63, 1.02),
-    air(0, 0.029, 0.048, 0.217, 770, 4900, 0.15, 0.88),
-    [0.004, 422, 0.038, 0.058, 1155, 0.043],
-    [0.042, 1731, 0.019, 0.068],
+    ...links(0, 0.42, 1.02),
+    band(0.014, 3120, 1220, 0.041, 0.024, 0.023),
+    bend(0.012, 1270, 2300, 0.039, 0.022, 0.022, 0.027),
+    ...spray(0.038, 0.37, 0.92),
   ],
   tideThrow: [
-    ...links(0, 0.72, 0.88),
-    air(0, 0.052, 0.056, 0.39, 225, 2100),
-    band(0.012, 6960, 2880, 0.067, 0.037, 0.041),
-    [0.044, 243, 0.086, 0.048, 95, 0.019],
-    ...links(0.064, 0.69, 1.15),
+    ...links(0.004, 0.42, 1.07),
+    air(0, 0.057, 0.048, 0.264, 274, 2470),
+    band(0.013, 6470, 2180, 0.052, 0.043, 0.041),
+    bend(0.014, 347, 141, 0.024, 0.074, 0.043, 0.039),
+    ...links(0.073, 0.47, 1.08),
   ],
   tideReel: [
-    air(0, 0.064, 0.038, 0.197, 469, 3530, 0.13, 0.71),
-    band(0.012, 8360, 2500, 0.034, 0.052, 0.076),
-    ...links(0.005, 0.39, 0.78),
-    ...links(0.053, 0.44, 0.91),
-    ...links(0.09, 0.54, 1.03),
-    ...links(0.114, 0.34, 1.08),
+    air(0, 0.062, 0.04, 0.131, 584, 2510),
+    band(0.011, 10940, 2770, 0.034, 0.072, 0.077),
+    ...links(0.037, 0.36, 1.1),
+    ...spray(0.073, 0.42, 1.14),
+    bend(0.024, 186, 72, 0.032, 0.052, 0.077, 0.05),
+    band(0.184, 492, 164, 0.019, 0.051, 0.039),
+    ...links(0.277, 0.29, 1.09),
+    bend(0.258, 98, 53, 0.014, 0.035, 0.039, 0.044),
+    band(0.254, 8320, 1460, 0.018, 0.043, 0.04),
   ],
   tideCatch: [
-    band(0, 528, 405, 0.098, 0.019),
-    [0.001, 231, 0.112, 0.032, 84, 0.018],
-    ...links(0.003, 1.14, 0.91),
-    band(0.005, 9470, 2200, 0.052, 0.051, 0.013),
-    ...links(0.045, 0.58, 1.11),
-    [0.056, 5410, 0.014, 0.064],
+    band(0, 549, 370, 0.048, 0.027),
+    bend(0, 190, 74, 0.024, 0.076, 0.016, 0.038),
+    ...spray(0.002, 0.51, 1.13),
+    band(0.008, 9630, 3120, 0.046, 0.025, 0.008),
+    ...links(0.042, 0.51, 1.16),
+    band(0.053, 8860, 218, 0.018, 0.088),
   ],
   slash: [
     [0, -2900, 0.19, 0.12, 250],
@@ -445,10 +569,10 @@ function noiseGenerator(index) {
   }
 }
 
-function synth(context, layers, variant = 0) {
+function synth(context, layers, seed = layers.length) {
   // Stable timbres across sessions. Rendering a new cue does not consume
   // the simulation's random stream, regardless of idle-callback order.
-  const noise = noiseGenerator(layers.length + 43 * variant)
+  const noise = noiseGenerator(seed)
   const length = Math.max(...layers.map(([at, , , decay, , , shape]) => at + (shape?.rise ?? 0) + decay * 6))
   const buffer = context.createBuffer(1, Math.ceil(length * rate), rate)
   const samples = buffer.getChannelData(0)
@@ -461,10 +585,11 @@ function synth(context, layers, variant = 0) {
     }
     const high = 1 - Math.exp(-cycle * Math.abs(hz))
     const low = 1 - Math.exp(-cycle * end)
-    if (shape) {
+    if (shape && !shape.pitched) {
       renderPass(samples, offset, count, level, decay, high, low, shape, noise)
       continue
     }
+    const rise = shape ? Math.round(shape.rise * rate) : 44
     const pitchStep = Math.exp(-1 / (rate * glide))
     const amplitudeStep = Math.exp(-1 / (rate * decay))
     let phase = 0,
@@ -484,8 +609,8 @@ function synth(context, layers, variant = 0) {
         pitch *= pitchStep
         sample = Math.sin(phase)
       }
-      samples[offset + i] += sample * gain * Math.min(1, i / 44, (count - i) / 128)
-      gain *= amplitudeStep
+      samples[offset + i] += sample * gain * Math.min(1, i / rise, (count - i) / 128)
+      if (!shape || i >= rise) gain *= amplitudeStep
     }
   }
   // Gentle saturation on the loudest transients only. Leave space for
@@ -595,11 +720,28 @@ function mixBus(context, output) {
 }
 
 const interfaceCues = new Set(['click', 'start', 'pause', 'last', 'end'])
-const equipment = ['swap', 'equipLift', 'equipSnap', 'equipSettle', 'inspect', 'reload', 'ready']
+const equipment = [
+  'swap',
+  'equipLift',
+  'equipSnap',
+  'equipSettle',
+  'inspect',
+  'inspectTurn',
+  'inspectReturn',
+  'reload',
+  'reloadLift',
+  'reloadTurn',
+  'reloadSnap',
+  'reloadReturn',
+  'ready',
+]
 const motions = [
   ...equipment,
-  'equipSnap2',
-  'equipSettle2',
+  ...equipment.map((name) => name + '2').filter((key) => Object.hasOwn(cues, key)),
+  'tideDrawReel',
+  'tideDrawCatch',
+  'tideOrbitBack',
+  'tideOrbitLift',
   'tideLightBack',
   'tideLightCross',
   'tideDraw',
@@ -623,6 +765,7 @@ const motions = [
 const maxVoices = 24
 const breakSteps = [1, 1.06, 1.12, 1.19, 1.26]
 const lightKeys = ['tideLight', 'tideLightBack', 'tideLightCross']
+const orbitKeys = ['tideOrbit', 'tideOrbitBack', 'tideOrbitLift']
 
 export function createSound() {
   let context, output, mix, room, breeze
@@ -694,7 +837,10 @@ export function createSound() {
     if ((event === 'hit' || event === 'head') && (details.fx === 'slash' || details.fx === 'heavy'))
       key = 'bladeHit'
     if (event === 'tideLight' && Number.isInteger(details.stroke)) key = lightKeys[details.stroke] ?? event
-    if (slot === 2 && (event === 'equipSnap' || event === 'equipSettle')) key += '2'
+    if (event === 'tideOrbit' && Number.isInteger(details.turn)) key = orbitKeys[Math.abs(details.turn) % 3]
+    if (event === 'tideReel' && details.clip === 'draw') key = 'tideDrawReel'
+    if (event === 'tideCatch' && details.clip === 'draw') key = 'tideDrawCatch'
+    if (slot === 2 && equipment.includes(event) && Object.hasOwn(cues, event + '2')) key += '2'
     // A grouped hit may contain several contacts in the same simulation tick.
     // Avoid doubling an identical waveform while keeping the head accent.
     if (event === 'down' || event === 'head' || event === 'hit') {
@@ -730,7 +876,9 @@ export function createSound() {
       const tier = Number.isFinite(details.tier) ? Math.max(1, Math.min(3, details.tier)) : 1
       source.playbackRate.value = 0.93 + 0.127 * (tier - 1) + 0.036 * Math.random()
     } else if (equipment.includes(event)) {
-      source.playbackRate.value = [1, 1.13, 0.86][slot - 1]
+      // Preserve the placement of the softer secondary accents within
+      // the animation, even when a slot uses a different source buffer.
+      source.playbackRate.value = 1 + (Math.random() - 0.5) * 0.024
     } else if (motions.includes(event)) {
       const spread = event === 'tideSpin' || event === 'blade' ? 0.052 : 0.023
       source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
@@ -759,8 +907,8 @@ export function createSound() {
       if (event === 'tideLight' || event === 'tideHeavy') {
         const when = context.currentTime
         panner.pan.setValueAtTime(pan, when)
-        panner.pan.linearRampToValueAtTime(0, when + 0.07)
-        panner.pan.linearRampToValueAtTime(-0.85 * pan, when + (event === 'tideHeavy' ? 0.21 : 0.15))
+        panner.pan.linearRampToValueAtTime(0, when + sweepCrest[event])
+        panner.pan.linearRampToValueAtTime(-0.85 * pan, when + (event === 'tideHeavy' ? 0.24 : 0.18))
       } else if (event === 'tideThrow' || event === 'tideReel' || event === 'tideOrbit') {
         // The free end moves towards the centre and back on its own side.
         const when = context.currentTime
@@ -803,7 +951,7 @@ export function createSound() {
           // Warm the common cues before the first interaction. Synthesis
           // should never compete with the first tap or head contact.
           // Each pass gets an independent noise texture, already rendered.
-          pulses = Array.from({ length: 4 }, (_, i) => synth(context, cues.pulse, i))
+          pulses = [15, 58, 101, 144].map((seed) => synth(context, cues.pulse, seed))
           for (const key of ['pulse2', 'pulseBurst', 'head', 'hit', 'bladeHit', 'down']) cached(key)
           warmMotion()
           ambience(active, outside, drifting)

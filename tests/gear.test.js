@@ -262,3 +262,38 @@ test('full inspection keeps the reticle clear through all three speeds, and a cu
   for (let i = 0; i < 20; i++) step()
   assert.ok(wake.visible)
 })
+
+test('all three strokes keep a broad ribbon at contact, including the reverse sweep', () => {
+  const model = rig(),
+    q = createTrack(),
+    m = { slot: 3 }
+  const bands = model.group.getObjectsByProperty('name', 'Wake')
+  const blades = model.group.getObjectsByProperty('name', 'Tide')
+  let t = 0
+  function go(end) {
+    while (q.time < end - 1e-8) {
+      const delta = Math.min(1 / 120, end - q.time)
+      t += delta
+      advanceTrack(q, delta, () => {})
+      projectTrack(q, m)
+      model.update(delta, t, m)
+    }
+  }
+  for (let n = 0; n < 3; n++) {
+    const ready = startTrack(q, 'light')
+    assert.equal(q.stroke, n)
+    go(0.18)
+    const i = n === 1 ? 0 : 1
+    const band = bands[i]
+    assert.ok(band.visible && !bands[1 - i].visible)
+    const p = band.geometry.attributes.position
+    const span = new Vector3().fromBufferAttribute(p, 0).sub(new Vector3().fromBufferAttribute(p, 1))
+    const bladeAxis = new Vector3(0, 0, -1).applyQuaternion(blades[i].quaternion)
+    const bladeNormal = span.cross(bladeAxis).length()
+    assert.ok(bladeNormal > 95, 'ribbon collapsed at stroke ' + n)
+    const uv = band.geometry.attributes.uv
+    assert.ok(uv.getY(0) < 0.01)
+    assert.ok(uv.getY(band.geometry.drawRange.count / 3) > 0.95)
+    go(ready)
+  }
+})

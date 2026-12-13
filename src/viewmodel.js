@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { skyHands, castDrop } from './skyKit.js'
 import { createGrove } from './grove.js'
 import { addPrisms } from './prism.js'
-import { applyEquip } from './equipMotion.js'
+import { applyEquip, applyDisplay } from './equipMotion.js'
 import { createFieldKit } from './fieldKit.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -1630,7 +1630,7 @@ export function createViewmodel() {
     box(shadow, 0, -131, 66, 92, 184, 96, 22)
     box(slate, 0, -218, 66, 96, 16, 98, 5)
   })
-  const poseKit = createFieldKit(group, buildPart, sweep, paint)
+  const poseKit = createFieldKit(group, buildPart, sweep, paint, grove)
   const equipPose = new Float64Array(6)
   const pulse = makePulse(group)
   let phase = 0,
@@ -1714,12 +1714,12 @@ export function createViewmodel() {
     const offAxis = idle * idle * (1 + 0.8 * ads)
     const bob = moving * offAxis * (1 - airborne) * (1 - 0.45 * crouch)
     if (dt > 0) phase = (phase + (stride * PI) / 1.9) % (2 * PI)
-    const tilt = smoothstep(reload, 0, 0.31) * (1 - smoothstep(reload, 0.68, 1))
     const reach = smoothstep(reload, 0, 0.37) * (1 - smoothstep(reload, 0.58, 0.91))
     const seat = sin(smoothstep(reload, 0.76, 0.94) * PI)
-    const examine = smoothstep(inspect, 0, 0.28) * (1 - smoothstep(inspect, 0.74, 1))
+    const display = smoothstep(inspect, 0, 0.28) * (1 - smoothstep(inspect, 0.74, 1))
+    const examine = relay ? display : 0
     const roll = examine * sin(inspect * PI * 2.3 - 0.5)
-    const sway = offAxis * (1 - examine) * (1 - swap)
+    const sway = offAxis * (1 - display) * (1 - swap)
     const side = (left ? -1 : 1) * sway
     const timedPrimary = carrier.visible && motion.shotAge !== undefined
     const kick = timedPrimary ? 0 : recoil * (1 - 0.58 * ads)
@@ -1731,9 +1731,8 @@ export function createViewmodel() {
     group.position.set(
       (relay ? 0.323 : compact ? 0.356 : isGrove ? 0.369 : star ? 0.36 : 0.374) * offAxis +
         bob * sin(phase) * 0.006 -
-        0.05 * tilt -
         0.032 * sprint -
-        (relay ? 0.29 : 0.19) * examine -
+        0.29 * examine -
         (0.004 * swayX + 0.007 * strafe) * side +
         0.065 * ability +
         0.067 * swap,
@@ -1743,7 +1742,6 @@ export function createViewmodel() {
         bob * cos(2 * phase) * 0.004 -
         0.019 * dip +
         0.004 * kick -
-        0.03 * tilt -
         0.032 * sprint +
         0.054 * examine +
         0.013 * seat -
@@ -1752,8 +1750,7 @@ export function createViewmodel() {
         swayY * sway * 0.0045,
       (relay ? -0.802 : compact ? -0.841 : isGrove ? -0.764 : star ? -0.63 : -0.68) * idle -
         scopeDepth * ads +
-        0.031 * kick +
-        0.026 * tilt -
+        0.031 * kick -
         0.105 * examine +
         0.018 * roll -
         0.05 * swap,
@@ -1761,8 +1758,7 @@ export function createViewmodel() {
     group.rotation.set(
       (relay ? -0.3 : compact ? 0.05 : 0.074) * idle +
         (compact ? 0.049 : 0.029) * kick -
-        0.012 * dip +
-        0.22 * tilt -
+        0.012 * dip -
         0.09 * sprint +
         0.106 * examine +
         0.034 * roll +
@@ -1771,15 +1767,13 @@ export function createViewmodel() {
         0.08 * ability +
         0.009 * swayY * sway,
       (compact ? -0.01 : 0.038) * offAxis +
-        0.112 * tilt +
         0.125 * sprint +
-        (relay ? 0.22 : 0.92) * examine +
+        0.22 * examine +
         0.06 * roll +
         0.19 * swap +
         (0.011 * swayX - 0.004 * strafe) * side,
       (relay ? 0.34 : -0.042) * offAxis +
-        0.009 * kick +
-        0.66 * tilt -
+        0.009 * kick -
         0.165 * sprint +
         bob * 0.009 * cos(phase) -
         0.41 * roll -
@@ -1789,7 +1783,10 @@ export function createViewmodel() {
         (0.014 * swayX + 0.018 * strafe) * side,
       'YXZ',
     )
-    if (!blades) applyEquip(group, motion, false, equipPose)
+    if (!blades && !relay) {
+      applyEquip(group, motion, false, equipPose)
+      applyDisplay(group, motion, equipPose)
+    }
     if (timedPrimary) primaryResponse(group, motion, ads, offAxis)
     group.position.y -= 0.56 * drop
     group.rotation.x -= 0.16 * drop
@@ -1804,12 +1801,12 @@ export function createViewmodel() {
             swayY: 0.65 * swayY * sway - 1.25 * dip,
           }
         : motion
-    poseKit(elapsed, kitMotion, examine, roll, reach, seat, phase, ivory.visible)
+    poseKit(elapsed, kitMotion, display, roll, reach, seat, phase, ivory.visible)
     if (carrier.visible && shell.visible) {
       setCharge(reload > 0 ? smoothstep(reload, 0.25, 0.84) : charge)
       lit(elapsed, recoil)
     }
-    if (isGrove) animateGrove(elapsed, recoil, examine, charge)
+    if (isGrove) animateGrove(elapsed, recoil, display, charge)
     pulse.update(dt, ads, compact, !relay && !blades && swap < 0.58, motion.shotAge, isGrove)
     glow.color.setScalar(1 + 0.05 * cos(elapsed * 3) + recoil * 0.6 - 0.52 * reach)
   }

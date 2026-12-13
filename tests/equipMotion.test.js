@@ -172,3 +172,56 @@ test('the crossed hands open in flight, close at independent catches, and uncros
   cancelTrack(q)
   advanceTrack(q, 1, () => assert.fail('no old sounds after cancel'))
 })
+
+test('each decorative crystal stays in the glove throughout its own handoff', () => {
+  const rig = createRig()
+  const hand = rig.group.getObjectByName('support wrist')
+  for (const [slot, name, start, end] of [
+    [1, 'Garnet petal', 0.4, 1.44],
+    [2, 'Solstice prism', 0.61, 1.01],
+  ]) {
+    const jewel = rig.group.getObjectByName(name)
+    const pose = (t) => {
+      rig.update(0, 0, { slot, reload: t / devices[slot - 1].refill })
+      rig.group.updateMatrixWorld(true)
+    }
+    pose(0)
+    const home = jewel.position.clone()
+    const initial = hand.position.clone()
+    let distance = 0
+    for (let i = 0; i <= 48; i++) {
+      pose(start + ((end - start) * i) / 48)
+      const center = hand.localToWorld(new Vector3(79, 75, -81))
+      const actual = jewel.getWorldPosition(new Vector3())
+      assert.ok(center.distanceTo(actual) < 1e-8)
+      distance = Math.max(distance, jewel.position.distanceTo(home))
+    }
+    assert.ok(distance > (slot === 1 ? 430 : 200))
+    assert.ok(jewel.position.distanceTo(home) < 1e-8)
+    assert.ok(jewel.quaternion.angleTo(new Object3D().quaternion) < 1e-7)
+    pose(devices[slot - 1].refill)
+    assert.ok(hand.position.distanceTo(initial) < 1e-8)
+    pose((start + end) / 2)
+    rig.update(0, 0, { slot: 3 })
+    assert.ok(jewel.position.distanceTo(home) < 1e-8)
+    rig.group.traverseVisible((obj) => assert.notEqual(obj, jewel))
+  }
+})
+
+test('inspection turns the display twice, then returns to a neutral pose without drift', () => {
+  const rig = createRig()
+  for (const slot of [1, 2]) {
+    const sample = (inspect) => {
+      rig.update(0, 0, { slot, inspect })
+      return rig.group.quaternion.clone()
+    }
+    const rest = sample(0),
+      a = sample(0.2),
+      b = sample(0.67)
+    assert.ok(a.angleTo(rest) > 0.8)
+    assert.ok(a.angleTo(b) > 0.9)
+    assert.ok(rest.angleTo(sample(1)) < 1e-7)
+    assert.ok(b.angleTo(sample(0.67)) < 1e-7)
+    assert.ok(rest.angleTo(sample(0)) < 1e-7)
+  }
+})

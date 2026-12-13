@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSound } from '../src/sound.js'
+import { tideTimings } from '../src/actionTrack.js'
 
 // A graph-only audio context keeps tests independent of the user's audio device.
 function fixture(t) {
@@ -121,7 +122,16 @@ function power(buffer, beginMs, endMs) {
   return samples.reduce((sum, x) => sum + x * x, 0) / samples.length
 }
 
-test('primary pulses vary in texture, retain attack headroom and clear before the next pulse', (t) => {
+// Adjacent-sample differences isolate the sharp transient from the longer
+// bass and room decay. Summing all bands would penalise the intentional tail.
+function edgePower(buffer, beginMs, endMs) {
+  const data = buffer.getChannelData(0).subarray(beginMs * 32, endMs * 32)
+  let sum = 0
+  for (let i = 1; i < data.length; i++) sum += (data[i] - data[i - 1]) ** 2
+  return sum / (data.length - 1)
+}
+
+test('primary pulses retain body and headroom while the sharp attack clears before the next pulse', (t) => {
   const { sound, sources } = fixture(t)
   for (let i = 0; i < 12; i++) sound.play('pulse', { slot: 1 })
   assert.equal(sources.length, 12)
@@ -130,10 +140,14 @@ test('primary pulses vary in texture, retain attack headroom and clear before th
     assert.equal(buffer, sources[i % 4].buffer)
     assert.ok(playbackRate.value >= 0.984 && playbackRate.value <= 1.016)
     assert.ok(buffer.getChannelData(0).every((s) => Math.abs(s) <= 0.781))
-    const onset = power(buffer, 0, 4)
-    assert.ok(onset > power(buffer, 45, 75) * 8)
+    const onset = edgePower(buffer, 0, 4)
+    assert.ok(onset > edgePower(buffer, 45, 75) * 8)
     const next = (1000 / 9.75) * playbackRate.value
-    assert.ok(onset > power(buffer, next, next + 10) * 200)
+    assert.ok(onset > edgePower(buffer, next, next + 10) * 200)
+    const body = power(buffer, 45, 75)
+    assert.ok(body > power(buffer, 0, 4) * 0.15)
+    assert.ok(body > power(buffer, next, next + 10) * 5)
+    assert.ok(power(buffer, 150, 180) > power(buffer, 420, 460) * 10)
   }
 })
 
@@ -162,6 +176,46 @@ test('inspection speed changes keep the same orbit sample and respect the hand a
   assert.ok(sources.at(-1).playbackRate.value > 1.16)
 })
 
+test('consecutive turns and the first paired catch use their own textures', (t) => {
+  const { sound, sources } = fixture(t)
+  for (let turn = 1; turn <= 6; turn++) sound.play('tideOrbit', { turn, tier: 3 })
+  assert.equal(new Set(sources.map((s) => s.buffer)).size, 3)
+  for (let i = 0; i < 3; i++) assert.equal(sources[i].buffer, sources[i + 3].buffer)
+  for (const event of ['tideReel', 'tideCatch']) {
+    sound.play(event, { clip: 'draw' })
+    sound.play(event, { clip: 'light' })
+    assert.notEqual(sources.at(-1).buffer, sources.at(-2).buffer)
+  }
+  sound.stopAction()
+  assert.ok(sources.every((s) => s.stopped))
+})
+
+test('both slot animations have distinct, interruptible reload and inspection accents', (t) => {
+  const { sound, sources } = fixture(t)
+  for (const event of [
+    'reload',
+    'reloadLift',
+    'reloadTurn',
+    'reloadSnap',
+    'reloadReturn',
+    'inspect',
+    'inspectTurn',
+    'inspectReturn',
+  ]) {
+    for (const slot of [1, 2]) sound.play(event, { slot })
+  }
+  assert.equal(sources.length, 16)
+  assert.equal(new Set(sources.map((s) => s.buffer)).size, sources.length)
+  for (const { buffer, playbackRate } of sources) {
+    const samples = buffer.getChannelData(0)
+    assert.ok(samples.every((x) => Math.abs(x) < 0.9))
+    assert.ok(samples.some((x) => Math.abs(x) > 0.015))
+    assert.ok(playbackRate.value > 0.98 && playbackRate.value < 1.02)
+  }
+  sound.stopAction()
+  assert.ok(sources.every((s) => s.stopped))
+})
+
 test('outward and return passes retrace one another on either stereo side', (t) => {
   const { sound, sources } = fixture(t)
   for (const pan of [-0.43, 0.43]) {
@@ -181,10 +235,13 @@ test('paired gestures cross the centre on time, with an audible attack and a wei
     sound.play(key, { pan: start })
     const source = sources.at(-1)
     const points = source.outputs[0].pan.changes
+    const clip = key === 'tideLight' ? tideTimings.light : tideTimings.heavy
+    const trigger = clip.cues.find(([, name]) => name === key)[0]
     assert.deepEqual(points[0], [start, 0])
-    assert.deepEqual(points[1], [0, 0.07])
+    assert.equal(points[1][0], 0)
+    assert.ok(Math.abs(points[1][1] + trigger - clip.contact) < 0.0001)
     assert.ok(points[2][0] * start < 0)
-    assert.ok(points[2][1] > 0.07)
+    assert.ok(points[2][1] > points[1][1])
     return source.buffer
   }
   const light = pass('tideLight', 0.48)
@@ -192,8 +249,8 @@ test('paired gestures cross the centre on time, with an audible attack and a wei
   const heavy = pass('tideHeavy', -0.48)
   assert.notEqual(light, heavy)
   for (const buffer of [light, heavy]) {
-    assert.ok(power(buffer, 55, 85) > power(buffer, 0, 30) * 3)
-    assert.ok(power(buffer, 55, 85) > power(buffer, 300, 340) * 5)
+    assert.ok(power(buffer, 85, 115) > power(buffer, 0, 30) * 3)
+    assert.ok(power(buffer, 85, 115) > power(buffer, 300, 340) * 5)
   }
   assert.ok(power(heavy, 105, 160) > power(light, 105, 160) * 1.5)
 })

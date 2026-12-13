@@ -199,7 +199,7 @@ function garnet() {
 function core(root, buildPart, paint) {
   const ink = 0x282538,
     umber = 0x4a373b,
-    purple = 0x363347,
+    purple = 0x571631,
     copper = 0xaf7152
   const body = buildPart(root, paint, ({ piece, panel, disc, box }) => {
     panel(
@@ -257,7 +257,7 @@ function core(root, buildPart, paint) {
     )
     for (const s of [-1, 1]) {
       panel(
-        umber,
+        0xa61c42,
         44 * s,
         7,
         [
@@ -271,7 +271,7 @@ function core(root, buildPart, paint) {
         2,
       )
       panel(
-        0xa5806e,
+        0xe49376,
         50 * s,
         4,
         [
@@ -324,7 +324,11 @@ function core(root, buildPart, paint) {
         ],
         2,
       )
-      for (let i = 0; i < 5; i++) box(0x8c694b, s * 47, -130 - 22 * i, -152 + 4 * i, 5, 3, 59, 1, -0.36)
+      for (let i = 0; i < 3; i++) box(0xd79873, s * 47, -158 - 22 * i, -152 + 4 * i, 5, 3, 59, 1, -0.36)
+      if (s > 0) {
+        piece(new T.OctahedronGeometry(1).scale(11, 89, 41), 0xed2145, 52, -159, -155, -0.17)
+        piece(new T.OctahedronGeometry(1).scale(5, 65, 7), 0xff937c, 62, -149, -152, -0.22)
+      }
     }
     disc(ink, 0, 0, -892, 23, 155, 10)
     disc(copper, 0, 0, -930, 25, 5, 10)

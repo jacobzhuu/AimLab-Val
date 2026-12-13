@@ -43,7 +43,7 @@ test('held animations follow the same beats at 30 to 240Hz and on mixed frames',
       assert.equal(cues.length, 5)
       crossings.forEach(([t, side], i) => {
         assert.ok(Math.abs(t - contact - i * duration) < 1e-8)
-        assert.ok(Math.abs(t - cues[i] - 0.07) < 1e-8)
+        assert.ok(Math.abs(t - cues[i] - (name === 'heavy' ? 0.098 : 0.102)) < 1e-8)
         assert.equal(side, name === 'heavy' || i % 3 !== 1 ? 1 : -1)
       })
     }
@@ -125,7 +125,7 @@ test('inspection holds a steady left wrist, right prop circles continuously with
     assert.equal(flourish('inspect', 0, p), 0)
     assert.equal(loosePose('inspect', 0, 1, p, [])[3], 0)
     const [a, e, r, w] = loosePose('inspect', 1, 1, p, [])
-    assert.ok(e > 0 && w === 1 && r > 140 && r < 163)
+    assert.ok(e > 0 && w === 1 && r > 191 && r < 211)
     if (frame > 0) {
       const d = Math.atan2(Math.sin(a - last), Math.cos(a - last))
       assert.ok(d > 0 && d < 0.03)
