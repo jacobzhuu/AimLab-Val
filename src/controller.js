@@ -132,5 +132,8 @@ export function recover(s, dt, auto = false) {
 export function dashStep(s, dt) {
   const t = Math.min(dt, s.dash)
   s.dash -= t
-  return (t * dashDistance) / dashDuration
+  // Distance is the integral of a front-loaded velocity curve. The last
+  // fraction eases out without slowing the turn or changing travel distance.
+  const tail = s.dash / dashDuration
+  return ((t * dashDistance) / dashDuration) * (0.4 + 1.2 * (tail + (0.5 * t) / dashDuration))
 }

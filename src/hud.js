@@ -109,7 +109,7 @@ const hudTemplate = `
   <div class="tools">
    ${btn('sound', 'sound', '静音')}${btn('settings', 'settings', '偏好设置')}${btn('full', 'expand', '全屏')}${btn('pause', 'pause', '暂停')}
   </div>
-  <div id="windHint" hidden></div><div id="windFx"></div><div id="trail"></div>
+  <div id="windHint" hidden></div>
   <div class="center">
     <svg id="brackets" viewBox="0 0 120 90" fill="none" aria-hidden="true"><path d="M53 3H34L4 17V73L34 87H53M67 3H86L116 17V73L86 87H67" stroke="white" stroke-width="1.6"/><circle cx="60" cy="45" r="1.35" fill="var(--cross)"/></svg>
     <div id="crosshair" class="reticle">${cross}</div>
@@ -397,6 +397,8 @@ export function createHUD(settings) {
     const label = $('windHint')
     label.hidden = !(wind || state.drift || dash)
     if (!label.hidden) {
+      label.classList.toggle('charged', wind > 0 && !priming)
+      label.classList.toggle('moving', dash || !wind)
       setText(
         label,
         dash
@@ -413,10 +415,6 @@ export function createHUD(settings) {
         (priming ? 1 - (wind - dashWindow) : wind ? wind / dashWindow : 1) * 100 + '%',
       )
     }
-    $('windFx').style.opacity = dash ? 1 : state.lift > 0 ? 0.65 : wind ? 0.28 : state.drift ? 0.17 : 0
-    const trail = $('trail')
-    trail.style.opacity = String(motion.volley * 0.8)
-    trail.style.transform = (motion.volleySide < 0 ? 'scaleX(-1) ' : '') + 'rotate(-26deg)'
     const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
     $('crosshair').style.setProperty('--bloom', gap + 'px')
     for (let i = 0; i < icons.length; i++) {
@@ -438,6 +436,7 @@ export function createHUD(settings) {
       button.style.setProperty('--ready', Math.round(100 * ratio) + '%')
       button.classList.toggle('spent', !count && !(i === 2 && wind) && !(i === 3 && state.blades))
       button.classList.toggle('active', active(state, i))
+      if (i === 3) button.classList.toggle('loaded', state.blades > 0)
       setText(
         button.querySelector('em'),
         i === 3 && state.blades
@@ -490,7 +489,7 @@ export function createHUD(settings) {
 
       setText($('prompt'), '')
       $('windHint').hidden = true
-      $('windFx').style.opacity = $('trail').style.opacity = 0
+
       for (let i = 0; i < icons.length; i++) {
         icons[i].classList.remove('spent', 'active')
         icons[i].style.setProperty('--ready', '100%')

@@ -1773,53 +1773,45 @@ footer {
   left: 50%;
   top: 71%;
   transform: translateX(-50%);
-  padding: 6px 19px;
+  min-width: 13.75em;
+  padding: 0.43em 1.45em 0.7em;
+  text-align: center;
+  background: linear-gradient(90deg, transparent, #102a38db 15% 85%, transparent);
+  color: #e6eff4;
   font-weight: 600;
   font-size: clamp(12px, 1.55vh, 18px);
-  background: #0c2c3cb3;
-  letter-spacing: 0.1em;
-  color: #e7ffff;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.09em;
+  text-shadow: 0 1px 3px #002338;
 }
+#windHint:before,
 #windHint:after {
   content: '';
   position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  background: #87fff0;
-  width: var(--time);
+  inset: auto 1.12em 0.22em;
+  height: 3px;
+  transform: skewX(-30deg);
+  background: #92aeb693;
 }
-#windFx,
-#trail {
-  position: absolute;
-  pointer-events: none;
-  opacity: 0;
+#windHint:after {
+  background: #daffff;
+  clip-path: inset(0 calc(100% - var(--time)) 0 0);
 }
-#windFx {
-  inset: 0;
-  background:
-    radial-gradient(ellipse, transparent 53%, #74faff59 84%, #fbfffdc7),
-    repeating-conic-gradient(from 11deg, transparent 0deg 4.8deg, #a5ffff85 5deg, transparent 5.3deg 8.9deg);
-  mask-image: radial-gradient(ellipse, transparent 45%, black 89%);
-  transition: opacity 0.12s;
+#windHint.charged {
+  color: #e2fff9;
+  background: linear-gradient(90deg, transparent, #082633f5 12% 88%, transparent);
 }
-#trail {
-  width: 90%;
-  height: 100%;
-  left: 5%;
-  top: -12%;
-  background: radial-gradient(
-    ellipse at 65% 15%,
-    transparent 62%,
-    #34c1ff33 65%,
-    #6ff0ffa3 68%,
-    #ddffff 68.6%,
-    transparent 69%,
-    transparent 70%,
-    #82eafa88 70.2%,
-    transparent 70.7%
-  );
-  mask-image: linear-gradient(90deg, transparent, #000 45%, transparent);
+#windHint.charged:after {
+  background: linear-gradient(90deg, #19c7cb, #81ffee 45%, #c7fffa);
+}
+#windHint.moving {
+  min-width: 7.2em;
+  color: #c6fff8;
+  letter-spacing: 0.24em;
+}
+#windHint.moving:before,
+#windHint.moving:after {
+  display: none;
 }
 .belt button {
   position: relative;
@@ -1842,6 +1834,29 @@ footer {
 }
 .belt button:last-child i {
   mask-image: repeating-linear-gradient(90deg, #000 0 10%, transparent 10% 12.5%);
+}
+.belt button.loaded:last-child i {
+  mask-image: repeating-linear-gradient(90deg, #000 0 17.5%, transparent 17.5% 20%);
+  background: linear-gradient(90deg, #a5fff6 var(--ready, 100%), #c9d8da63 var(--ready, 100%));
+}
+.belt button.active svg {
+  animation: skill-in 0.26s ease-out;
+}
+@keyframes skill-in {
+  0% {
+    transform: scale(0.84);
+  }
+  42% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .belt button.active svg {
+    animation: none;
+  }
 }
 @media (pointer: coarse) {
   #app[data-phase='playing'] #hud .belt button {

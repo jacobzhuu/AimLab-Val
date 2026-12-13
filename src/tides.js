@@ -1,403 +1,588 @@
 import * as T from 'three'
 const { PI, sin, cos } = Math
-const edge = 0xbcd7eb,
-  steel = 0x466481,
-  ink = 0x111b31
+// Cross sections through a breaking wave. The long convex crest and the
+// shorter hollow below it meet at the same point sampled by the hand trail.
+const sections = [
+  // z, trough, central fold, crest, relief
+  [-79, -21, 2, 24, 16],
+  [-104, -29, 5, 30, 17],
+  [-138, -38, 8, 34, 19],
+  [-165, -41, 6, 39, 18],
+  [-184, -37, 4, 41, 17],
+  [-207, -28, 3, 38, 16],
+  [-232, -21, 4, 39, 15],
+  [-254, -18, 8, 43, 14],
+  [-278, -19, 12, 49, 12.5],
+  [-305, -20, 16, 51, 11],
+  [-327, -17, 18, 49, 10],
+  [-352, -11, 17, 40, 8.5],
+  [-380, -5, 12, 27, 6.5],
+  [-404, -2, 6, 14, 4],
+  [-420, -0.6, 2, 5.2, 1.6],
+  [-429, 0, 0, 0, 0],
+]
 
-// A tapered ridge with independent facets. Coordinates are local to the
-// ornament so reflections follow both the idle roll and the inspection.
-function makeIce() {
-  const pos = [],
-    tint = [],
-    uv = []
-  const rows = [
-    // longitudinal station, lower/upper edge, ridge, depth
-    [-78, -23, 21, 2, 16],
-    [-111, -34, 27, 7, 20],
-    [-147, -49, 39, 9, 17],
-    [-202, -32, 53, 10, 14],
-    [-229, -26, 44, 3, 13],
-    [-310, -16, 25, 2, 10],
-    [-381, -6, 10, 0, 4],
-    [-429, 0, 0, 0, 0],
-  ]
-  const colors = [0xb3eaff, 0x3966aa, 0x28395d, 0x111c34, 0x566ea1, 0xd4eaff]
-  function vertex(r, k, s) {
-    const [z, lo, hi, mid, d] = rows[r]
-    const y = [
-      lo,
-      lo + 0.13 * (mid - lo),
-      lo + 0.63 * (mid - lo),
-      mid,
-      mid + 0.51 * (hi - mid),
-      hi - 0.11 * (hi - mid),
-      hi,
-    ][k]
-    const x = [0, 0.28, 0.71, 1, 0.93, 0.31, 0][k] * s * d
-    pos.push(x, y * 0.77, z)
-    uv.push((-z - 78) / 351, [0, 0.057, 0.31, 0.54, 0.75, 0.941, 1][k])
-  }
-  for (const s of [-1, 1])
-    for (let i = 0; i < rows.length - 1; i++)
-      for (let k = 0; k < 6; k++) {
-        const base = new T.Color(colors[k])
-        for (const [r, j] of [
-          [i, k],
-          [i + 1, k],
-          [i, k + 1],
-          [i, k + 1],
-          [i + 1, k],
-          [i + 1, k + 1],
-        ]) {
-          vertex(r, j, s)
-          const tone = (0.85 + 0.2 * cos(i * 7 + k * 3)) * (1 + Math.max(0, j - 3) * 0.045)
-          tint.push(base.r * tone, base.g * tone, base.b * tone)
+// Separate strips preserve a sharp crease from side to side while the
+// normals remain smooth along the bend. No generated textures are needed.
+function waveSurface(uniforms) {
+  const positions = [],
+    colors = [],
+    uv = [],
+    indices = []
+  const levels = [0, 0.065, 0.17, 0.29, 0.51, 0.55, 0.73, 0.875, 0.93, 1]
+  const relief = [0, 0.34, 0.61, 0.72, 1, 0.975, 0.68, 0.59, 0.47, 0]
+  const tints = [0xcce7fb, 0x527ebc, 0x223862, 0x162038, 0x82a1c2, 0x283862, 0x0b152b, 0x16243d, 0x8ca5cb]
+  const color = new T.Color()
+  for (const s of [-1, 1]) {
+    for (let lane = 0; lane < tints.length; lane++) {
+      color.setHex(tints[lane])
+      for (let row = 0; row < sections.length; row++) {
+        const [z, bottom, fold, top, width] = sections[row]
+        const u = (-z - 79) / 350
+        const i = positions.length / 3
+        const tip = row === sections.length - 1
+        for (let j = lane; j <= lane + (tip ? 0 : 1); j++) {
+          const h = tip ? (levels[lane] + levels[lane + 1]) * 0.5 : levels[j]
+          const y =
+            h <= 0.51 ? bottom + ((fold - bottom) * h) / 0.51 : fold + ((top - fold) * (h - 0.51)) / 0.49
+          positions.push(s * width * relief[j], y, z)
+          const shade = (j === lane ? 0.73 : 1.06) * (0.6 + 0.45 * T.MathUtils.smoothstep(u, 0.12, 0.39))
+          colors.push(color.r * shade, color.g * shade, color.b * shade)
+          uv.push(u, h)
+        }
+        if (row === 0) continue
+        if (s > 0) {
+          indices.push(i - 2, i, i - 1)
+          if (!tip) indices.push(i, i + 1, i - 1)
+        } else {
+          indices.push(i - 2, i - 1, i)
+          if (!tip) indices.push(i, i - 1, i + 1)
         }
       }
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  geometry.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geometry.computeVertexNormals()
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
   const material = new T.ShaderMaterial({
-    uniforms: { clock: { value: 0 }, pulse: { value: 0 } },
+    uniforms,
     vertexColors: true,
-    side: T.DoubleSide,
     vertexShader: `
       varying vec3 n,v,c;
       varying vec2 st;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
-        n=normalMatrix*normal;v=-p.xyz;c=color;st=uv;
+        n=normalMatrix*normal;
+        v=-p.xyz;
+        c=color;
+        st=uv;
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader: `
       varying vec3 n,v,c;
       varying vec2 st;
-      uniform float clock,pulse;
+      uniform float clock,pulse,study;
       void main(){
-        vec3 N=normalize(n), E=normalize(v);
-        vec3 R=reflect(-E,N);
+        vec3 N=normalize(n), E=normalize(v), R=reflect(-E,N);
         float u=st.x, b=st.y;
-        float rim=pow(1.-abs(dot(E,N)),2.);
-        float strip=pow(abs(sin(4.2*R.y+2.3*R.x+u*.72)),12.);
-        float line=0.16+0.068*sin(u*17.+1.3*sin(u*23.+clock*1.8)+clock*2.)+.024*cos(u*48.);
-        float wave=exp(-abs(b-line)*27.)*smoothstep(.20,.86,u);
-        float hot=pow(max(0.,1.-b),6.)+pow(max(b,0.),14.);
-        float slide=pow(max(0.,cos(4.3*u-2.8*clock)),12.);
-        vec3 blue=vec3(.055,.37,1.);
-        vec3 col=c*(.58+.34*R.y)+vec3(.5,.72,1.)*(strip*.19+rim*.14);
-        col+=blue*(wave*(.64+slide*.9)+hot*(.18+u*2.3+pulse)+u*u*.37);
-        col+=vec3(.55,1.,1.)*pow(u,4.)*(.61+hot+slide*.4+pulse);
+        float rim=1.-clamp(dot(E,N),0.,1.);
+        float roof=dot(R,vec3(.28,.87,.39));
+        float silk=.5+.5*cos(roof*8.+R.x*1.5+u*2.);
+        float pane=pow(silk,17.)+.44*pow(.5+.5*sin(roof*13.+1.2*u),38.);
+        float shade=.49+.43*max(R.y,0.)+.4*silk;
+        vec3 col=c*shade+vec3(.33,.46,.86)*(.16*pane+.041*rim*rim);
+        // Two counter-rotating ripples. The illuminated seam narrows at
+        // each crest. Its subpixel fringe is filtered in screen space.
+        float drift=clock*2.1;
+        float bend=sin(10.*u-drift*.34+.65*cos(19.*u+drift*.62));
+        float crest=.218+.078*bend+.024*cos(26.*u+drift);
+        float d=b-crest;
+        float aa=clamp(fwidth(d),.005,.09);
+        float inner=1.-smoothstep(.003,.015+aa,abs(d));
+        float outer=exp(-abs(d)*17.);
+        float fringe=exp(-abs(d-.077-.045*sin(29.*u-1.4*drift))*65.);
+        float band=pow(.5+.5*cos(9.*u-drift),5.);
+        float foam=pow(.5+.5*sin(49.*u-3.*drift+6.*b),8.)*fringe;
+        float trace=smoothstep(.13,.37,u);
+        float glow=(.76+.48*band+.61*pulse+.26*study)*trace;
+        col+=vec3(.004,.095,1.0)*glow*(outer+.72*fringe+.4*band*foam);
+        col+=vec3(.12,.74,1.)*(inner*.84+foam*.78)*glow;
+        float lip=exp(-39.*b)+.46*exp(-58.*(1.-b));
+        float spine=exp(-abs(b-.875)*63.)*(.38+.6*band);
+        col+=vec3(.024,.47,1.)*(lip*(.36+u+pulse)+.83*spine)*trace;
+        float fleck=pow(.5+.5*cos(11.4*u-1.75*drift),26.);
+        float flash=pow(.5+.5*cos(8.3*u-4.7*clock),9.)*study;
+        col+=vec3(.53,.89,1.)*((.33+fleck)*lip+flash*(.24+.76*pane))*trace;
+        col+=vec3(.06,.39,1.)*smoothstep(.79,1.,u)*(.46+.48*band+pulse);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
   })
-  return new T.Mesh(geometry, material)
+  const mesh = new T.Mesh(geo, material)
+  mesh.name = 'Crest'
+  return mesh
 }
-function halo() {
-  const surface = new T.PlaneGeometry(1, 1)
-  const material = new T.ShaderMaterial({
-    uniforms: { power: { value: 1 } },
+
+// A pair of narrow curved strips follows the silhouette, so the glow tracks
+// the ornamental curl when the wrist turns. The dark centre stays legible.
+function edgeLight(uniforms) {
+  const positions = [],
+    coords = [],
+    indices = []
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < sections.length; j++) {
+      const [z, lower, , upper] = sections[j]
+      const u = (-z - 79) / 350
+      const y = side < 0 ? lower : upper
+      const id = positions.length / 3
+      positions.push(0, y - 2 * side, z, 0, y + (side < 0 ? 32 : 19) * side, z - 15 * u * u)
+      coords.push(u, 0, u, 1)
+      if (j) indices.push(id - 2, id - 1, id, id, id - 1, id + 1)
+    }
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setIndex(indices)
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(coords, 2))
+  const mat = new T.ShaderMaterial({
+    uniforms,
     side: T.DoubleSide,
     transparent: true,
+    forceSinglePass: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
     vertexShader: `
       varying vec2 st;
-      void main(){ st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      void main(){
+        st=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
     fragmentShader: `
       varying vec2 st;
-      uniform float power;
+      uniform float clock,pulse,study;
       void main(){
-        vec2 p=st*2.-1.;
-        float a=pow(max(0.,1.-dot(p,p)),3.);
-        gl_FragColor=vec4(.07,.37,1.,a*power);
+        float soft=pow(1.-st.y,3.)*smoothstep(.19,.51,st.x)*(1.-smoothstep(.97,1.,st.x));
+        float travel=pow(.5+.5*cos(9.*st.x-2.1*clock),5.);
+        gl_FragColor=vec4(.065,.54,1.,soft*(.21+.19*travel+.53*pulse+.22*study));
       }`,
   })
-  const mesh = new T.Mesh(surface, material)
-  mesh.rotation.y = PI / 2
-  mesh.scale.set(401, 74, 1)
-  mesh.position.set(0, 1, -335)
+  const mesh = new T.Mesh(geometry, mat)
+  mesh.name = 'Sea mist'
   return mesh
 }
 
-export function buildTide(buildPart) {
-  const node = new T.Group()
-  node.name = 'Tide'
-  const metal = new T.MeshPhongMaterial({ vertexColors: true, specular: 0xa9c5fa, shininess: 39 })
+function mount(node, buildPart) {
+  const metal = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x829ac0, shininess: 59 })
   const lit = new T.MeshBasicMaterial({ vertexColors: true })
-  const blade = makeIce(),
-    glow = halo()
-  node.add(blade, glow)
   buildPart(node, metal, ({ piece, panel, disc }) => {
-    disc(0x151e30, 0, 0, 1, 23, 187, 8)
-    for (let i = 0; i < 9; i++) disc(i % 2 ? 0x283347 : 0x111625, 0, 0, -74 + 19 * i, 24, 16, 8)
-    disc(0x101727, 0, 0, -77, 32, 18, 6)
-    disc(0x7586a1, 0, 0, -85, 34, 4, 6)
-    disc(0x283449, 0, 0, 90, 31, 27, 6)
-    disc(0x8291a6, 0, 0, 94, 32, 4, 6)
-    piece(new T.TorusGeometry(15, 5, 6, 8), 0x526077, 0, 0, 115, 0, PI / 2)
+    disc(0x111628, 0, 0, 0, 22, 180, 10)
+    for (let i = 0; i < 9; i++) {
+      const z = -72 + i * 18
+      disc(i % 2 ? 0x242d41 : 0x182031, 0, 0, z, 24, 16, 10)
+      disc(0x475477, 0, 0, z - 7, 24.6, 1.6, 10)
+    }
+    disc(0x131c32, 0, 0, -83, 30, 21, 10)
+    disc(0x768fb3, 0, 0, -79, 31, 3, 10)
+    disc(0x263346, 0, 0, 90, 28, 27, 10)
+    disc(0x98aec9, 0, 0, 96, 29, 4.1, 10)
+    disc(0x161e30, 0, 0, 105, 25, 10, 10)
+    piece(new T.TorusGeometry(14, 4.6, 7, 14), 0x768bab, 0, 0, 115, 0, PI / 2)
+    // Corseted base, swept crest, dark recessed pool and two silver lips.
     for (const s of [-1, 1]) {
-      panel(
-        0x111723,
-        16 * s,
-        9,
+      const skin = (color, depth, girth, path, bevel = 0) => panel(color, depth * s, girth, path, bevel)
+      skin(
+        0x111726,
+        15,
+        12,
         [
-          [-73, 18],
-          [-127, 32],
-          [-198, 50],
-          [-161, 16],
-          [-162, -1],
-          [-143, -48],
-          [-77, -20],
+          [-74, 17],
+          [-103, 33],
+          [-138, 34],
+          [-170, 45],
+          [-218, 53],
+          [-178, 19],
+          [-174, -12],
+          [-184, -42],
+          [-153, -36],
+          [-123, -43],
+          [-92, -25],
+          [-77, -16],
         ],
         2,
       )
-      panel(
-        0x344463,
-        21 * s,
-        4,
+      skin(
+        0x34425d,
+        21,
+        5,
         [
-          [-77, 18],
-          [-116, 12],
-          [-172, 34],
-          [-200, 53],
-          [-101, 28],
+          [-78, 14],
+          [-100, 31],
+          [-143, 29],
+          [-186, 47],
+          [-211, 53],
+          [-178, 31],
+          [-157, 12],
+          [-113, 8],
         ],
         1,
       )
-      panel(
-        0x8498b1,
-        23 * s,
+      skin(
+        0x738fb6,
+        24,
         3,
         [
-          [-81, 15],
-          [-143, 32],
-          [-199, 52],
-          [-100, 29],
+          [-76, 18],
+          [-100, 35],
+          [-146, 37],
+          [-192, 55],
+          [-215, 57],
+          [-235, 66],
+          [-212, 44],
+          [-175, 38],
+          [-146, 29],
+          [-108, 24],
         ],
         1,
       )
-      panel(
-        0x0c1223,
-        22 * s,
-        4,
-        [
-          [-80, 12],
-          [-154, 14],
-          [-140, -34],
-          [-77, -13],
-        ],
-        1,
-      )
-      panel(
-        0x435579,
-        22 * s,
-        4,
-        [
-          [-79, -15],
-          [-136, -29],
-          [-151, -12],
-          [-142, -46],
-          [-87, -26],
-        ],
-        1,
-      )
-      panel(0x6c8dba, 25 * s, 2, [
-        [-97, -24],
-        [-140, -40],
-        [-145, -25],
-        [-142, -47],
-        [-122, -39],
+      skin(0x172239, 26, 2, [
+        [-84, 21],
+        [-107, 30],
+        [-145, 32],
+        [-195, 50],
+        [-223, 58],
+        [-205, 45],
+        [-180, 42],
+        [-145, 25],
+        [-124, 20],
       ])
-      panel(0x293452, 24 * s, 2, [
-        [-138, 5],
-        [-158, 22],
-        [-172, 26],
-        [-153, 6],
-        [-149, -23],
+      skin(0x99b7dc, 28, 1, [
+        [-89, 23],
+        [-116, 27],
+        [-152, 31],
+        [-194, 47],
+        [-165, 34],
+        [-120, 23],
       ])
-      panel(
-        0x7c90af,
-        22 * s,
+      skin(
+        0x36486d,
+        22,
         4,
         [
-          [79, 9],
-          [104, 12],
-          [120, 1],
-          [103, -16],
-          [80, -7],
+          [-76, -17],
+          [-117, -34],
+          [-132, -49],
+          [-131, -37],
+          [-187, -48],
+          [-164, -14],
+          [-117, -11],
         ],
-        2,
+        1.4,
       )
-      panel(
-        0x242c40,
-        24 * s,
+      skin(0x819ac1, 25, 2, [
+        [-94, -25],
+        [-137, -32],
+        [-177, -44],
+        [-151, -25],
+        [-130, -25],
+      ])
+      skin(0x18273f, 27, 2, [
+        [-99, -25],
+        [-146, -30],
+        [-167, -40],
+        [-152, -26],
+        [-135, -24],
+      ])
+      // A tapered current folds back around the central stone.
+      skin(
+        0x101828,
+        25,
         4,
         [
-          [79, 6],
-          [103, 10],
-          [115, 1],
-          [100, -12],
-          [79, -6],
+          [-81, 5],
+          [-109, 20],
+          [-132, 27],
+          [-148, 20],
+          [-179, 25],
+          [-159, 6],
+          [-192, -20],
+          [-144, -14],
+          [-129, -25],
+          [-112, -18],
+          [-91, -15],
+        ],
+        1.2,
+      )
+      skin(0x556b95, 28, 3, [
+        [-87, -2],
+        [-113, 15],
+        [-126, 27],
+        [-145, 20],
+        [-178, 26],
+        [-151, 14],
+        [-167, 0],
+        [-143, -16],
+        [-188, -24],
+        [-149, -27],
+        [-127, -22],
+        [-102, -7],
+      ])
+      skin(0x101728, 30, 3, [
+        [-94, 0],
+        [-115, 13],
+        [-127, 22],
+        [-142, 17],
+        [-159, 19],
+        [-149, 12],
+        [-160, 0],
+        [-141, -17],
+        [-126, -20],
+        [-107, -7],
+      ])
+      skin(0x9cb6ce, 31, 2, [
+        [-119, 15],
+        [-129, 22],
+        [-163, 20],
+        [-146, 16],
+        [-126, 18],
+      ])
+      skin(
+        0x647da0,
+        19,
+        4,
+        [
+          [78, 10],
+          [103, 14],
+          [119, 3],
+          [103, -12],
+          [80, -13],
         ],
         1,
       )
+      skin(0x151c2f, 22, 3, [
+        [80, 6],
+        [102, 9],
+        [113, 3],
+        [103, -6],
+        [78, -9],
+      ])
+      for (const [y, z] of [
+        [15, -102],
+        [-14, -110],
+        [14, -154],
+      ]) {
+        disc(0x90aacc, 30 * s, y, z, 3, 4, 8, true)
+        disc(0x1c283a, 32.5 * s, y, z, 1.6, 1.6, 6, true)
+      }
     }
-  })
-  buildPart(node, lit, ({ panel }) => {
+  }).name = 'Breaker'
+  buildPart(node, lit, ({ panel, disc }) => {
+    disc(0x50b7ff, 0, 0, -87, 30.6, 2, 10)
+    disc(0x58beff, 0, 0, 87, 29, 3, 10)
     for (const s of [-1, 1]) {
-      // Original crescent inlay on a separate recess.
-      panel(0x369efa, s * 26, 2, [
-        [-141, 7],
-        [-122, 6],
-        [-93, -8],
-        [-117, -4],
-        [-130, -11],
-        [-146, -6],
-        [-134, -5],
-        [-126, 1],
-      ])
-      panel(0xabfaff, s * 27, 1, [
-        [-134, 5],
-        [-117, 4],
-        [-101, -5],
-        [-121, 0],
-      ])
-      panel(0x73dbff, s * 27, 1, [
-        [-130, -12],
-        [-118, -8],
-        [-124, -14],
-      ])
+      // Asymmetric cut-glass eye. Each plane has an independent tint.
+      const facet = (color, path, x = 34) => panel(color, s * x, 2, path)
+      const a = [-107, 0],
+        b = [-127, 14],
+        c = [-147, 11],
+        d = [-154, 1],
+        e = [-133, -14],
+        f = [-123, -10],
+        g = [-128, 2]
+      facet(0x58dfff, [a, b, g])
+      facet(0x458bde, [b, c, g])
+      facet(0x294cb8, [c, d, g])
+      facet(0x3351a2, [d, e, g])
+      facet(0x1b9fe9, [e, f, g])
+      facet(0x91eeff, [f, a, g])
+      facet(
+        0xe4ffff,
+        [
+          [-115, 1],
+          [-127, 8],
+          [-142, 2],
+          [-127, -3],
+        ],
+        36,
+      )
+      facet(
+        0x518bfa,
+        [
+          [-89, 14],
+          [-109, 26],
+          [-143, 29],
+          [-114, 24],
+        ],
+        28,
+      )
+      facet(
+        0x51bfff,
+        [
+          [-149, 30],
+          [-193, 49],
+          [-207, 50],
+          [-184, 42],
+        ],
+        28,
+      )
+      facet(
+        0xc3fcff,
+        [
+          [-156, 34],
+          [-193, 49],
+          [-184, 44],
+        ],
+        30,
+      )
+      facet(
+        0x4273dc,
+        [
+          [-135, -21],
+          [-151, -18],
+          [-174, -24],
+          [-148, -24],
+        ],
+        32,
+      )
+      facet(
+        0xb6f0ff,
+        [
+          [-89, -9],
+          [-104, -9],
+          [-109, -14],
+        ],
+        31,
+      )
+      facet(
+        0x599cfc,
+        [
+          [83, 3],
+          [98, 4],
+          [110, 1],
+          [98, -1],
+        ],
+        25,
+      )
     }
-  })
-  // A short strand of linked rings. Solve each link at a fixed separation
-  // in camera space, then transform back to the moving grip.
-  const count = 13,
-    linkShape = new T.TorusGeometry(8.4, 2.6, 6, 8).scale(0.83, 1.46, 1)
-  const chainMat = new T.MeshPhongMaterial({ color: 0x637088, specular: 0xd6e6fa, shininess: 26 })
+  }).name = 'Undertow'
+}
+
+// Keep all points in the camera-space coordinate system of the two wrists.
+// Each has its own previous pose so an abrupt roll can pull one strand while
+// the opposite strand is still settling. Use the same buffers every frame.
+function suspendedLinks(node) {
+  const count = 13
+  const linkShape = new T.TorusGeometry(8.4, 2.6, 6, 12).scale(0.86, 1.46, 1)
+  const chainMat = new T.MeshPhongMaterial({ color: 0xbccbe0, specular: 0xb5cff8, shininess: 45 })
   const links = new T.InstancedMesh(linkShape, chainMat, count)
   links.name = 'pendant'
   links.frustumCulled = false
   links.instanceMatrix.setUsage(T.DynamicDrawUsage)
   node.add(links)
-  const dummy = new T.Object3D(),
-    delta = new T.Vector3(),
-    down = new T.Vector3(0, 1, 0)
-  const inverse = new T.Quaternion()
-  function hang(t, swing, turn, inspect = 0, side = 1) {
-    blade.material.uniforms.clock.value = t
-    blade.material.uniforms.pulse.value = swing + inspect * 0.3
-    glow.material.uniforms.power.value = 0.39 + 0.08 * Math.sin(4 * t) + 0.49 * swing
+  const tint = new T.Color()
+  for (let i = 0; i < count; i++) {
+    links.setColorAt(i, tint.setHex(i === count - 1 ? 0x5ceaff : i % 2 ? 0x98acd4 : 0x66789a))
+  }
+  const points = Array.from({ length: count + 1 }, () => new T.Vector3())
+  const velocities = points.map(() => new T.Vector3())
+  const before = points.map(() => new T.Vector3())
+  const up = new T.Vector3(0, 1, 0),
+    segment = new T.Vector3(),
+    axis = new T.Vector3()
+  const anchor = new T.Vector3(),
+    last = new T.Vector3(),
+    desired = new T.Vector3()
+  const inverse = new T.Quaternion(),
+    dummy = new T.Object3D()
+  const pitch = (i) => (i === 1 ? 9 : 17.1)
+  let previous = -Infinity
+  return (t, turn, side) => {
+    const dt = t - previous
+    previous = t
     inverse.copy(node.quaternion).invert()
+    anchor.set(0, 0, 124).applyQuaternion(node.quaternion).add(node.position)
+    desired.set(-0.24 * turn + 0.016 * side * sin(t * 3), -1, 0.19).normalize()
+    if (dt < 0 || dt > 0.115 || anchor.distanceToSquared(last) > 420 * 420) {
+      // Re-entering the slot must not inherit a stale offscreen impulse.
+      points[0].copy(anchor)
+      for (let i = 1; i <= count; i++) {
+        points[i].copy(points[i - 1]).addScaledVector(desired, pitch(i))
+        velocities[i].set(0, 0, 0)
+      }
+    } else if (dt > 1e-7) {
+      const steps = Math.ceil(dt * 180 - 1e-8),
+        h = dt / steps
+      const drag = Math.exp(-7 * h)
+      for (let step = 1; step <= steps; step++) {
+        points[0].lerpVectors(last, anchor, step / steps)
+        for (let i = 1; i <= count; i++) {
+          before[i].copy(points[i])
+          velocities[i].multiplyScalar(drag).addScaledVector(desired, 9900 * h)
+          points[i].addScaledVector(velocities[i], h)
+        }
+        // Redistribute tension in both directions before projecting the
+        // final link centres to their exact pitch from the fixed anchor.
+        for (let pass = 0; pass < 4; pass++) {
+          for (let j = 1; j <= count; j++) {
+            const i = pass % 2 ? j : count - j + 1
+            segment.subVectors(points[i], points[i - 1])
+            const len = segment.length()
+            if (len < 1e-6) continue
+            segment.multiplyScalar((len - pitch(i)) / len)
+            points[i].addScaledVector(segment, i === 1 ? -1 : -0.5)
+            if (i > 1) points[i - 1].addScaledVector(segment, 0.5)
+          }
+        }
+        for (let i = 1; i <= count; i++) {
+          velocities[i]
+            .subVectors(points[i], before[i])
+            .multiplyScalar(1 / h)
+            .clampLength(0, 2650)
+        }
+      }
+    } else {
+      // Repainting a paused frame may update the pose but never the clock.
+      segment.subVectors(anchor, last)
+      for (const p of points) p.add(segment)
+    }
+    last.copy(anchor)
+    // Project only the displayed chain to an exact pitch. Feeding the final
+    // positional correction back into velocity would add energy on turns.
     dummy.position.set(0, 0, 124)
-    for (let i = 0; i < count; i++) {
-      const w = i / count,
-        f = 0.22 + w
-      delta
-        .set(
-          side * (0.041 * sin(4 * t - 3 * w) + swing * f * 0.88 + inspect * 0.21 * cos(5 * t - w * 2)) +
-            turn * 0.4 * f,
-          -1,
-          0.14 * cos(3 * t - 2 * w) + 0.32 * (1 - w),
-        )
-        .normalize()
-        .applyQuaternion(inverse)
-      dummy.position.addScaledVector(delta, i ? 17.1 : 9)
-      dummy.quaternion.setFromUnitVectors(down, delta)
-      dummy.rotateY((PI / 2) * (i % 2) + 0.45 + 0.29 * sin(t * 3 - i * 0.36))
+    for (let i = 1; i <= count; i++) {
+      segment.subVectors(points[i], points[i - 1])
+      if (segment.lengthSq() < 1e-8) segment.copy(desired)
+      segment.normalize().applyQuaternion(inverse)
+      // Limit the kink at each connection when the wrist reverses.
+      if (i > 1 && segment.dot(axis) < 0.68) segment.lerp(axis, 0.54).normalize()
+      axis.copy(segment)
+      dummy.position.addScaledVector(segment, pitch(i))
+      dummy.quaternion.setFromUnitVectors(up, segment)
+      dummy.rotateY((PI / 2) * (i % 2) + 0.45 + 0.23 * sin(t * 3 - i * 0.36))
       dummy.updateMatrix()
-      links.setMatrixAt(i, dummy.matrix)
+      links.setMatrixAt(i - 1, dummy.matrix)
     }
     links.instanceMatrix.needsUpdate = true
     links.boundingBox = null
     links.boundingSphere = null
   }
-  hang(0, 0, 0)
-  return { node, hang }
 }
 
-export function buildStorm(buildPart) {
-  const cloud = new T.Group()
-  cloud.name = 'Blade Storm'
-  const blade = new T.Group()
-  const gloss = new T.MeshPhongMaterial({ vertexColors: true, shininess: 62, specular: 0xc5ffff })
-  const lit = new T.MeshBasicMaterial({ vertexColors: true })
-  buildPart(blade, gloss, ({ piece, panel, disc }) => {
-    piece(new T.TorusGeometry(23, 6, 6, 20), steel, 0, 0, 103, 0, PI / 2)
-    disc(ink, 0, 0, 46, 14, 75, 8)
-    for (let j = 0; j < 4; j++) disc(edge, 0, 0, 21 + j * 15, 16, 4, 8)
-    panel(
-      0xe2fcff,
-      0,
-      13,
-      [
-        [-238, 0],
-        [-31, 33],
-        [14, 17],
-        [14, -17],
-        [-31, -33],
-      ],
-      2,
-    )
-    for (const s of [-1, 1]) {
-      panel(
-        0x407692,
-        s * 8,
-        4,
-        [
-          [-205, 0],
-          [-33, 6],
-          [9, 18],
-          [-24, -16],
-        ],
-        1,
-      )
-      disc(ink, 12 * s, 0, -17, 18, 6, 8, true)
-    }
-  })
-  buildPart(blade, lit, ({ piece, panel, disc }) => {
-    for (const s of [-1, 1]) {
-      panel(0x65fff8, 14 * s, 2, [
-        [-226, 0],
-        [-48, 4],
-        [-15, -6],
-        [-105, -5],
-      ])
-      disc(0x51fff9, 17 * s, 0, -17, 10, 4, 6, true)
-    }
-    piece(new T.TorusGeometry(16, 2.4, 6, 16), 0x93ffff, 0, 0, 103, 0, PI / 2)
-  })
-  const pieces = Array.from({ length: 5 }, () => {
-    const copy = blade.clone()
-    cloud.add(copy)
-    return copy
-  })
-  return {
-    node: cloud,
-    update(t, m) {
-      cloud.visible = m.storm > 0.02 && m.blades > 0
-      if (!cloud.visible) return
-      pieces.forEach((obj, i) => {
-        const s = i % 2 ? -1 : 1,
-          rank = i >> 1,
-          angle = 0.75 + rank * 0.22
-        obj.visible = i < m.blades
-        const strike = m.volleyAll || i === m.blades - 1 ? m.volley : 0
-        obj.position.set(
-          s * (444 + rank * 72 + sin(t * 2 + i) * 13 - 240 * strike),
-          -152 + rank * 120 + cos(t * 3 + i) * 10 - 305 * (1 - m.storm),
-          -782 + rank * 19 - 572 * strike,
-        )
-        obj.rotation.set(
-          0.1 - 0.18 * rank,
-          s * angle + 0.15 * cos(t + i),
-          -0.22 * s + 0.19 * sin(2 * t + i),
-          'YXZ',
-        )
-        obj.scale.setScalar(0.72 + 0.09 * rank)
-      })
-    },
+export function buildTide(buildPart) {
+  const node = new T.Group()
+  node.name = 'Tide'
+  const uniforms = { clock: { value: 0 }, pulse: { value: 0 }, study: { value: 0 } }
+  node.add(waveSurface(uniforms), edgeLight(uniforms))
+  mount(node, buildPart)
+  const settle = suspendedLinks(node)
+  function hang(t, swing = 0, turn = 0, inspect = 0, side = 1) {
+    uniforms.clock.value = t + side * 0.26
+    uniforms.pulse.value = Math.min(1, Math.abs(swing))
+    uniforms.study.value = inspect
+    settle(t, turn, side)
   }
+  hang(0)
+  return { node, hang }
 }

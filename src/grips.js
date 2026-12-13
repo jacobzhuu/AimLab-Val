@@ -1,3 +1,4 @@
+import { samplePose, flourish } from './tideMotion.js'
 import * as T from 'three'
 const { sin, cos, PI } = Math
 const { smoothstep } = T.MathUtils
@@ -388,7 +389,9 @@ function createWake(group) {
         float c=pow(st.x,3.);
         float lip=exp(-abs(st.x-.964)*70.)+.42*exp(-abs(st.x-.87)*91.);
         float wash=sin(38.*st.x-7.*st.y);
-        vec3 light=vec3(.06,.33,1.)*(.37*c+.06*c*wash)+vec3(.55,.95,1.)*lip;
+        float streak=.84+.16*cos(117.*st.x+1.8*sin(st.y*7.));
+        lip+=.36*exp(-abs(st.x-.64-.024*sin(st.y*7.))*122.);
+        vec3 light=vec3(.01,.26,1.)*(.51*c+.13*c*wash)*streak+vec3(.57,.95,1.)*lip;
         gl_FragColor=vec4(light,life*life*strength);
       }`,
   })
@@ -421,7 +424,7 @@ function createWake(group) {
     vertices.setXYZ(1, tip.x, tip.y, tip.z)
     let rows = 0
     for (; rows < n; rows++) {
-      const k = (t - ages[rows]) / 0.11
+      const k = (t - ages[rows]) / 0.134
       coords.setXY(2 * rows, 0, k)
       coords.setXY(2 * rows + 1, 1, k)
       if (k >= 1) {
@@ -436,99 +439,164 @@ function createWake(group) {
   }
 }
 
+// The wrists use a continuous local basis rather than billboarding toward
+// the camera. This prevents a sudden roll as an edge passes the reticle.
 export function createGrips(sky, tools, buildPart, sweep, fabric) {
   const group = new T.Group()
   group.name = 'Paired grip'
   sky.add(group)
   const wakes = tools.map(() => createWake(group))
-  const hands = tools.map((_, i) => grasp(group, !!i, buildPart, sweep, fabric))
+  const hands = tools.map((_, i) => {
+    const h = grasp(group, !!i, buildPart, sweep, fabric)
+    // Relax the curled fingertips when the prop leaves the hand. Use the
+    // bind pose, never the previous frame, as the reference for this morph.
+    const fingers = h.hand.children[1]
+    const geo = fingers.geometry
+    const open = geo.attributes.position.clone()
+    for (let j = 0; j < open.count; j++) {
+      const x = open.getX(j),
+        y = open.getY(j),
+        z = open.getZ(j)
+      const f = i
+        ? smoothstep(y, -23, 32) * (1 - smoothstep(x, 46, 57))
+        : smoothstep(-y, -24, 32) * (1 - smoothstep(z * -1, 66, 90))
+      open.setXYZ(j, x + (i ? 29 : -35) * f, y + (i ? 20 : -22) * f, z + z * 0.11 * f)
+    }
+    geo.morphAttributes.position = [open]
+    fingers.updateMorphTargets()
+    return {
+      ...h,
+      fingers,
+      lastSerial: -1,
+      lastTime: -10,
+      p: new T.Vector3(),
+      q: new T.Quaternion(),
+      tp: new T.Vector3(),
+      tq: new T.Quaternion(),
+    }
+  })
   const X = new T.Vector3(),
     Y = new T.Vector3(),
     Z = new T.Vector3(),
     M = new T.Matrix4()
   const along = new T.Vector3(0, 0, 1),
-    aim = new T.Vector3()
+    aim = new T.Vector3(),
+    turn = new T.Quaternion()
+  const axis = new T.Vector3(),
+    pose = new Float64Array(6)
+  const rad = PI / 180
   function update(t, m, examine, roll, phase, custom) {
     const {
       moving = 0,
       swing = 0,
       heavy = false,
       cut = 0,
-      ability = 0,
       swayX = 0,
       swayY = 0,
       swap = 0,
       airborne = 0,
       inspect = 0,
     } = m
+    const side = m.tideSide ?? Math.sign(swing)
+    let name = m.tideClip ?? (cut ? 'light' : inspect ? 'inspect' : '')
+    if (name === 'light') name = heavy ? 'heavy' : side > 0 ? 'right' : 'left'
+    const u = m.tidePhase ?? (cut || inspect)
+    const draw = name === 'draw',
+      show = name === 'inspect',
+      both = name === 'heavy'
+    const check = show ? smoothstep(u, 0, 0.12) * (1 - smoothstep(u, 0.87, 1)) : 0
     for (let i = 0; i < 2; i++) {
-      const r = !!i,
-        sign = r ? 1 : -1,
-        { hand, sleeve } = hands[i],
-        tool = tools[i],
+      const h = hands[i],
+        { hand, sleeve } = h,
+        sign = i ? 1 : -1
+      const tool = tools[i],
         item = tool.node
-      const hit = heavy || sign * swing > 0 ? Math.abs(swing) : 0
-      const arc = hit * (cut - 0.45) * 3.2
-      const check = examine * (0.87 + 0.13 * cos(inspect * 2 * PI + sign * 0.94))
-      const gait = sin(phase + sign * 0.55) * moving
-      const breath = sin(2.62 * t + sign * 0.53)
-      const x =
-        (r ? 267 : -350) +
-        gait * 14 +
-        sign * (25 * swap - hit * (heavy ? 145 : 223) - 10 * check) +
-        swayX * 15
-      const y =
-        (r ? -169 : -204) +
-        4 * breath +
-        cos(phase * 2 + sign) * 10 * moving +
-        check * (r ? 82 : 77) +
-        hit * (r ? 104 : 113) -
-        arc * 96 -
-        345 * swap +
-        ability * (r ? -49 : 110) +
-        swayY * 11 -
-        15 * airborne
-      const z = (r ? -648 : -735) - 36 * check + 10 * gait - hit * 195 - 23 * ability
-      item.position.set(x, y, z)
-      // Orient the two palms independently. In the reverse pose the tip sits
-      // below the hand, and the pendant passes in front of the glove.
-      Z.set(r ? 0.124 : -0.515, r ? 0.617 : -0.172, r ? 0.78 : 0.84)
-      if (r) Z.lerp(aim.set(0.345, -0.43, 0.84), check)
-      else Z.lerp(aim.set(-0.37, -0.44, 0.85), check)
-      Z.x += sign * (0.32 * hit + swap * 0.29) - 0.045 * gait
-      Z.y += 0.45 * arc - 0.16 * hit + 0.022 * breath + 0.45 * swap
-      Z.normalize()
-      X.copy(item.position).negate().projectOnPlane(Z).normalize()
-      Y.crossVectors(Z, X)
-      item.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z))
-      item.rotateZ((r ? 0.12 : -0.34) + 0.08 * breath + sign * (0.73 * roll + 0.31 * hit - 0.51 * swap))
-      hand.scale.setScalar(r ? 0.933 : 0.891)
-      hand.position.copy(item.position)
-      hand.quaternion.copy(item.quaternion)
-      if (check > 0) item.rotateZ(PI * 2 * smoothstep(inspect, 0.23, 0.69) * sign)
+      const attack = both || name === (i ? 'right' : 'left')
+      const spin = flourish(name, i, u)
+      const float = sin(PI * spin)
+      const fade = draw || show || both || attack ? 0.17 : 1
+      const gait = sin(phase + sign * 0.55) * moving * fade
+      const breath = sin(2.62 * t + sign * 0.53) * fade
+      samplePose(name, i, u, pose)
+      const drop = draw ? 0 : swap
+      const a = (pose[3] - gait * 2.2 + breath * 1.3 - sign * swayX * 2) * rad
+      const e = (pose[4] + gait * 1.6) * rad
+      const twist = pose[5] * rad + 0.043 * breath + 0.06 * gait
+      X.set(cos(a) * cos(e), sin(a) * cos(e), sin(e))
+      Y.set(-sin(a), cos(a), 0)
+      Z.set(-cos(a) * sin(e), -sin(a) * sin(e), cos(e))
+      // Allow a short blend only when a live action was interrupted.
+      if (h.lastSerial !== m.tideId) {
+        h.blend = h.lastSerial !== -1 && t - h.lastTime < 0.095 && !!h.previous && h.previous !== 'draw'
+        if (h.blend) {
+          h.p.copy(hand.position)
+          h.q.copy(hand.quaternion)
+          h.tp.copy(item.position)
+          h.tq.copy(item.quaternion)
+        }
+        h.lastSerial = m.tideId
+      }
+      const fadeIn = h.blend && name ? smoothstep(u * (show ? 3.2 : both ? 0.86 : 0.46), 0, 0.078) : 1
+      h.lastTime = t
+      h.previous = name
+      hand.position.set(
+        pose[0] + gait * 15 + sign * (25 * drop) + swayX * 16,
+        pose[1] +
+          4 * breath +
+          cos(phase * 2 + sign) * 10 * moving * fade -
+          382 * drop +
+          swayY * 12 -
+          15 * airborne,
+        pose[2] + 10 * gait,
+      )
+      hand.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z))
+      hand.rotateZ(twist)
+      hand.scale.setScalar(i ? 0.946 : 0.932)
+      item.position.copy(hand.position)
+      item.quaternion.copy(hand.quaternion)
+      h.fingers.morphTargetInfluences[0] = float
+      if (spin) {
+        // Two independent tosses. The pivot is above the palm, with a
+        // shallow forward arc. The hands follow through, then close again.
+        axis.set(sign * 0.07, 0.105, 1).normalize()
+        turn.setFromAxisAngle(axis, sign * 2 * PI * spin)
+        item.quaternion.premultiply(turn)
+        item.position.x -= sign * float * (show ? 37 : 19)
+        item.position.y += float * (show ? 118 : 62)
+        item.position.z -= float * (show ? 82 : 46)
+        hand.position.y -= float * (show ? 71 : 44)
+        hand.rotateZ(-sign * float * 0.38)
+      }
+      if (fadeIn < 1) {
+        hand.position.lerp(h.p, 1 - fadeIn)
+        hand.quaternion.slerp(h.q, 1 - fadeIn)
+        item.position.lerp(h.tp, 1 - fadeIn)
+        item.quaternion.slerp(h.tq, 1 - fadeIn)
+      }
+      const center = both ? 0.398 : 0.326
+      const slice = attack
+        ? smoothstep(u, center - 0.175, center - 0.028) * (1 - smoothstep(u, center + 0.1, center + 0.32))
+        : 0
+      const strength = attack ? Math.max(0.014, slice * (both ? 1.23 : 1)) : float * (draw ? 0.58 : 0.41)
       item.visible = !custom.children.length
-      if (item.visible) tool.hang(t, hit, swayX, examine, sign)
-      wakes[i](item, t, hit + check * 0.28)
-      if (r) {
+      if (item.visible) tool.hang(t, strength, swayX, check, sign)
+      wakes[i](item, t, strength)
+      if (i) {
         custom.position.copy(item.position)
         custom.quaternion.copy(item.quaternion)
       }
       sleeve.position
-        .set(r ? -7 : 19, r ? 60 : 12, r ? 29 : 69)
+        .set(i ? -7 : 19, i ? 60 : 12, i ? 29 : 69)
         .applyQuaternion(hand.quaternion)
         .add(hand.position)
-      aim
-        .set(sign * (r ? 764 : 741), r ? -282 : -397, r ? -290 : -323)
-        .sub(sleeve.position)
-        .normalize()
-      sleeve.quaternion.setFromUnitVectors(along, aim)
+      aim.set(sign * 571, i ? -367 : -408, -199).sub(sleeve.position)
+      sleeve.scale.set(0.96, 0.96, Math.max(0.93, aim.length() / 620))
+      sleeve.quaternion.setFromUnitVectors(along, aim.normalize())
       sleeve.rotateZ(sign * 0.4)
-      sleeve.scale.set(0.94, 0.94, 0.9)
     }
   }
   return { group, update }
 }
-
 // Wrap around the back of the prop. The thumb bridges the index knuckle and
 // the heel of the hand. Keep rig coordinates independent of the inspection.
 export function createTriggerPalm(wrist, buildPart, sweep, fabric) {

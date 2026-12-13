@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createContactFx } from './contactFx.js'
 import { batchBots, createBot } from './bots.js'
 import { cloneLocalModel, disposeLocalModel } from './imports.js'
 import { lanes, goals } from './training.js'
@@ -223,6 +224,7 @@ export function createField(scene, camera, worldMesh) {
   const center = new T.Vector2()
   const hallMeshes = hallSurfaces(worldMesh)
   const fx = effects(scene, camera)
+  const seaFx = createContactFx(scene, camera)
   const transform = new T.Matrix4()
   const normalMatrix = new T.Matrix3()
   const normal = new T.Vector3()
@@ -269,9 +271,11 @@ export function createField(scene, camera, worldMesh) {
     markIndex = marks.count = 0
     contact = null
     fx.clear()
+    seaFx.clear()
   }
-  function miss() {
+  function miss(type, side) {
     if (!contact || contact.distance > 49) return
+    if (type) return seaFx.play(contact, type, side)
     const n = surfaceNormal(contact)
     stamp.position.copy(contact.point).addScaledVector(n, 0.006)
     stamp.quaternion.setFromUnitVectors(front, n)
@@ -356,6 +360,7 @@ export function createField(scene, camera, worldMesh) {
     const layout = single || count === 1 ? [fiveLanes[2]] : count === 10 ? lanes : fiveLanes
     active = layout.length === 1 ? [bots[centerLane]] : bots.slice(0, layout.length)
     fx.clear()
+    seaFx.clear()
     markIndex = marks.count = 0
     contact = null
     for (const b of bots) b.group.visible = false
@@ -474,6 +479,7 @@ export function createField(scene, camera, worldMesh) {
   }
   function update(dt, time, playingTime) {
     fx.step(dt)
+    seaFx.update(dt)
     for (const b of active) {
       if (!b.group.visible) {
         if (single) continue
@@ -526,13 +532,14 @@ export function createField(scene, camera, worldMesh) {
     }
     return hit
   }
-  function impact(hit, down) {
+  function impact(hit, down, type, side) {
     const b = hit.object.userData.bot
     if (down) {
       b.timer = 0.92
       b.group.visible = false
     } else b.flinch = 1
-    fx.burst(hit.point, surfaceNormal(hit), down ? b.group.position : null)
+    if (type) seaFx.play(hit, type, side)
+    if (!type || down) fx.burst(hit.point, surfaceNormal(hit), down ? b.group.position : null)
   }
   return {
     reset,

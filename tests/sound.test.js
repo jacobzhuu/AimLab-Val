@@ -6,6 +6,21 @@ import { createSound } from '../src/sound.js'
 function fixture(t) {
   const sources = []
   const shapers = []
+  function param() {
+    return {
+      changes: [],
+      setTargetAtTime(value, at, timeConstant) {
+        this.value = value
+        this.changes.push([value, at, timeConstant])
+      },
+      setValueAtTime(value, at) {
+        this.changes.push([value, at])
+      },
+      linearRampToValueAtTime(value, at) {
+        this.changes.push([value, at])
+      },
+    }
+  }
   function node() {
     return {
       outputs: [],
@@ -24,6 +39,7 @@ function fixture(t) {
   }
   class AudioContext {
     state = 'running'
+    currentTime = 0
     destination = node()
     createBuffer(channels, length) {
       const data = Array.from({ length: channels }, () => new Float32Array(length))
@@ -35,23 +51,16 @@ function fixture(t) {
       return source
     }
     createGain() {
-      return {
-        ...node(),
-        gain: {
-          setTargetAtTime(v) {
-            this.value = v
-          },
-        },
-      }
+      return { ...node(), gain: param() }
     }
     createStereoPanner() {
-      return { ...node(), pan: {} }
+      return { ...node(), pan: param() }
     }
     createDelay() {
       return { ...node(), delayTime: {} }
     }
     createBiquadFilter() {
-      return { ...node(), frequency: {}, Q: {} }
+      return { ...node(), frequency: param(), Q: {} }
     }
     createOscillator() {
       return { ...node(), frequency: {} }
@@ -76,7 +85,7 @@ function fixture(t) {
 test('synthesised cues are finite and cached, with distinct training tools and floor surfaces', (t) => {
   const { sound, sources, shapers } = fixture(t)
   const names =
-    'hit head down reload ready jump click start pause last end swap inspect interact cloud lift gust storm wind blade slash checkpoint'
+    'hit head down reload ready jump click start pause last end swap inspect interact cloud lift gust storm wind blade slash checkpoint tideLight tideHeavy tideSpin tideCatch tideDraw cloudBloom stormReturn'
   for (const name of names.split(' ')) sound.play(name)
   for (const slot of [1, 2, 3]) sound.play('pulse', { slot })
   for (const surface of ['stone', 'wood', 'tile']) {
@@ -93,6 +102,54 @@ test('synthesised cues are finite and cached, with distinct training tools and f
   const last = sources.at(-1)
   sound.play('land', { surface: 'tile' })
   assert.equal(sources.at(-1).buffer, last.buffer)
+})
+
+test('paired gestures cross the centre on time, with an audible attack and a weightier second pass', (t) => {
+  const { sound, sources } = fixture(t)
+  function pass(key, start) {
+    sound.play(key, { pan: start })
+    const source = sources.at(-1)
+    const points = source.outputs[0].pan.changes
+    assert.deepEqual(points[0], [start, 0])
+    assert.deepEqual(points[1], [0, 0.07])
+    assert.ok(points[2][0] * start < 0)
+    assert.ok(points[2][1] > 0.07)
+    return source.buffer
+  }
+  const light = pass('tideLight', 0.48)
+  assert.equal(pass('tideLight', -0.48), light)
+  const heavy = pass('tideHeavy', -0.48)
+  assert.notEqual(light, heavy)
+  function power(buffer, begin, end) {
+    const samples = buffer.getChannelData(0).subarray(begin * 32, end * 32)
+    return samples.reduce((sum, x) => sum + x * x, 0) / samples.length
+  }
+  for (const buffer of [light, heavy]) {
+    assert.ok(power(buffer, 55, 85) > power(buffer, 0, 30) * 3)
+    assert.ok(power(buffer, 55, 85) > power(buffer, 300, 340) * 5)
+  }
+  assert.ok(power(heavy, 105, 160) > power(light, 105, 160) * 1.5)
+})
+
+test('hover brightens the looping ambience once and releases it on landing or pause', (t) => {
+  const { sound, sources } = fixture(t)
+  sound.ambience(true)
+  const filter = sources[0].outputs[0]
+  const level = filter.outputs[0].gain
+  const baseHz = filter.frequency.value
+  const baseGain = level.value
+  for (let frame = 0; frame < 120; frame++) sound.ambience(true, false, true)
+  assert.equal(sources.length, 1)
+  assert.equal(level.changes.length, 2)
+  assert.ok(level.value > baseGain)
+  assert.ok(filter.frequency.value > baseHz)
+  sound.ambience(true, false, false)
+  assert.equal(level.value, baseGain)
+  assert.equal(filter.frequency.value, baseHz)
+  sound.ambience(true, false, true)
+  sound.ambience(false)
+  assert.equal(level.value, 0)
+  assert.equal(filter.frequency.value, baseHz)
 })
 
 test('outdoor audio bypasses reflections, pan is bounded and voices are released', (t) => {

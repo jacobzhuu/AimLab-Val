@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createGust } from './gust.js'
 import { hallYaw, hallX, hallZ } from './walk.js'
 import { verticalFov } from './controller.js'
 import { createArena } from './arena.js'
@@ -74,6 +75,7 @@ export function createScene(canvas) {
     if (hall.visible) arena.refresh(s, settings, phase, hover)
   }
   const hands = new T.Scene()
+  const gust = createGust(hands)
   const handsCamera = new T.PerspectiveCamera(60, 1, 0.005, 10)
   const key = new T.DirectionalLight(0xfff4de, 2.2)
   key.position.set(-3, 4, -1)
@@ -115,6 +117,7 @@ export function createScene(canvas) {
     handed.scale.x = motion.left ? -1 : 1
     handed.position.y = -0.19 * (motion.desk || 0)
     prop.update(dt, time, motion, handFovScale)
+    gust.update(time, motion)
     renderer.clear()
     renderer.render(scene, camera)
     renderer.clearDepth()

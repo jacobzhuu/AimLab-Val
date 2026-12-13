@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { skyHands, castDrop } from './skyKit.js'
 import { createGrove } from './grove.js'
 import { addPrisms } from './prism.js'
 import { createFieldKit } from './fieldKit.js'
@@ -1662,7 +1663,8 @@ export function createViewmodel() {
     } = motion
     const compact = slot === 2,
       relay = slot === 3,
-      blades = motion.storm > 0.02 && motion.blades > 0
+      blades = skyHands(motion)
+    const drop = castDrop(motion)
     carrier.visible = slot === 1 && !blades
     const ads = carrier.visible ? (motion.ads ?? 0) : 0
     pulse.setOrigin(compact || !ivory.visible ? 0 : -46, compact ? -364 : -970)
@@ -1749,12 +1751,15 @@ export function createViewmodel() {
         (0.014 * swayX + 0.018 * strafe) * side,
       'YXZ',
     )
+    group.position.y -= 0.56 * drop
+    group.rotation.x -= 0.16 * drop
     // The two free hands are animated in camera space, outside the carrier.
     const kitMotion =
       relay && !blades
         ? {
             ...motion,
             moving: bob,
+            swap: Math.max(swap, drop),
             swayX: -(0.7 * swayX + 0.38 * strafe) * side,
             swayY: 0.65 * swayY * sway - 1.25 * dip,
           }

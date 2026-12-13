@@ -1,6 +1,23 @@
-// Each layer starts after a delay, then decays exponentially. Positive
-// frequencies are oscillators; a negative frequency selects a band of noise.
+// Air sounds brightest at maximum speed. The last two values scale both
+// cutoff frequencies at the beginning and end of the pass.
+function air(at, rise, decay, gain, bass, treble, start = 0.32, end = 0.26) {
+  return [at, -treble, gain, decay, bass, 0, { rise, start, end }]
+}
+
+// A few loosely coupled, inharmonic resonances and a much smaller rebound.
+// One sound buffer, so even fast alternating gestures use one voice each.
+function links(at, gain, pitch = 1) {
+  return [
+    [at, -8700, 0.13 * gain, 0.008, 2200],
+    [at, 2467 * pitch, 0.032 * gain, 0.04],
+    [at + 0.001, 4079 * pitch, 0.018 * gain, 0.023],
+    [at + 0.018, -6400, 0.085 * gain, 0.009, 1300],
+    [at + 0.02, 1887 * pitch, 0.023 * gain, 0.055],
+  ]
+}
+
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
+// Negative Hz selects filtered noise. All times are in seconds.
 const cues = {
   pulse: [
     [0, -6100, 0.26, 0.013, 1200],
@@ -108,41 +125,101 @@ const cues = {
     [0.052, 881, 0.078, 0.066],
   ],
   cloud: [
-    [0, 156, 0.105, 0.13, 78, 0.035],
-    [0.004, 370, 0.081, 0.19, 1050, 0.16],
-    [0.083, -3250, 0.082, 0.18, 590],
-    [0.244, 1047, 0.062, 0.14],
-    [0.322, 1568, 0.039, 0.16],
+    air(0, 0.027, 0.074, 0.36, 220, 2300),
+    [0.014, 249, 0.097, 0.056, 91, 0.021],
+    air(0.022, 0.041, 0.131, 0.18, 1050, 5920, 0.23, 0.93),
+    [0.032, 540, 0.026, 0.086, 1640, 0.124],
+    air(0.091, 0.068, 0.094, 0.13, 420, 3900, 0.6, 0.9),
+  ],
+  cloudBloom: [
+    [0, 157, 0.088, 0.118, 51, 0.069],
+    air(0, 0.057, 0.18, 0.56, 67, 1180),
+    air(0.02, 0.101, 0.137, 0.24, 710, 4100),
+    air(0.14, 0.145, 0.201, 0.23, 140, 1950, 0.75, 0.15),
+    air(0.19, 0.065, 0.188, 0.085, 1760, 6100),
   ],
   lift: [
-    [0, 1109, 0.059, 0.093, 554, 0.072],
-    [0, -2050, 0.084, 0.116, 440],
-    [0.078, 440, 0.074, 0.21],
-    [0.078, 442, 0.054, 0.2],
-    [0.125, 660, 0.04, 0.162],
+    [0, 179, 0.17, 0.074, 64, 0.034],
+    air(0, 0.021, 0.116, 0.54, 78, 1930),
+    air(0.034, 0.103, 0.169, 0.24, 430, 3650, 0.14, 0.86),
+    [0.055, 265, 0.033, 0.17, 908, 0.24],
+    air(0.111, 0.144, 0.13, 0.125, 1620, 7260, 0.17, 0.68),
+    air(0.267, 0.091, 0.095, 0.096, 330, 4200),
   ],
   gust: [
-    [0, -1800, 0.092, 0.129, 350],
-    [0, 698, 0.082, 0.097],
-    [0.071, 523, 0.077, 0.104],
-    [0.141, 349, 0.085, 0.154],
-    [0.146, 175, 0.068, 0.135],
+    air(0, 0.03, 0.075, 0.26, 200, 3300),
+    [0, 313, 0.073, 0.098, 138, 0.044],
+    air(0.078, 0.174, 0.118, 0.21, 100, 1750, 0.11, 0.85),
+    air(0.257, 0.42, 0.132, 0.103, 570, 2480, 0.19, 0.94),
+    [0.135, 321, 0.022, 0.315, 633, 0.47],
   ],
   storm: [
-    [0, 88, 0.115, 0.117, 145, 0.12],
-    [0, -1200, 0.123, 0.212, 140],
-    [0.019, 280, 0.091, 0.172, 835, 0.122],
-    [0.09, -3750, 0.103, 0.15, 720],
+    [0, 94, 0.114, 0.158, 192, 0.16],
+    air(0, 0.106, 0.143, 0.49, 97, 1440, 0.22, 0.72),
+    air(0.064, 0.334, 0.161, 0.204, 750, 4170, 0.18, 0.52),
+    ...[1050, 1572, 1874, 2094, 2620].flatMap((note, i) => [
+      [0.15 + i * 0.074, note, 0.034, 0.116],
+      air(0.135 + i * 0.074, 0.015, 0.039, 0.096, 1300, 6800),
+    ]),
+    air(0.49, 0.066, 0.159, 0.27, 120, 1670),
+  ],
+  stormReturn: [
+    air(0, 0.055, 0.086, 0.21, 600, 4140, 0.16, 0.79),
+    [0.02, 1310, 0.025, 0.082],
+    [0.054, 1874, 0.033, 0.112],
+    [0.082, 2620, 0.021, 0.092],
   ],
   wind: [
-    [0, -1600, 0.16, 0.13, 180],
-    [0.04, -4100, 0.14, 0.09, 450],
-    [0.05, 185, 0.09, 0.09, 440, 0.09],
+    [0, 194, 0.157, 0.11, 54, 0.05],
+    air(0, 0.02, 0.142, 0.61, 102, 1610, 0.4, 0.73),
+    air(0.006, 0.036, 0.093, 0.3, 510, 4900),
+    air(0.053, 0.081, 0.112, 0.123, 1250, 6800, 0.23, 0.72),
+    air(0.16, 0.158, 0.07, 0.31, 84, 1390),
   ],
   blade: [
-    [0, -4700, 0.23, 0.035, 700],
-    [0.01, 690, 0.11, 0.07, 1310, 0.05],
-    [0.03, 1950, 0.044, 0.13],
+    air(0, 0.013, 0.051, 0.31, 400, 5050),
+    [0.004, 252, 0.072, 0.033, 98, 0.018],
+    [0.009, 1650, 0.038, 0.059, 820, 0.047],
+    air(0.012, 0.034, 0.052, 0.17, 1300, 7130, 0.77, 0.13),
+    [0.028, 2620, 0.026, 0.09],
+  ],
+  tideDraw: [
+    air(0, 0.017, 0.103, 0.25, 280, 2410),
+    ...links(0.039, 0.84),
+    air(0.044, 0.096, 0.075, 0.25, 610, 4840),
+    air(0.134, 0.08, 0.075, 0.23, 450, 4140),
+    [0.211, 1176, 0.03, 0.106, 1113, 0.067],
+    ...links(0.228, 0.62, 0.79),
+  ],
+  tideLight: [
+    air(0, 0.057, 0.052, 0.41, 164, 2020),
+    air(0.007, 0.064, 0.042, 0.29, 930, 6530, 0.19, 0.16),
+    [0.056, 292, 0.051, 0.046, 89, 0.039],
+    [0.067, 1400, 0.021, 0.073, 831, 0.08],
+    ...links(0.138, 0.59),
+  ],
+  tideHeavy: [
+    air(0, 0.055, 0.104, 0.57, 83, 1650),
+    air(0.006, 0.064, 0.043, 0.28, 610, 5870, 0.16, 0.23),
+    [0.059, 168, 0.165, 0.103, 59, 0.068],
+    air(0.071, 0.032, 0.088, 0.31, 360, 4230, 0.61, 0.17),
+    [0.08, 773, 0.031, 0.118, 336, 0.084],
+    ...links(0.173, 0.77, 0.73),
+    ...links(0.238, 0.45, 0.94),
+  ],
+  tideSpin: [
+    air(0, 0.036, 0.049, 0.22, 414, 3900),
+    ...links(0.042, 0.67, 1.09),
+    air(0.063, 0.054, 0.05, 0.18, 740, 5800),
+    [0.108, 1726, 0.022, 0.074, 1624, 0.09],
+    ...links(0.148, 0.55, 0.89),
+  ],
+  tideCatch: [
+    [0, -2020, 0.293, 0.035, 171],
+    [0.002, 281, 0.084, 0.038, 118],
+    ...links(0.007, 0.98, 0.87),
+    ...links(0.066, 0.49, 1.21),
+    [0.059, 1030, 0.021, 0.142],
   ],
   slash: [
     [0, -2900, 0.19, 0.12, 250],
@@ -186,18 +263,44 @@ const cues = {
 const rate = 32000
 const cycle = (2 * Math.PI) / rate
 
+// Pre-render the changing air pressure and colour together, rather than
+// touching a filter every animation frame. The wind-up is included in rise.
+function renderPass(samples, offset, count, level, decay, high, low, shape) {
+  const rise = Math.round(shape.rise * rate)
+  const fall = Math.exp(-1 / (rate * decay))
+  let gain = 1,
+    a = 0,
+    b = 0
+  for (let i = 0; i < count; i++) {
+    if (i < rise) {
+      const t = i / rise
+      gain = t * t * (3 - 2 * t)
+    } else gain *= fall
+    const floor = i < rise ? shape.start : shape.end
+    const speed = floor + (1 - floor) * gain
+    const white = Math.random() * 2 - 1
+    a += high * speed * (white - a)
+    b += low * speed * (white - b)
+    samples[offset + i] += (a - b) * gain * level * Math.min(1, (count - i) / 128)
+  }
+}
+
 // Render each cue once. A rapid burst then only needs one source per pulse.
 function synth(context, layers) {
-  const length = Math.max(...layers.map(([at, , , decay]) => at + decay * 6))
+  const length = Math.max(...layers.map(([at, , , decay, , , shape]) => at + (shape?.rise ?? 0) + decay * 6))
   const buffer = context.createBuffer(1, Math.ceil(length * rate), rate)
   const samples = buffer.getChannelData(0)
-  for (const [at, hz, level, decay, end = hz, glide = 0.017] of layers) {
+  for (const [at, hz, level, decay, end = hz, glide = 0.017, shape] of layers) {
     const offset = Math.floor(at * rate)
-    const count = Math.floor(decay * 6 * rate)
-    const pitchStep = Math.exp(-1 / (rate * glide))
-    const amplitudeStep = Math.exp(-1 / (rate * decay))
+    const count = Math.floor(((shape?.rise ?? 0) + decay * 6) * rate)
     const high = 1 - Math.exp(-cycle * Math.abs(hz))
     const low = 1 - Math.exp(-cycle * end)
+    if (shape) {
+      renderPass(samples, offset, count, level, decay, high, low, shape)
+      continue
+    }
+    const pitchStep = Math.exp(-1 / (rate * glide))
+    const amplitudeStep = Math.exp(-1 / (rate * decay))
     let phase = 0,
       pitch = hz - end,
       gain = level,
@@ -245,7 +348,7 @@ function wind(context, output) {
   source.connect(filter).connect(level).connect(output)
   drift.start()
   source.start()
-  return level.gain
+  return { gain: level.gain, frequency: filter.frequency }
 }
 
 // A small, fixed reflection bus keeps the direct signal immediate. No feedback,
@@ -296,6 +399,21 @@ function mixBus(context, output) {
 }
 
 const interfaceCues = new Set(['click', 'start', 'pause', 'last', 'end'])
+const motions = [
+  'tideDraw',
+  'tideLight',
+  'tideHeavy',
+  'tideSpin',
+  'tideCatch',
+  'cloud',
+  'cloudBloom',
+  'lift',
+  'gust',
+  'wind',
+  'storm',
+  'stormReturn',
+  'blade',
+]
 const maxVoices = 24
 
 export function createSound() {
@@ -303,18 +421,41 @@ export function createSound() {
   let volume = 0.65,
     active = false,
     outside = false,
+    drifting = false,
     foot = -1
   const buffers = new Map()
   const voices = new Map()
 
-  function ambience(value, outdoor = outside) {
-    const changed = active !== !!value || outside !== !!outdoor
+  function ambience(value, outdoor = outside, drift = false) {
+    const glide = !!(value && drift)
+    const changed = active !== !!value || outside !== !!outdoor || drifting !== glide
     active = !!value
     outside = !!outdoor
+    drifting = glide
     if (!context || (!active && !breeze) || (!changed && breeze)) return
     breeze ??= wind(context, mix)
-    const intensity = outside ? 0.074 : 0.033
-    breeze.setTargetAtTime(active ? intensity : 0, context.currentTime, active ? 0.5 : 0.065)
+    const intensity = (outside ? 0.074 : 0.033) + (drifting ? 0.137 : 0)
+    const fade = !active ? 0.065 : drifting ? 0.068 : 0.14
+    breeze.frequency.setTargetAtTime(drifting ? 989 : 340, context.currentTime, fade)
+    breeze.gain.setTargetAtTime(active ? intensity : 0, context.currentTime, fade)
+  }
+
+  function cached(key) {
+    if (!buffers.has(key)) buffers.set(key, synth(context, cues[key]))
+    return buffers.get(key)
+  }
+
+  // Keep synthesis off the first control event. Older engines can render
+  // one buffer at a time between frames, with on-demand playback throughout.
+  function warmMotion(i = 0) {
+    if (!context || i >= motions.length) return
+    const render = () => {
+      if (!context) return
+      cached(motions[i])
+      warmMotion(i + 1)
+    }
+    if (window.requestIdleCallback) window.requestIdleCallback(render, { timeout: 180 })
+    else window.setTimeout?.(render, 24)
   }
 
   function play(event, details = {}) {
@@ -325,7 +466,6 @@ export function createSound() {
     if (event === 'pulse' && slot !== 1) key += slot
     if (contact && details.surface === 'wood') key += 'Wood'
     if (contact && details.surface === 'tile') key += 'Tile'
-    if (!buffers.has(key)) buffers.set(key, synth(context, cues[key]))
     // Cap concurrent voices even if audio is suspended or a key auto-repeats.
     if (voices.size >= maxVoices) {
       const [oldest, release] = voices.entries().next().value
@@ -333,12 +473,15 @@ export function createSound() {
       oldest.stop()
     }
     const source = context.createBufferSource()
-    source.buffer = buffers.get(key)
+    source.buffer = cached(key)
     if (event === 'pulse' || contact) {
       const spread = contact ? 0.089 : 0.028
       source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
     } else if (event === 'swap' || event === 'inspect' || event === 'ready') {
       source.playbackRate.value = [1, 1.13, 0.86][slot - 1]
+    } else if (motions.includes(event)) {
+      const spread = event === 'tideSpin' || event === 'blade' ? 0.052 : 0.023
+      source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
     }
 
     if (event === 'step') foot *= -1
@@ -356,6 +499,14 @@ export function createSound() {
     if (pan && context.createStereoPanner) {
       const panner = context.createStereoPanner()
       panner.pan.value = pan
+      // The starting side reaches the centre with the pressure peak, then
+      // crosses the listener. A mirrored grip only needs the opposite pan.
+      if (event === 'tideLight' || event === 'tideHeavy') {
+        const when = context.currentTime
+        panner.pan.setValueAtTime(pan, when)
+        panner.pan.linearRampToValueAtTime(0, when + 0.07)
+        panner.pan.linearRampToValueAtTime(-0.85 * pan, when + (event === 'tideHeavy' ? 0.21 : 0.15))
+      }
       nodes.push(panner)
       tail = tail.connect(panner)
     }
@@ -384,9 +535,9 @@ export function createSound() {
           room = roomBus(context, mix)
           // Warm the common cues before the first interaction. Synthesis
           // should never compete with the first tap or head contact.
-          for (const key of ['pulse', 'pulse2', 'head', 'hit', 'down'])
-            buffers.set(key, synth(context, cues[key]))
-          ambience(active)
+          for (const key of ['pulse', 'pulse2', 'head', 'hit', 'down']) cached(key)
+          warmMotion()
+          ambience(active, outside, drifting)
         }
         if (context.state !== 'running') context.resume().catch(() => {})
       } catch {

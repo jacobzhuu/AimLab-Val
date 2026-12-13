@@ -1,7 +1,7 @@
 import { dashStep } from './controller.js'
 import { floorStep, surfaceAt } from './walk.js'
 
-// World units are metres and seconds. A substep covers at most 13.6 cm
+// World units are metres and seconds. A substep covers at most 21.8 cm
 // even at full dash speed. Never round a short input interval to a full tick.
 const maxStep = 1 / 180
 const gravity = 20

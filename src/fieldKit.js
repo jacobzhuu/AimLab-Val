@@ -1,5 +1,6 @@
 import { createGrips, createTriggerPalm } from './grips.js'
-import { buildTide, buildStorm } from './tides.js'
+import { buildTide } from './tides.js'
+import { createSkyKit, skyHands, windWake } from './skyKit.js'
 import * as T from 'three'
 
 const { PI, sin, cos } = Math
@@ -38,9 +39,7 @@ function cloth() {
 export function createFieldKit(parent, buildPart, sweep, paint) {
   const fabric = cloth()
   const accent = new T.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x485776 })
-  const light = new T.MeshBasicMaterial({ vertexColors: true })
   accent.color.setHex(0x53dbe8)
-  light.color.setHex(0x92fff6)
 
   function arm(side) {
     // Both gloves share the same palm coordinates. Reflect the right palm only
@@ -264,6 +263,7 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       rotation = new T.Quaternion()
     return {
       wrist,
+      sleeve,
       palm,
       pose(spread, time, indexTap, wristAngle, roll, tucked = 0) {
         thumb.rotation.x = 0.23 * spread + 0.02 * sin(time * 3) - 0.12 * indexTap
@@ -293,39 +293,29 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
   const support = arm(-1),
     lead = arm(1)
   const closedPalm = createTriggerPalm(lead.wrist, buildPart, sweep, fabric)
-  const signal = branch(support.wrist, 'hand signal', 102, 111, -93)
-  const core = buildPart(signal, light, ({ piece }) => {
-    piece(new T.OctahedronGeometry(24), 0xffffff)
-    for (let j = 0; j < 3; j++)
-      piece(
-        new T.TorusGeometry(36 + j * 8, 1.25, 6, 34, PI * 1.62),
-        0xffffff,
-        0,
-        0,
-        0,
-        PI / 2 + j * 0.25,
-        0,
-        j * 0.6,
-      )
-  })
+  const leftWind = windWake(support.sleeve, -1)
+  const rightWind = windWake(lead.sleeve, 1)
   const compact = branch(parent, 'Solstice')
   const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 54, specular: 0xe8c384 })
   const crystal = new T.MeshBasicMaterial({ vertexColors: true })
   makeArc(compact, buildPart, trim, crystal)
   const pair = [buildTide(buildPart), buildTide(buildPart)]
-  const storm = buildStorm(buildPart)
   const sky = branch(parent, 'free pose')
-  sky.add(storm.node, ...pair.map((p) => p.node))
+  sky.add(...pair.map((p) => p.node))
+  const skyPose = createSkyKit(sky, buildPart, sweep, fabric)
   const externals = [branch(parent, 'side import'), branch(sky, 'melee import')]
   const grips = createGrips(sky, pair, buildPart, sweep, fabric)
-  const home = new T.Vector3()
+  const gripWinds = grips.group
+    .getObjectsByProperty('name', 'Bound cuff')
+    .map((cuff, i) => windWake(cuff, i ? 1 : -1))
   const inverse = new T.Quaternion(),
     world = new T.Vector3()
   const handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
   function update(time, m, examine, roll, reach, seat, phase, ivory) {
-    const { slot = 1, ability = 0, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 } = m
-    const blades = m.storm > 0.02 && !!m.blades
+    const { slot = 1, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 } = m
+    const blades = skyHands(m)
+    const ability = m.castKind ? 0 : m.ability || 0
     const dual = slot === 3 && !blades
     const [pistol, melee] = externals
     compact.visible = slot === 2 && !blades && !pistol.children.length
@@ -334,49 +324,23 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
     sky.visible = dual || blades
     sky.quaternion.copy(parent.quaternion).invert()
     sky.position.copy(parent.position).multiplyScalar(-1000).applyQuaternion(sky.quaternion)
-    lead.palm.visible = !!blades
+    lead.palm.visible = false
     closedPalm.visible = !dual && !blades
     grips.group.visible = dual
-    support.wrist.visible = lead.wrist.visible = !dual
+    support.wrist.visible = lead.wrist.visible = !dual && !blades
     for (const item of pair) item.node.visible = false
+    skyPose(time, m, phase)
+    if (blades) return
+    // The preparation gesture never interrupts normal input. A swirl climbs
+    // the wrists, then moves back down the cuffs during a sustained glide.
+    const charge = m.castKind === 'prime' ? sin(PI * (m.castProgress || 0)) : 0
+    const wind = Math.max(charge, (m.glide || 0) * 0.62, 0.19 * (m.primed || 0))
     if (dual) {
-      storm.node.visible = false
-      grips.update(time, m, examine, roll, phase, melee)
-      return
+      for (const swirl of gripWinds) swirl(time, wind)
+      return grips.update(time, m, examine, roll, phase, melee)
     }
-    if (blades) {
-      storm.update(time, m)
-      const arms = [support, lead]
-      for (let i = 0; i < 2; i++) {
-        const sign = i ? 1 : -1
-        const hand = arms[i]
-        const toss = m.volleyAll || sign === m.volleySide ? m.volley || 0 : 0
-        const rise = ability * (i ? -0.2 : 1)
-        const x = sign * (386 + 14 * moving * sin(phase) - 67 * m.storm - 130 * toss)
-        const y =
-          -239 +
-          8 * sin(time * 3 + sign) +
-          10 * moving * cos(phase) -
-          15 * m.storm +
-          103 * toss -
-          430 * swap +
-          84 * rise
-        const z = -694 - 78 * m.storm - 165 * toss
-        const pose = hand.wrist
-        pose.scale.setScalar(0.88)
-        rotation.set(-0.03, sign * 0.27, sign * 0.47, 'YXZ')
-        handOrientation.setFromEuler(rotation)
-        home.set(x + sign * 64, y - 17, z + 42)
-        pose.position.copy(home).addScaledVector(parent.position, -1000).applyQuaternion(sky.quaternion)
-        pose.quaternion.copy(handOrientation).premultiply(sky.quaternion)
-        hand.pose(0.71 - toss * 0.35, time, 0, m.storm * 0.21, 0.05 * roll)
-      }
-      signal.visible = ability > 0.2
-      signal.scale.setScalar(ability)
-      core.rotation.y = time * 4.8
-      return
-    }
-    signal.visible = false
+    leftWind(time, wind)
+    rightWind(time, wind)
     lead.wrist.scale.setScalar(1)
     support.wrist.scale.setScalar(1)
     lead.wrist.position.set(58, -205, 144)
@@ -419,12 +383,6 @@ export function createFieldKit(parent, buildPart, sweep, paint) {
       0.18 * reach + 0.15 * roll,
       (slot === 1 ? 1 : 0.7) * (1 - ability) * (1 - ads) * (1 - examine) * (1 - reach),
     )
-    signal.visible = ability > 0.11
-    if (signal.visible) {
-      signal.scale.setScalar(T.MathUtils.smoothstep(ability, 0.11, 0.84))
-      core.rotation.y = 4.8 * time
-      signal.position.y = 117 + 8 * sin(7 * time)
-    }
   }
   update.setCustom = (role, model) => {
     const socket = externals[role === 'side' ? 0 : 1]
