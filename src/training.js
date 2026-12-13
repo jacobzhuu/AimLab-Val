@@ -19,14 +19,14 @@ export const modes = [
     title: '自由训练',
     detail: '固定靶 · 不限时',
     icon: 'target',
-    info: '10 个固定靶，可跳过矮墙。',
+    info: '可选 1、5、10 个固定靶，可跳过矮墙。',
   },
   {
     id: 'move',
     title: '移动追踪',
     detail: '移动靶 · 不限时',
     icon: 'move',
-    info: '10 个移动靶，左右变向。',
+    info: '可选 1、5、10 个移动靶，左右变向。',
   },
   {
     id: 'drill',
@@ -51,26 +51,54 @@ export const modes = [
   },
 ]
 export const defaults = {
-  sensitivity: 1,
+  sensitivity: 0.4,
+  adsScale: 1,
+  challenge: 'reflex',
+  count: 5,
+  strafe: 0,
+  error: 1,
+  width: 2,
+  gap: 1,
+  length: 3,
+  dot: 0,
+  dynamic: 0,
+  avatar: 0,
   volume: 55,
   quality: 1,
   reticle: 0,
-  size: 80,
+  size: 100,
   toggleADS: 0,
   left: 0,
-  ivory: 1,
-  outline: 0,
+  ivory: 0,
+  outline: 2,
   armor: 0,
   unlimited: true,
-  level: 1,
+  level: 2,
 }
 export const lifetimes = [2.5, 1.55, 0.95]
 export const difficulty = ['简单', '普通', '困难']
 export const capacity = 25,
   refill = 1.35
+export const devices = [
+  { id: 1, name: 'VESPER 7', title: '脉冲训练器', capacity: 25, delay: 0.112 },
+  { id: 2, name: 'ARC 2', title: '短程训练器', capacity: 12, delay: 0.18 },
+  { id: 3, name: 'RELAY', title: '接力信标', capacity: 0, delay: 0 },
+]
+export function switchSlot(s, id) {
+  if (!devices[id - 1] || id === s.slot) return false
+  s.charges[s.slot - 1] = s.ammo
+  s.reload = 0
+  s.slot = id
+  s.ammo = s.charges[id - 1]
+  s.capacity = devices[id - 1].capacity
+  s.cooldown = 0.24
+  return true
+}
+export const practice = (mode) => mode === 'free' || mode === 'move'
 export const goals = { century: 100, fifty: 50 }
 export const limits = { time: 60, drill: 45 }
-export const second = (s) => (limits[s.mode] ? Math.ceil(limits[s.mode] - s.elapsed) : Math.floor(s.elapsed))
+export const second = (s) =>
+  limits[s.mode] ? Math.ceil(limits[s.mode] - s.elapsed) : Math.floor(s.elapsed)
 export const lanes = [
   [-5.43, -3.54],
   [-2.46, -0.48],
@@ -96,6 +124,10 @@ export function session(mode, level = 1) {
     heads: 0,
     elapsed: 0,
     ammo: capacity,
+    capacity,
+    slot: 1,
+    charges: devices.map((d) => d.capacity),
+    reserve: devices.map((d) => d.capacity * 2),
     reload: 0,
     cooldown: 0,
     round: 1,
@@ -108,7 +140,8 @@ export function session(mode, level = 1) {
 }
 
 export function beginReload(s, unlimited) {
-  if (s.finished || s.reload || s.ammo === capacity || unlimited) return false
+  if (s.finished || s.reload || s.ammo === s.capacity || unlimited) return false
+  s.resupplying = s.reserve[s.slot - 1] < s.capacity - s.ammo
   s.reload = refill
   return true
 }
@@ -127,7 +160,13 @@ export function advance(s, seconds) {
   }
   if (s.reload) {
     s.reload = Math.max(0, s.reload - seconds)
-    if (s.reload === 0) s.ammo = capacity
+    if (s.reload === 0) {
+      const slot = s.slot - 1
+      if (s.reserve[slot] < s.capacity - s.ammo) s.reserve[slot] = s.capacity * 2
+      else s.reserve[slot] -= s.capacity - s.ammo
+      s.ammo = s.capacity
+      s.resupplying = false
+    }
   }
   if (s.delay > 0) {
     s.delay = Math.max(0, s.delay - seconds)
@@ -150,9 +189,16 @@ export function advance(s, seconds) {
   }
 }
 export function shoot(s, target, zone, unlimited = false) {
-  if (s.finished || s.kills >= goals[s.mode] || s.cooldown > 0 || s.reload > 0 || (!s.ammo && !unlimited))
+  if (
+    s.slot === 3 ||
+    s.finished ||
+    s.kills >= goals[s.mode] ||
+    s.cooldown > 0 ||
+    s.reload > 0 ||
+    (!s.ammo && !unlimited)
+  )
     return null
-  s.cooldown = 0.112
+  s.cooldown = devices[s.slot - 1].delay
   if (!unlimited) s.ammo--
   s.shots++
   if (!target) {

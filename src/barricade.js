@@ -20,13 +20,20 @@ function canvasMap(random) {
     g.fillRect(x - r, y - r, 2 * r, 2 * r)
   }
   for (let i = 0; i < 256; i += 3) {
-    g.fillStyle = '#4634280b'
+    g.fillStyle = '#46342826'
     g.fillRect(i, 0, 0.6, 256)
     g.fillRect(0, i, 256, 0.6)
   }
   for (let i = 0; i < 4300; i++) {
     g.fillStyle = random() > 0.5 ? '#76574426' : '#ffffff66'
     g.fillRect(random() * 256, random() * 256, 2.5, 1)
+  }
+  // Stitch line woven through the compressed burlap.
+  for (let x = 4; x < 252; x += 8) {
+    g.fillStyle = '#34292188'
+    g.fillRect(x, 106, 6, 2)
+    g.fillStyle = '#fff9d3b0'
+    g.fillRect(x + 1, 105, 5, 1)
   }
   const texture = new T.CanvasTexture(image)
   texture.colorSpace = T.SRGBColorSpace
@@ -109,7 +116,7 @@ export function createBarricade(scene) {
           v = soft(sin(a)),
           t = soft(cos(a))
         const wrinkle = 0.035 * sin(u * 15 + a * 1.8 + phase) * (0.45 + end)
-        const seam = j === 0 ? 0.04 : 0
+        const seam = j === 0 ? 0.057 : 0
         const px = w * 0.5 * u * (0.956 + 0.044 * Math.abs(t) + 0.012 * sin(phase + 2 * a))
         const py =
           h *
@@ -125,7 +132,7 @@ export function createBarricade(scene) {
         uv.push((1 + u) * 0.5, (1 + v * 0.83 + t * 0.17) * 0.5)
         const contact = 1 - 0.55 * Math.max(-v, 0) ** 2 - (exposed ? 0 : 0.31) * Math.max(v, 0) ** 3
         shade.push(
-          (0.91 + 0.075 * sin(17 * u + phase + 2 * v) - 0.23 * end ** 5) * contact * (j === 0 ? 0.75 : 1),
+          (0.91 + 0.075 * sin(17 * u + phase + 2 * v) - 0.23 * end ** 5) * contact * (j === 0 ? 0.58 : 1),
         )
         if (i === 0) continue
         const prev = (i - 1) * n,

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { hallYaw, hallX, hallZ } from './walk.js'
+import { verticalFov } from './controller.js'
 import { createArena } from './arena.js'
 import { disposeLocalModel } from './imports.js'
 import { createViewmodel } from './viewmodel.js'
@@ -15,16 +16,16 @@ export function createScene(canvas) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene()
-  scene.background = new T.Color(0xbed6e9)
-  scene.fog = new T.FogExp2(0xe6b398, 0.0045)
+  scene.background = new T.Color(0xa7d9fa)
+  scene.fog = new T.FogExp2(0xe6b398, 0.006)
   const camera = new T.PerspectiveCamera(70, 1, 0.04, 410)
-  camera.position.set(0, 1.66, 12)
+  camera.position.set(0, 1.66, 10.34)
   camera.rotation.order = 'YXZ'
   const sun = new T.DirectionalLight(0xffebd0, 1.16)
-  sun.position.set(-17, 39, 13)
-  sun.target.position.set(0, 0, 2)
+  sun.position.set(-17, 39, 22)
+  sun.target.position.set(0, 0, 11)
   sun.castShadow = true
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 22, bottom: -22, near: 1, far: 96 })
+  Object.assign(sun.shadow.camera, { left: -29, right: 29, top: 30, bottom: -30, near: 1, far: 96 })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.mapSize.set(2048, 2048)
   sun.shadow.bias = -0.00016
@@ -33,7 +34,6 @@ export function createScene(canvas) {
   scene.add(fill, sun, sun.target)
   const hall = new T.Group()
   scene.add(hall)
-  // The supplied photo is taken slightly to the left of the centre of the lane.
   hall.rotation.y = hallYaw
   hall.position.set(hallX, 0, hallZ)
   const ambient = new T.PointLight(0xffdfb6, 64, 18, 1.48)
@@ -96,13 +96,13 @@ export function createScene(canvas) {
   resize()
   window.addEventListener('resize', () => resize())
   function render(dt, time, motion) {
-    const fov =
-      77 + Math.min(12, Math.max(0, (1.56 - camera.aspect) * 32)) - motion.ads * 7 + motion.sprint * 3.5
+    const fov = verticalFov(camera.aspect, motion.ads, motion.focus)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
     handed.scale.x = motion.left ? -1 : 1
+    handed.position.y = -0.19 * (motion.desk || 0)
     prop.update(dt, time, motion)
     renderer.clear()
     renderer.render(scene, camera)

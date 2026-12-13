@@ -66,7 +66,10 @@ test('rejects external references, compressed assets and malformed containers be
     'blob:other',
   ]) {
     await assert.rejects(loadLocalModel(triangle({ images: [{ uri }] }), 'map'), /外部链接/)
-    await assert.rejects(loadLocalModel(triangle({ buffers: [{ uri, byteLength: 36 }] }), 'map'), /外部链接/)
+    await assert.rejects(
+      loadLocalModel(triangle({ buffers: [{ uri, byteLength: 36 }] }), 'map'),
+      /外部链接/,
+    )
   }
   await assert.rejects(
     loadLocalModel(triangle({ extensionsUsed: ['KHR_draco_mesh_compression'] }), 'map'),

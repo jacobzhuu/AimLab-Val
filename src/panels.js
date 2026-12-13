@@ -1,5 +1,135 @@
 import * as T from 'three'
-import { limits, second, formatTime, goals } from './training.js'
+import { limits, second, formatTime, goals, percent } from './training.js'
+
+const cyan = '#aae7fd'
+const white = '#effcff'
+const ink = '#0a2a38'
+const presets = {
+  fifty: '50 靶',
+  century: '100 靶',
+  reflex: '反应测试',
+  time: '限时挑战',
+  drill: '单靶追踪',
+}
+const twoDigits = (n) => String(Math.max(0, n)).padStart(2, '0')
+
+// Both the screen graphics and the ray hit regions use these texture coordinates.
+const buttons = [
+  ['start', 0, 0, 1024, 160],
+  ['practice', 0, 160, 1024, 124],
+  ['slower', 0, 284, 154, 116],
+  ['less', 154, 284, 134, 116],
+  ['settings', 288, 284, 448, 116],
+  ['more', 736, 284, 134, 116],
+  ['faster', 870, 284, 154, 116],
+]
+
+function label(g, text, x, y, size, color, width, align = 'center') {
+  g.fillStyle = color
+  g.textAlign = align
+  g.font = '400 ' + size + 'px "Rajdhani Light", "PingFang SC", "Microsoft YaHei", sans-serif'
+  g.fillText(text, x, y, width)
+}
+
+function base({ g, width: w, height: h }) {
+  const glass = g.createLinearGradient(0, 0, 0, h)
+  glass.addColorStop(0, '#30445e')
+  glass.addColorStop(0.5, '#405672')
+  glass.addColorStop(1, '#20384b')
+  g.fillStyle = glass
+  g.fillRect(0, 0, w, h)
+  g.fillStyle = '#c9e3ff0c'
+  for (let y = 0; y < h; y += 9) g.fillRect(0, y, w, 2)
+  g.textBaseline = 'middle'
+}
+
+function scoreColumns(s, practice, metric) {
+  const scored = ['击破', twoDigits(s.kills)]
+  if (practice) return [scored, ['命中率', metric + '%']]
+  if (limits[s.mode]) return [scored, ['倒计时', formatTime(metric), metric <= 5 ? '#ffd490' : cyan]]
+  if (s.mode === 'reflex') return [scored, ['剩余', twoDigits(metric)]]
+  return [scored, ['用时', formatTime(metric)], ['剩余', twoDigits(goals[s.mode] - s.kills)]]
+}
+
+function drawBoard(board, columns) {
+  base(board)
+  const { g, width } = board
+  const split = columns.length === 3 ? [0, 380, 900, width] : [0, 640, width]
+  columns.forEach(([title, value, color = cyan], i) => {
+    const w = split[i + 1] - split[i]
+    const x = split[i] + w / 2 + (columns.length === 2 ? (i ? 65 : -65) : 0)
+    if (i && columns.length !== 2) {
+      g.fillStyle = '#bbdeff66'
+      g.fillRect(split[i] - 2, 54, 4, 212)
+    }
+    label(g, title, x, 61, 56, white, w - 22)
+    g.shadowBlur = 14
+    g.shadowColor = '#98fff34d'
+    label(g, value, x, 207, 207, color, w - 36)
+    g.shadowBlur = 0
+  })
+  g.fillStyle = '#a5f6ff85'
+  g.fillRect(16, 8, width - 32, 4)
+  g.fillRect(16, 312, width - 32, 4)
+  board.map.needsUpdate = true
+}
+
+function drawDesk(desk, practicing, running, settings, hover) {
+  base(desk)
+  const { g } = desk
+  const challenge = presets[settings.challenge] || presets.century
+  g.lineWidth = 2
+  for (const [id, x, y, w, h] of buttons) {
+    const hot = hover === id
+    const active = (id === 'practice' && practicing) || (id === 'start' && running)
+    const color = hot ? ink : active ? '#a8fff1' : '#e1efff'
+    g.fillStyle = hot ? cyan : active ? '#20355045' : '#3c56701c'
+    g.fillRect(x + 3, y + 3, w - 6, h - 6)
+    const cx = x + w / 2
+    const cy = y + h / 2
+    if (id === 'start' || id === 'practice') {
+      const start = id === 'start'
+      const title = start ? (running ? '退出' : '开始') : hot && practicing ? '重置练习' : '练习'
+      const rowY = start ? 108 : 217
+      if (start) {
+        label(g, challenge, 512, 33, 38, color, 308)
+        g.strokeStyle = '#b1d3f781'
+        g.lineWidth = 2
+        g.beginPath()
+        g.moveTo(204, 6)
+        g.lineTo(264, 58)
+        g.lineTo(760, 58)
+        g.lineTo(820, 6)
+        g.stroke()
+      }
+      const ix = title.length > 2 ? 300 : 371
+      g.lineWidth = 3
+      g.strokeStyle = color
+      g.fillStyle = active ? '#96f2e557' : '#bbd9f119'
+      g.fillRect(ix, rowY - 24, 48, 48)
+      g.setLineDash([14, 20, 14, 0])
+      g.strokeRect(ix, rowY - 24, 48, 48)
+      g.setLineDash([])
+      if (active) {
+        g.fillStyle = color
+        g.fillRect(ix + 14, rowY - 10, 20, 20)
+      }
+      label(g, title, ix + 77, rowY + 2, 70, color, 352, 'left')
+    } else if (id === 'settings') {
+      label(g, '灵敏度  ' + settings.sensitivity.toFixed(2), cx, cy + 2, 62, hot ? ink : cyan, w - 24)
+    } else {
+      const plus = id === 'more' || id === 'faster'
+      const size = id === 'slower' || id === 'faster' ? 74 : 44
+      g.fillStyle = color
+      g.fillRect(cx - size / 2, cy - 6, size, 12)
+      if (plus) g.fillRect(cx - 6, cy - size / 2, 12, size)
+    }
+  }
+  g.strokeStyle = '#98fdf4'
+  g.lineWidth = 8
+  g.strokeRect(4, 4, desk.width - 8, desk.height - 8)
+  desk.map.needsUpdate = true
+}
 
 export function createPanels(scene, y, z) {
   function display(x, y, z, w, h, pitch, width, height) {
@@ -17,99 +147,49 @@ export function createPanels(scene, y, z) {
   }
   const board = display(0, y, z, 5.06, 1.28, 0, 1280, 324)
   const desk = display(0.046, 0.588, 8.028, 1.88, 0.736, -0.218, 1024, 400)
-  const cyan = '#b2fffa',
-    light = '#deffff'
-  function base({ g, width: w, height: h }, border) {
-    const gradient = g.createLinearGradient(0, 0, 0, h)
-    gradient.addColorStop(0, '#404f65')
-    gradient.addColorStop(0.48, '#66718b')
-    gradient.addColorStop(1, '#3a5266')
-    g.fillStyle = gradient
-    g.fillRect(0, 0, w, h)
-    g.fillStyle = '#132b414f'
-    for (let i = 0; i < h; i += 6) g.fillRect(0, i, w, 2)
-    g.strokeStyle = border ? '#80fff3' : '#9edcea8c'
-    g.lineWidth = border ? 8 : 3
-    g.strokeRect(4, 4, w - 8, h - 8)
-    g.textBaseline = 'middle'
-    g.textAlign = 'center'
-  }
-  function label(g, s, x, y, size, color = light, face = 'Rajdhani') {
-    g.fillStyle = color
-    g.shadowBlur = 9
-    g.shadowColor = '#9af8ff60'
-    g.font =
-      (size > 75 ? '400 ' : '500 ') +
-      size +
-      'px "' +
-      (size > 75 || size <= 45 ? 'Rajdhani Light' : face) +
-      '","PingFang SC","Microsoft Yahei", sans-serif'
-    g.fillText(s, x, y)
-    g.shadowBlur = 0
-  }
-  let lastBoard = '',
-    lastDesk = ''
+  let lastBoard = ''
+  let lastDesk = ''
   function refresh(s, settings, phase, hover) {
-    const timer = limits[s.mode],
-      remaining = s.mode === 'reflex' ? 30 - s.round + Number(!s.delay) : 0
-    const right = timer
-      ? formatTime(second(s))
-      : String(goals[s.mode] && phase !== 'lobby' ? goals[s.mode] - s.kills : remaining).padStart(2, '0')
-    const key = [s.kills, right, s.mode].join()
-    if (key !== lastBoard) {
-      lastBoard = key
-      const g = board.g
-      base(board, false)
-      label(g, 'SCORE', 240, 77, 45)
-      label(g, timer ? 'TIME' : 'REMAINING', 1034, 77, 45)
-      label(g, String(s.kills).padStart(2, '0'), 240, 212, 209, cyan)
-      label(g, right, 1034, 212, timer ? 155 : 209, cyan)
-      board.map.needsUpdate = true
+    const practice = s.mode === 'free' || s.mode === 'move'
+    const running = !practice && !s.finished && (phase === 'playing' || phase === 'paused')
+    // During the gap after a target, the next one is already included in the remaining count.
+    const metric = practice
+      ? percent(s.hits, s.shots)
+      : s.mode === 'reflex'
+        ? s.finished
+          ? 0
+          : 30 - s.round + Number(!s.delay)
+        : second(s)
+    const scoreKey = [s.mode, s.kills, metric].join()
+    if (scoreKey !== lastBoard) {
+      lastBoard = scoreKey
+      drawBoard(board, scoreColumns(s, practice, metric))
     }
-    const active = phase === 'playing'
-    const key2 = [active, hover, settings.sensitivity, s.mode].join()
-    if (key2 !== lastDesk) {
-      lastDesk = key2
-      const g = desk.g
-      base(desk, true)
-      g.fillStyle = '#bfdfe999'
-      g.fillRect(60, 82, 904, 2)
-      g.fillRect(60, 305, 904, 2)
-      label(g, 'S K I L L S    T E S T', 512, 49, 40, cyan)
-      for (let i = 0; i < 2; i++) {
-        const a = i ? 'mode' : 'start'
-        if (hover === a) {
-          g.fillStyle = '#a6fafa4d'
-          g.fillRect(34, 89 + i * 106, 956, 103)
-        }
-        const x = 382,
-          y = 143 + i * 104
-        g.strokeStyle = light
-        g.lineWidth = 4
-        g.strokeRect(x - 24, y - 24, 48, 48)
-        if (i === 0) {
-          g.fillStyle = cyan
-          g.fillRect(x - 13, y - 13, 26, 26)
-        }
-        label(g, i ? '切换模式   MODE' : active ? '重新开始   RESET' : '开始训练   START', 682, y, 55)
-      }
-      g.fillStyle = '#123e558a'
-      g.fillRect(20, 317, 984, 65)
-      label(g, '−', 502, 355, 64)
-      label(g, '灵敏度   ' + settings.sensitivity.toFixed(2), 690, 354, 43, cyan)
-      label(g, '+', 939, 355, 64)
-      desk.map.needsUpdate = true
+    const deskKey = [
+      practice,
+      running,
+      hover,
+      settings.challenge,
+      settings.count,
+      settings.sensitivity,
+    ].join()
+    if (deskKey !== lastDesk) {
+      lastDesk = deskKey
+      drawDesk(desk, practice, running, settings, hover)
     }
   }
+
   const ray = new T.Raycaster()
+  ray.far = 7
   function interact(camera, point) {
     camera.updateMatrixWorld()
-    desk.mesh.updateMatrixWorld()
+    desk.mesh.updateWorldMatrix(true, false)
     ray.setFromCamera(point, camera)
     const uv = ray.intersectObject(desk.mesh)[0]?.uv
-    if (!uv || uv.y > 0.81) return ''
-    if (uv.y < 0.24) return uv.x < 0.56 ? 'slower' : uv.x > 0.836 ? 'faster' : 'settings'
-    return uv.y > 0.5 ? 'start' : 'mode'
+    if (!uv) return ''
+    const u = uv.x * desk.width
+    const v = (1 - uv.y) * desk.height
+    return buttons.find(([, x, y, w, h]) => u >= x && u < x + w && v >= y && v < y + h)?.[0] ?? ''
   }
   return { refresh, interact }
 }

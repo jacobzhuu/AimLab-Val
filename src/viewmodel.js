@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { addPrisms } from './prism.js'
+import { createFieldKit } from './fieldKit.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -12,7 +14,7 @@ const ink = 0x090b12,
   edge = 0x99aac0,
   silver = 0xc3d1d6
 const brass = 0xb27841,
-  amber = 0xff9c3a,
+  amber = 0xaeb9ff,
   light = 0xffdf88
 const { PI, sin, cos } = Math
 const { clamp, smoothstep } = THREE.MathUtils
@@ -1451,54 +1453,6 @@ function makeIvory(shell, paint, glow) {
     const pos = mesh.geometry.attributes.position
     for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) - 0.066 * Math.max(0, -pos.getZ(i) - 257))
   }
-  buildPart(shell, satin, ({ piece }) => {
-    // A glimpse of the second gloved hand beneath the ivory casing.
-    piece(
-      sweep([
-        [35, -49, 170, 21],
-        [42, -20, 200, 22],
-        [47, 15, 222, 14],
-        [46, 31, 231, 11],
-        [42, 45, 228, 7],
-      ]),
-      0x86452b,
-    )
-    piece(
-      sweep([
-        [29, -53, 224, 27],
-        [42, -26, 226, 22],
-        [48, 1, 230, 15],
-        [43, 18, 239, 14],
-      ]),
-      shadow,
-    )
-    piece(
-      sweep([
-        [36, 4, 232, 16],
-        [48, 16, 237, 20],
-        [48, 26, 240, 18],
-      ]),
-      0x9e2f25,
-    )
-    piece(
-      sweep([
-        [42, 2, 231, 16],
-        [45, 5, 235, 19],
-        [48, 11, 246, 18],
-        [46, 17, 248, 13],
-      ]),
-      porcelain,
-    )
-    piece(
-      sweep([
-        [47, 8, 226, 14],
-        [54, 6, 234, 16],
-        [60, 0, 246, 17],
-        [63, -7, 248, 15],
-      ]),
-      0x75442d,
-    )
-  })
 }
 
 // Sweep oval sections along the forearm and digits. Each row specifies the
@@ -1535,182 +1489,6 @@ function sweep(rows, sides = 12) {
   mesh.setIndex(indices)
   mesh.computeVertexNormals()
   return mesh
-}
-
-function makeArm(hand, forearm) {
-  const textile = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1a1d2a, shininess: 12 })
-  const skin = 0xc37955,
-    shade = 0x9c5140,
-    sunlit = 0xe8a471,
-    stitch = 0x9b8977,
-    sand = 0xe1c598
-  const wrist = new THREE.Vector3(-115, -127, -379)
-  buildPart(hand, textile, ({ piece, box }) => {
-    // Fingerless glove and a raised leather thenar patch.
-    piece(
-      sweep([
-        [-106, -123, -353, 46, 45],
-        [-90, -110, -392, 77, 57],
-        [-51, -95, -451, 100, 58],
-        [-32, -93, -514, 84, 44],
-        [-30, -80, -544, 45, 32],
-      ]),
-      navy,
-    )
-    piece(
-      sweep([
-        [-121, -111, -362, 25],
-        [-114, -96, -396, 54, 56],
-        [-97, -66, -437, 55, 58],
-        [-81, -44, -464, 35, 30],
-      ]),
-      shadow,
-    )
-    piece(
-      sweep([
-        [-117, -84, -374, 22],
-        [-123, -63, -406, 35],
-        [-110, -45, -446, 28],
-        [-95, -30, -476, 16],
-      ]),
-      slate,
-    )
-    box(navy, -138, -88, -385, 30, 55, 80, 13, 0.1, 0.31, -0.2)
-    box(graphite, -144, -86, -378, 26, 47, 68, 10, 0.1, 0.31, -0.2)
-    box(shadow, -146, -85, -372, 25, 43, 60, 9, 0.1, 0.31, -0.2)
-    for (let j = 0; j < 5; j++) box(stitch, -161 + j * 2, -93, -394 + j * 10, 4, 2, 5, 0, 0.1, 0.3, -0.2)
-    box(slate, -153, -79, -398, 26, 31, 62, 10, 0.41, -0.17, 0.14)
-    box(steel, -163, -67, -393, 13, 8, 28, 3, 0.41, -0.17, 0.14)
-    for (let j = 0; j < 3; j++) box(shadow, -154, -61 - j * 9, -420 + j * 4, 16, 6, 33, 3, 0.28, -0.07, -0.06)
-    // The exposed thumb crosses the near face, with a warm nail highlight.
-    piece(
-      sweep([
-        [-108, -71, -406, 21],
-        [-107, -44, -435, 33],
-        [-91, -10, -458, 29],
-        [-80, 3, -474, 26],
-      ]),
-      navy,
-    )
-    piece(
-      sweep([
-        [-99, -35, -446, 31],
-        [-93, -22, -455, 33],
-        [-88, -18, -461, 30],
-      ]),
-      graphite,
-    )
-    piece(
-      sweep([
-        [-96, -23, -448, 26],
-        [-90, -11, -458, 26],
-        [-77, 5, -474, 24],
-        [-72, 12, -501, 22],
-        [-73, 14, -524, 19],
-        [-75, 15, -534, 11],
-        [-75, 16, -538, 3],
-      ]),
-      skin,
-    )
-    piece(
-      sweep([
-        [-78, 27, -498, 7, 4],
-        [-79, 30, -506, 12, 5],
-        [-80, 30, -521, 11, 4],
-        [-78, 28, -528, 6, 3],
-      ]),
-      sunlit,
-    )
-    for (let i = 0; i < 4; i++) {
-      const z = -521 + i * 40
-      piece(
-        sweep([
-          [-59, -106, z, 19],
-          [-28, -117, z, 23],
-          [18, -110, z, 21],
-          [49, -89, z, 20],
-          [57, -70, z, 20],
-        ]),
-        i % 2 ? navy : shadow,
-      )
-      piece(
-        sweep([
-          [50, -86, z, 16],
-          [59, -63, z, 18],
-          [61, -40, z, 17],
-          [58, -20 - i * 4, z - 5, 14],
-          [55, -14 - i * 4, z - 6, 6],
-        ]),
-        skin,
-      )
-    }
-    piece(
-      sweep([
-        [-110, -133, -356, 51],
-        [-118, -129, -375, 57],
-        [-105, -119, -402, 56],
-      ]),
-      shadow,
-    )
-  })
-
-  forearm.position.copy(wrist)
-  buildPart(forearm, textile, ({ piece }) => {
-    const armRows = (rows) => rows.map(([z, w, h = w, x = 0, y = 0]) => [x, y, z, w, h])
-    const section = (color, ...rows) => piece(sweep(armRows(rows), 18), color)
-    section(
-      skin,
-      [-25, 46, 47],
-      [13, 54, 56],
-      [39, 56, 56],
-      [90, 60, 61],
-      [158, 64, 68, 2],
-      [214, 73, 74, 3, -3],
-      [299, 82, 88, 6, -7],
-      [438, 90, 93, 9, -10],
-    )
-    // Padded cuff and a pair of hand-wound cords.
-    section(shadow, [-22, 54], [5, 60], [24, 60], [29, 57])
-    section(slate, [-9, 59], [2, 62], [15, 62], [17, 60])
-    section(graphite, [-10, 59], [-7, 61], [-4, 61])
-    section(shade, [42, 57], [61, 61], [79, 61])
-    section(0x87373b, [44, 58], [49, 62], [63, 61])
-    section(0xc85642, [55, 61], [59, 63], [64, 64], [71, 61])
-    section(0x492938, [69, 61], [72, 63], [78, 63], [80, 60])
-    const strand = (z, radius, width, wave, color, offset) => {
-      const path = []
-      for (let i = 0; i <= 56; i++) {
-        const a = (i * PI) / 28,
-          phase = a * 14 + offset
-        const r = radius + 1.5 * cos(phase)
-        path.push(new THREE.Vector3(r * cos(a), r * sin(a), z + wave * sin(phase)))
-      }
-      piece(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path, true), 84, width, 6, true), color)
-    }
-    strand(97, 62, 3.9, 3.2, 0x225158, 0)
-    strand(97, 62, 3.9, 3.2, 0x77b4a8, PI)
-    strand(108, 62, 3, 0, 0x382636, 0)
-    for (let i = 0; i < 4; i++) {
-      const a = 1.45 + i * 0.22
-      piece(
-        new THREE.IcosahedronGeometry(i === 1 ? 9 : 7, 1),
-        i === 1 ? brass : 0x252333,
-        63 * cos(a),
-        64 * sin(a),
-        106,
-      )
-    }
-    // A tapered fabric sleeve and seam at the bottom of the frame.
-    section(shadow, [232, 76], [246, 88], [292, 94], [490, 108])
-    section(navy, [240, 82], [255, 97], [275, 93], [284, 91], [308, 99], [394, 110], [487, 113])
-    section(graphite, [252, 96], [258, 99], [263, 97])
-    section(ink, [272, 95], [291, 96], [297, 94])
-    section(sand, [285, 96], [290, 97], [294, 97])
-    for (let i = 0; i < 16; i++) {
-      const a = (i * PI) / 8
-      piece(new THREE.BoxGeometry(14, 6, 4), navy, 96 * cos(a), 96 * sin(a), 274, 0, 0, a + PI * 0.5)
-    }
-  })
 }
 
 function makePulse(parent) {
@@ -1762,8 +1540,8 @@ function makePulse(parent) {
   let life = 0
   flash.visible = false
   return {
-    setHeight(y) {
-      flash.position.y = y
+    setOrigin(y, z) {
+      flash.position.set(0, y, z)
     },
     trigger() {
       life = 1
@@ -1784,25 +1562,30 @@ function makePulse(parent) {
 export function createViewmodel() {
   const group = new THREE.Group()
   const carrier = new THREE.Group(),
-    shell = new THREE.Group(),
-    hand = new THREE.Group(),
-    forearm = new THREE.Group()
+    shell = new THREE.Group()
   group.scale.setScalar(0.001)
-  group.add(carrier, hand)
+  group.add(carrier)
+  shell.name = 'VESPER 7'
   carrier.add(shell)
-  hand.add(forearm)
   const paint = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x44516a, shininess: 44 })
   paint.userData.hard = true
   paint.map = brushedFinish()
   paint.color.setScalar(1.51)
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true })
-  const setCharge = makeShell(shell, paint, glow)
+  const violet = paint.clone()
+  violet.color.setRGB(1.36, 1.08, 1.91)
+  const setCharge = makeShell(shell, violet, glow)
+  const lit = addPrisms(shell, buildPart, paint)
   const ivory = new THREE.Group()
   ivory.visible = false
   carrier.add(ivory)
   let white = false
-  makeArm(hand, forearm)
-  const pulse = makePulse(carrier)
+  const connector = buildPart(carrier, paint, ({ box }) => {
+    box(shadow, 0, -131, 66, 92, 184, 96, 22)
+    box(slate, 0, -218, 66, 96, 16, 98, 5)
+  })
+  const poseKit = createFieldKit(group, buildPart, sweep, paint)
+  const pulse = makePulse(group)
   let phase = 0,
     custom = null
 
@@ -1810,7 +1593,7 @@ export function createViewmodel() {
     white = Boolean(enabled)
     if (white && !ivory.children.length) makeIvory(ivory, paint, glow)
     ivory.visible = white && !custom
-    pulse.setHeight(ivory.visible ? -46 : 0)
+    connector.visible = !custom
     shell.visible = !white && !custom
   }
 
@@ -1821,77 +1604,104 @@ export function createViewmodel() {
     if (model) carrier.add(model)
   }
 
-  const zAxis = new THREE.Vector3(0, 0, 1),
-    direction = new THREE.Vector3()
-  const wristRotation = new THREE.Quaternion()
-  function update(
-    dt,
-    elapsed,
-    {
+  function update(dt, elapsed, motion = {}) {
+    const {
       moving = 0,
       sprint = 0,
-      ads = 0,
       recoil = 0,
       reload = 0,
       airborne = 0,
       charge = 1,
       inspect = 0,
       left = false,
-    } = {},
-  ) {
-    // Correct the printed wordmark when the parent mirrors the viewmodel.
+      slot = 1,
+      swap = 0,
+      ability = 0,
+      swayX = 0,
+      swayY = 0,
+    } = motion
+    const compact = slot === 2,
+      relay = slot === 3
+    const ads = relay ? 0 : (motion.ads ?? 0)
+    carrier.visible = slot === 1
+    pulse.setOrigin(compact || !ivory.visible ? 0 : -46, compact ? -405 : -970)
     const mark = (ivory.visible ? ivory : shell).userData.wordmark
     mark.repeat.x = left ? -1 : 1
     mark.offset.x = left ? 1 : 0
     const idle = 1 - ads,
       bob = moving * idle
-    phase += dt * (8 + 4 * sprint) * moving
+    phase += dt * (8 + 3 * sprint) * moving
     const tilt = smoothstep(reload, 0, 0.31) * (1 - smoothstep(reload, 0.68, 1))
     const reach = smoothstep(reload, 0, 0.37) * (1 - smoothstep(reload, 0.58, 0.91))
     const seat = sin(smoothstep(reload, 0.76, 0.94) * PI)
     const examine = smoothstep(inspect, 0, 0.28) * (1 - smoothstep(inspect, 0.74, 1))
     const roll = examine * sin(inspect * PI * 2.3 - 0.5)
+    const sway = idle * (1 - examine) * (1 - swap)
+    // Preserve the original centered view while giving each tool a distinct
+    // idle balance. A swap travels below the frame before changing silhouette.
+    const star = carrier.visible && shell.visible
     group.position.set(
-      0.349 * idle + bob * sin(phase) * 0.009 - 0.05 * tilt - 0.041 * sprint - 0.19 * examine,
-      -0.226 +
-        0.052 * ads +
-        idle * (cos(elapsed * 2) * 0.0017 + bob * cos(2 * phase) * 0.006) -
+      (relay ? 0.323 : compact ? 0.342 : star ? 0.36 : 0.374) * idle +
+        bob * sin(phase) * 0.009 -
+        0.05 * tilt -
+        0.032 * sprint -
+        (relay ? 0.29 : 0.19) * examine +
+        swayX * sway * 0.011 +
+        0.065 * ability +
+        0.067 * swap,
+      (relay ? -0.158 : compact ? -0.181 : star ? -0.213 : -0.236) * idle -
+        (compact ? 0.138 : 0.174) * ads +
+        idle * (cos(elapsed * 2) * 0.0018 + bob * cos(2 * phase) * 0.005) -
         0.014 * airborne +
         0.009 * recoil -
         0.03 * tilt -
-        0.049 * sprint +
+        0.032 * sprint +
         0.054 * examine +
-        0.013 * seat,
-      -0.666 + 0.119 * ads + 0.043 * recoil + 0.026 * tilt - 0.105 * examine + 0.018 * roll,
+        0.013 * seat -
+        0.56 * swap -
+        0.108 * ability +
+        swayY * sway * 0.01,
+      (relay ? -0.802 : compact ? -0.753 : star ? -0.63 : -0.68) * idle -
+        (compact ? 0.536 : 0.547) * ads +
+        0.043 * recoil +
+        0.026 * tilt -
+        0.105 * examine +
+        0.018 * roll -
+        0.05 * swap,
     )
     group.rotation.set(
-      0.082 * idle +
+      (relay ? -0.3 : 0.074) * idle +
         0.035 * recoil +
         0.22 * tilt -
-        0.115 * sprint +
-        0.116 * examine +
+        0.09 * sprint +
+        0.106 * examine +
         0.034 * roll +
-        0.044 * seat,
-      0.038 * idle + 0.112 * tilt + 0.235 * sprint + 0.95 * examine + 0.06 * roll,
-      -0.042 * idle +
+        0.044 * seat -
+        0.19 * swap -
+        0.08 * ability -
+        0.017 * swayY * sway,
+      0.038 * idle +
+        0.112 * tilt +
+        0.125 * sprint +
+        (relay ? 0.22 : 0.92) * examine +
+        0.06 * roll +
+        0.19 * swap +
+        0.022 * swayX * sway,
+      (relay ? 0.34 : -0.042) * idle +
         0.014 * recoil +
-        0.68 * tilt -
-        0.265 * sprint +
-        bob * 0.018 * cos(phase) -
+        0.66 * tilt -
+        0.165 * sprint +
+        bob * 0.014 * cos(phase) -
         0.41 * roll -
-        0.23 * examine,
+        0.23 * examine -
+        0.43 * swap -
+        0.23 * ability +
+        0.022 * swayX * sway,
       'YXZ',
     )
-    hand.position.set(-68 * reach, -175 * reach, 359 * reach)
-    // Keep the elbow in front of the player as the wrist turns during inspection.
-    const tuck = ivory.visible ? ads : 0
-    hand.rotation.z = 0.34 * tuck
-    direction
-      .set(-0.7 + 0.86 * examine + 0.24 * tuck, -0.635 - 0.15 * examine - 0.16 * tuck, 0.807)
-      .normalize()
-    wristRotation.copy(group.quaternion).multiply(hand.quaternion).invert()
-    forearm.quaternion.setFromUnitVectors(zAxis, direction).premultiply(wristRotation)
+    poseKit(elapsed, motion, examine, roll, reach, seat, phase, ivory.visible)
     setCharge(reload > 0 ? smoothstep(reload, 0.25, 0.84) : charge)
+    if (carrier.visible && shell.visible) lit(elapsed, recoil)
     pulse.update(dt)
     glow.color.setScalar(1 + 0.05 * cos(elapsed * 3) + recoil * 0.6 - 0.52 * reach)
   }

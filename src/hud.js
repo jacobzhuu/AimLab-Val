@@ -1,27 +1,46 @@
+import { Vector3 } from 'three'
+import { portrait } from './portraits.js'
 import { icon } from './icons.js'
-import { modes, formatTime, percent, refill, lifetimes, difficulty, limits, second } from './training.js'
+import { skills, active } from './controller.js'
+import {
+  devices,
+  practice,
+  modes,
+  formatTime,
+  percent,
+  refill,
+  lifetimes,
+  difficulty,
+  limits,
+  second,
+} from './training.js'
 
 const $ = (id) => document.getElementById(id)
-const symbols = ['#4fffd4', '#ffffff', '#ffe240', '#ff60bc']
+const symbols = ['#62ffd9', '#ffffff', '#ffe240', '#ff60bc']
 const modeInfo = (id) => modes.find((m) => m.id === id)
 const btn = (id, i, title) =>
   `<button class="square" id="${id}" data-action="${id}" aria-label="${title}" title="${title}">${icon(i)}</button>`
-const keys = (letters) =>
-  letters
+const keyhelp = (keys, name) =>
+  `<span>${keys
     .split(' ')
     .map((l) => `<kbd>${l}</kbd>`)
-    .join('')
-const keyhelp = (k, s) => `<span>${keys(k)} <em>${s}</em></span>`
+    .join('')}<em>${name}</em></span>`
 const call = (id, name, primary = false) =>
   `<button data-action="${id}" class="action ${primary ? 'primary' : ''}">${name}</button>`
-const options = (key, labels, val) =>
-  `<div class="options">${labels.map((l, i) => `<button data-setting="${key}" data-value="${i}" aria-pressed="${val === i}">${l}</button>`).join('')}</div>`
+const options = (key, labels, values) =>
+  `<div class="options">${labels.map((l, i) => `<button data-setting="${key}" data-value="${values?.[i] ?? i}">${l}</button>`).join('')}</div>`
 const row = (title, content) => `<div class="setting"><div>${title}</div>${content}</div>`
-const range = (title, key, val, min, max, step) =>
-  row(
+const range = (title, key, min, max, step = 1) => {
+  const attrs = `min="${min}" max="${max}" step="${step}"`
+  const output =
+    step < 1
+      ? `<input type="number" aria-label="${title}数值" data-number="${key}" ${attrs}>`
+      : '<output></output>'
+  return row(
     title,
-    `<label><input type="range" aria-label="${title}" data-slider="${key}" min="${min}" max="${max}" step="${step}" value="${val}"><output>${val}</output></label>`,
+    `<label><input type="range" aria-label="${title}" data-slider="${key}" ${attrs}>${output}</label>`,
   )
+}
 const stats = (s) =>
   `<div class="stats">${[
     ['击破', s.kills],
@@ -31,60 +50,95 @@ const stats = (s) =>
   ]
     .map(([k, v]) => `<div><b>${v}</b>${k}</div>`)
     .join('')}</div>`
+const helpers = [
+  ['W A S D', '移动'],
+  ['Shift', '静步'],
+  ['Ctrl', '下蹲'],
+  ['Space', '跳跃'],
+  ['左键', '发射'],
+  ['右键', '瞄准'],
+  ['Y', '检视'],
+  ['R', '重新装填'],
+  ['1 2 3', '切换装备'],
+  ['G', '放下装备'],
+  ['F', '交互 / 拾取'],
+  ['E', '返回控制台'],
+  ['M', '地图'],
+  ['B', '装备'],
+  ['F2', '角色'],
+  ['F3', '靶场设置'],
+  ['O', '偏好设置'],
+  ['Tab', '查看成绩'],
+  ['L', '锁定鼠标'],
+  ['Esc', '暂停'],
+]
+const avatars = [
+  ['澜', '海蓝 · 潜水腕表', '#59ffe1'],
+  ['焰', '日落橙 · 编绳', '#ffa46c'],
+  ['弦', '星紫 · 光环', '#c8a0ff'],
+]
+const cross = '<i></i><i></i><i></i><i></i>'
 const hudTemplate = `
 <div id="shade"></div>
 <section id="hud" aria-label="训练面板">
-
-  <div class="performance">Client FPS: <span id="fps">—</span></div>
+  <div id="focusTint"></div>
+  <div class="performance">客户端 FPS　<span id="fps">—</span>　<span id="inputState"></span></div>
+  <div class="ribbon">
+    <div class="teal"><span id="portrait"></span><b id="countWin">0</b></div>
+    <div class="notch"><span></span></div>
+    <div class="coral"><b id="countLoss">0</b>${icon('target')}</div>
+  </div>
   <div class="range-info">
-    <button id="mode" data-action="mode" aria-label="切换训练模式">
-      <strong>射击靶场 <small>SHOOTING RANGE</small></strong>
+    <button id="mode" data-action="mode" aria-label="靶场设置">
+      <strong>靶场</strong>
       <span>挑战 <b id="modeName"></b></span>
-      <span>机器人护甲 <b id="armored">关闭</b></span>
-      <span>无限弹药 <b id="infinite">开启</b></span>
-      <span id="configure">按 [F3] 变更训练设置</span>
+      <span>机器人护甲 <b id="armored"></b></span>
+      <span>无限弹药 <b id="infinite"></b></span>
+      <span id="configure">按 F3 更改设置</span>
     </button>
-    <button class="shortcut" data-action="equipment">按 <kbd>F2</kbd> 切换装备</button>
-    <button class="shortcut" id="go" data-action="start" aria-label="开始训练"><kbd>↵</kbd> 开始训练</button>
+    <button class="shortcut" data-action="agent">按 <kbd>F2</kbd> 更换角色</button>
+    <button class="shortcut" id="go" data-action="start" aria-label="进入靶场"><kbd>↵</kbd> 进入靶场</button>
   </div>
   <div class="score">
     <span>击破 <b id="kills">0</b></span><b id="clock">00:00</b>
     <span>命中率 <b id="rate">0%</b></span>
+    <span>爆头率 <b id="headRate">0%</b></span>
+    <span>连击 <b id="bestCombo">0</b></span>
   </div>
-  <div id="progress" hidden><span></span><div><i></i></div></div>
   <div class="tools">
-   ${btn('sound', 'sound', '静音')}${btn('settings', 'settings', '训练设置')}${btn('full', 'expand', '全屏')}${btn('pause', 'pause', '暂停')}
+   ${btn('sound', 'sound', '静音')}${btn('settings', 'settings', '偏好设置')}${btn('full', 'expand', '全屏')}${btn('pause', 'pause', '暂停')}
   </div>
+  <div id="scan" hidden>${'<i></i>'.repeat(10)}</div>
   <div class="center">
     <svg id="brackets" viewBox="0 0 120 90" fill="none" aria-hidden="true"><path d="M53 3H34L4 17V73L34 87H53M67 3H86L116 17V73L86 87H67" stroke="white" stroke-width="1.6"/><circle cx="60" cy="45" r="1.35" fill="var(--cross)"/></svg>
-    <div id="crosshair" class="reticle"><i></i><i></i><i></i><i></i></div>
-    <div id="marker"><i></i><i></i><i></i><i></i></div>
+    <div id="crosshair" class="reticle">${cross}</div>
+    <div id="marker">${cross}</div>
     <div id="hitname"></div>
-    <div id="refill" hidden>换弹中<div><i></i></div></div>
+    <div id="refill" hidden>装填中<div><i></i></div></div>
+    <div id="prompt"></div>
   </div>
   <div id="toast" role="status"></div>
-
   <div class="lower">
-    <div class="vital"><b>100</b></div>
+    <div class="vital">${icon('energy')}<b id="energy">100</b></div>
     <div class="belt">
-      ${[
-        ['mode', 'target', 'M', '训练模式'],
-        ['equip', 'bolt', 'F2', '装备'],
-        ['settings', 'aim', 'O', '瞄准设置'],
-        ['help', 'pause', 'Esc', '暂停与说明'],
-      ]
+      ${skills
         .map(
-          ([action, ico, key, title]) =>
-            `<button title="${title}" aria-label="${title}" data-action="${action}">${icon(ico)}<i></i><small>${key}</small></button>`,
+          ({ key, icon: ico, name }, i) =>
+            `<button title="${name}" aria-label="${name}" data-ability="${i}">${icon(ico)}<i></i><small>${key}</small></button>`,
         )
         .join('')}
     </div>
-    <div class="ammo"><b id="ammo">25</b><span>▮▮▮</span><small id="reserve">∞</small></div>
+    <div class="ammo"><b id="ammo">25</b><span>▮▮▮</span><small id="reserve">50</small></div>
   </div>
+  <div id="slots">${devices
+    .slice()
+    .reverse()
+    .map((d) => `<div data-index="${d.id}">${d.name}<b>${d.id}</b></div>`)
+    .join('')}</div>
   <div id="caption"></div>
   <div class="touchcontrols">
     <div id="stick"><i></i></div>
-    ${btn('aim', 'aim', '瞄准')}${btn('fire', 'target', '射击')}${btn('jump', 'jump', '跳跃')}${btn('reload', 'reload', '换弹')}
+    ${btn('aim', 'aim', '瞄准')}${btn('fire', 'target', '发射')}${btn('jump', 'jump', '跳跃')}${btn('reload', 'reload', '补充')}
   </div>
 </section>
 <div id="modal" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></section></div>`
@@ -92,39 +146,61 @@ export function createHUD(settings) {
   const app = $('app')
   app.insertAdjacentHTML('beforeend', hudTemplate)
   const imported = {}
-  let msgId, hitId
+  let msgId, hitId, slotTimer
+  const setText = (el, val) => {
+    if (el.textContent !== String(val)) el.textContent = val
+  }
   function sync() {
-    $('armored').textContent = settings.armor ? '开启' : '关闭'
-    $('infinite').textContent = settings.unlimited ? '开启' : '关闭'
-    $('reserve').textContent = settings.unlimited ? '∞' : '/ 25'
+    setText($('armored'), settings.armor ? '已启用' : '已停用')
+    setText($('infinite'), settings.unlimited ? '已启用' : '已停用')
+    if ($('portrait').dataset.look !== String(settings.avatar)) {
+      $('portrait').innerHTML = portrait(settings.avatar)
+      $('portrait').dataset.look = settings.avatar
+    }
+    app.style.setProperty('--agent', avatars[settings.avatar][2])
     for (const slot of document.querySelectorAll('[data-asset]')) {
       const name = imported[slot.dataset.asset]
       slot.querySelector('small').textContent = name || '内置模型'
       slot.querySelector('button').hidden = !name
     }
     const muted = !settings.volume
-    const sound = muted ? '打开声音' : '静音'
-    $('sound').setAttribute('aria-label', sound)
-    $('sound').title = sound
+    $('sound').title = muted ? '打开声音' : '静音'
+    $('sound').setAttribute('aria-label', $('sound').title)
     $('sound').innerHTML = icon(muted ? 'mute' : 'sound')
     app.style.setProperty('--cross', symbols[settings.reticle])
     app.style.setProperty('--size', settings.size / 100)
+    app.style.setProperty('--line', settings.length + 'px')
+    app.style.setProperty('--thick', settings.width + 'px')
+    app.style.setProperty('--gap', settings.gap + 'px')
+    app.style.setProperty('--dot', settings.dot)
     document.querySelectorAll('[data-setting]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(+b.dataset.value === Number(settings[b.dataset.setting])))
+      const v = settings[b.dataset.setting]
+      b.setAttribute('aria-pressed', String(b.dataset.value === String(typeof v === 'boolean' ? +v : v)))
     })
     document.querySelectorAll('[data-slider]').forEach((b) => {
-      const val = settings[b.dataset.slider]
+      const key = b.dataset.slider,
+        val = settings[key]
       b.value = val
-      b.nextElementSibling.textContent = b.dataset.slider === 'sensitivity' ? val.toFixed(2) : val + '%'
+      if (b.nextElementSibling.matches('input')) b.nextElementSibling.value = val.toFixed(2)
+      else b.nextElementSibling.textContent = val + (['volume', 'size'].includes(key) ? '%' : ' px')
       b.style.setProperty('--fill', ((val - b.min) / (b.max - b.min)) * 100 + '%')
     })
+    if ($('modeHint')) {
+      const timed = settings.challenge === 'reflex'
+      $('levelRow').hidden = !timed
+      $('modeHint').textContent = timed
+        ? '依次出现 30 个目标，每个停留 ' + lifetimes[settings.level] + ' 秒。'
+        : modeInfo(settings.challenge).info
+    }
   }
-  function screen(phase, panel, s, record, newRecord = false) {
-    const mode = modeInfo(s.mode)
+  function screen(phase, panel, s, record, newRecord, report) {
     app.dataset.phase = phase
     $('hud').inert = !!panel
-    $('modeName').textContent = mode.title
-    $('configure').textContent = phase === 'playing' ? '按 [F3] 变更训练设置' : '[F3] 变更训练设置'
+    if (panel || phase === 'lobby') {
+      clearTimeout(msgId)
+      $('toast').classList.remove('visible')
+      $('slots').classList.remove('visible')
+    }
     $('modal').hidden = !panel
     if (!panel) {
       $('dialog').replaceChildren()
@@ -132,55 +208,96 @@ export function createHUD(settings) {
     }
     let title, sub, body
     if (panel === 'mode') {
-      title = '训练模式'
-      sub = 'SELECT MODE'
-      body = `<div class="choices">${modes.map((m) => `<button data-mode="${m.id}" aria-pressed="${s.mode === m.id}">${icon(m.icon)}<div><strong>${m.title}</strong><small>${m.info}</small></div>${s.mode === m.id ? icon('check') : icon('arrow')}</button>`).join('')}</div>
-      ${row('反应测试难度', options('level', difficulty, settings.level))}
+      title = '靶场设置'
+      sub = 'F3　/　TRAINING'
+      body = `<div class="choices">${modes
+        .filter((m) => !practice(m.id))
+        .sort((a, b) => Number(b.id === 'reflex') - Number(a.id === 'reflex'))
+        .map(
+          (m) =>
+            `<button data-setting="challenge" data-value="${m.id}">${icon(m.icon)}<div><strong>${m.title}</strong><small>${m.detail}</small></div></button>`,
+        )
+        .join('')}</div>
       <p id="modeHint"></p>
-      ${row('机器人护甲', options('armor', ['关闭', '开启'], Number(settings.armor)))}
-      ${row('无限弹药', options('unlimited', ['关闭', '开启'], Number(settings.unlimited)))}
-      <footer>${call('back', '完成', true)}</footer>`
-      if (phase === 'paused') body += '<p class="warning">切换模式将重新开始训练。</p>'
+      <div id="levelRow">${row('挑战难度', options('level', difficulty))}</div>
+      ${row('自由练习数量', options('count', ['1 靶', '5 靶', '10 靶'], [1, 5, 10]))}
+      ${row('机器人移动', options('strafe', ['固定', '左右移动']))}
+      ${row('机器人护甲', options('armor', ['关闭', '开启']))}
+      ${row('无限弹药', options('unlimited', ['关闭', '开启']))}
+      <footer>${call('back', '返回')}${call('practice', '自由练习')}${call('challenge', '开始挑战', true)}</footer>`
+    } else if (panel === 'agent') {
+      title = '更换角色'
+      sub = 'F2　/　CREW'
+      body = `<div class="crew">${avatars
+        .map(
+          ([name, look, c], i) =>
+            `<button data-setting="avatar" data-value="${i}" style="--shade:${c}">${portrait(i)}<b>${name}</b><small>${look}</small></button>`,
+        )
+        .join('')}</div>
+        <div class="skillList">${skills.map(({ key, icon: ico, name, cost, cooldown }) => `<div>${icon(ico)}<kbd>${key}</kbd><b>${name}</b><span>${cost} 能量　${cooldown} s 冷却</span></div>`).join('')}</div>
+        <p>三名角色共用训练技能，手套和腕饰随角色切换。能量每秒恢复 6 点。</p>
+        <footer>${call('loadout', '更换装备')}${call('back', '确认', true)}</footer>`
+    } else if (panel === 'loadout') {
+      title = '装备选择'
+      sub = 'B　/　LOADOUT'
+      body = `<div class="loadout">${devices
+        .map(
+          (d) =>
+            `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><div><strong>${d.name}</strong><small>${d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '左键扫描'}</b></button>`,
+        )
+        .join('')}</div>
+        ${row('持握方向', options('left', ['右手', '左手']))}
+        ${row('主装备外观', options('ivory', ['星晶', '象牙白']))}
+        ${row('机器人轮廓', options('outline', ['黄色', '红色', '紫色']))}
+        <footer>${call('equipment', '自定义模型')}${call('back', '完成', true)}</footer>`
     } else if (panel === 'equipment') {
-      title = '装备与模型'
-      sub = 'LOADOUT'
-      body = `
-      ${row('持握方向', options('left', ['右手', '左手'], settings.left))}
-      ${row('外观', options('ivory', ['深色', '象牙白'], settings.ivory))}
-      ${row('机器人轮廓', options('outline', ['黄色', '红色'], settings.outline))}
-      <h3>本地模型</h3>
-      ${[
+      title = '自定义模型'
+      sub = 'LOCAL MODELS'
+      body = `${[
         ['map', '训练地图'],
-        ['prop', '第一人称模型'],
+        ['prop', '主装备模型'],
         ['bot', '机器人'],
       ]
         .map(
-          ([role, title]) =>
-            `<div class="asset" data-asset="${role}"><div><b>${title}</b><small>内置模型</small></div><button data-clear="${role}">还原</button><label>导入 GLB<input type="file" aria-label="导入${title}" accept=".glb" data-file="${role}"></label></div>`,
+          ([role, label]) =>
+            `<div class="asset" data-asset="${role}"><div><b>${label}</b><small>内置模型</small></div><button data-clear="${role}">还原</button><label>导入 GLB<input type="file" aria-label="导入${label}" accept=".glb" data-file="${role}"></label></div>`,
         )
         .join('')}
-      <p id="assetMessage" role="status">仅限内嵌贴图、未压缩的 GLB 2.0。模型仅在本次页面中使用。地图应以米为单位，Y 轴向上，出生点 (0, 1.66, 12)，朝向 −Z。</p>
-      <footer>${call('back', '完成', true)}</footer>`
+        <p id="assetMessage" role="status">选择含内嵌贴图的未压缩 GLB 2.0，仅本次有效。地图以米为单位，Y 轴向上，出生点 (0, 1.66, 12)，面向 −Z。外部地图只开放训练区。</p>
+        <footer>${call('loadout', '装备选择')}${call('back', '完成', true)}</footer>`
     } else if (panel === 'settings') {
-      title = '训练设置'
-      sub = 'SETTINGS'
+      title = '偏好设置'
+      sub = 'O　/　PREFERENCES'
       body = `<div class="settings">
-      ${range('瞄准灵敏度', 'sensitivity', settings.sensitivity, 0.1, 3, 0.05)}
-      ${range('游戏音量', 'volume', settings.volume, 0, 100, 1)}
-      ${row('画面质量', options('quality', ['流畅', '均衡', '高清'], settings.quality))}
-      ${row('开镜方式', options('toggleADS', ['按住', '切换'], Number(settings.toggleADS)))}
-      ${row('准星颜色', `<div class="swatches">${symbols.map((c, i) => `<button data-setting="reticle" data-value="${i}" aria-label="${['薄荷绿', '白色', '黄色', '粉色'][i]}" style="--c:${c}"></button>`).join('')}<div class="sample"><div class="reticle"><i></i><i></i><i></i><i></i></div></div></div>`)}
-      ${range('准星大小', 'size', settings.size, 50, 180, 5)}
-      </div><div class="helpkeys">${keyhelp('W A S D', '移动')}${keyhelp('Shift', '疾跑')}${keyhelp('Space', '跳跃')}${keyhelp('C', '下蹲')}${keyhelp('右键', '瞄准')}${keyhelp('R', '换弹')}${keyhelp('Y', '检视')}${keyhelp('F', '连发')}${keyhelp('M', '模式')}</div>
-      <footer>${call('defaults', '恢复默认')}${call('equipment', '装备与模型')}${call('back', '完成', true)}</footer>`
+      <div>
+      ${range('瞄准灵敏度', 'sensitivity', 0.01, 3, 0.01)}
+      ${range('开镜倍率系数', 'adsScale', 0.1, 2, 0.01)}
+      ${row('开镜方式', options('toggleADS', ['按住', '切换']))}
+      ${row('移动与连发误差', options('error', ['关闭', '开启']))}
+      ${range('游戏音量', 'volume', 0, 100)}
+      ${row('画面质量', options('quality', ['流畅', '均衡', '高清']))}
+      </div><div>
+      ${row('准星颜色', `<div class="swatches">${symbols.map((c, i) => `<button data-setting="reticle" data-value="${i}" aria-label="${['薄荷绿', '白色', '黄色', '粉色'][i]}" style="--c:${c}"></button>`).join('')}<div class="sample"><div class="reticle">${cross}</div></div></div>`)}
+      ${range('准星线长', 'length', 0, 12)}
+      ${range('准星粗细', 'width', 1, 5)}
+      ${range('中心间距', 'gap', 0, 10)}
+      ${row('中心点', options('dot', ['关闭', '开启']))}
+      ${row('动态准星', options('dynamic', ['关闭', '开启']))}
+      </div></div>
+      <div class="helpkeys">${helpers.map(([k, name]) => keyhelp(k, name)).join('')}</div>
+      <footer>${call('defaults', '恢复默认')}${call('loadout', '装备选择')}${call('back', '完成', true)}</footer>`
+    } else if (panel === 'map') {
+      title = '靶场地图'
+      sub = 'M　/　OVERVIEW'
+      body = '<canvas id="mapView" aria-label="俯视地图"></canvas>'
     } else {
-      const end = panel === 'result'
-      title = end ? '训练完成' : '训练暂停'
-      sub = end ? 'SESSION REPORT' : 'PAUSED'
-      body = `<div class="summary">${icon(mode.icon)} ${mode.title} · ${formatTime(s.elapsed)}<span>${s.hits} / ${s.shots} 命中</span></div>
-        ${stats(s)}${end && record !== null ? `<p class="record">${icon('trophy')}${newRecord ? '刷新最佳成绩' : '历史最佳'}　${record}</p>` : ''}
-        <footer class="menu">${end ? call('retry', '再来一次', true) : call('resume', '继续训练', true)}
-        ${end ? '' : call('retry', '重新开始')}${call('mode', '切换模式')}${end ? call('home', '返回靶场') : call('settings', '训练设置')}${end ? '' : call('finish', '结束训练')}</footer>`
+      const score = report || s
+      const mode = modeInfo(score.mode)
+      title = report ? '上次挑战' : '训练暂停'
+      sub = report ? 'LAST SESSION' : 'PAUSED'
+      body = `<div class="summary">${icon(mode.icon)} ${mode.title} · ${formatTime(score.elapsed)}<span>${score.hits} / ${score.shots} 命中</span></div>
+        ${stats(score)}${report && record !== null ? `<p class="record">${icon('trophy')}${newRecord ? '新纪录' : '历史最佳'}　${record}</p>` : ''}
+        <footer class="menu">${call('resume', '继续训练', true)}${call('retry', '重新开始')}${call('mode', '靶场设置')}${call('agent', '更换角色')}${call('loadout', '装备选择')}${call('map', '靶场地图')}${call('settings', '偏好设置')}${call('full', '切换全屏')}${call('finish', '结束训练')}</footer>`
     }
     $('dialog').dataset.menu = panel
     $('dialog').innerHTML =
@@ -191,12 +308,11 @@ export function createHUD(settings) {
   }
   function toast(message) {
     clearTimeout(msgId)
-    $('toast').textContent = message
+    setText($('toast'), message)
     $('toast').classList.add('visible')
     msgId = setTimeout(() => {
       $('toast').classList.remove('visible')
-      $('toast').textContent = ''
-    }, 2600)
+    }, 2200)
   }
   function feedback(result, combo) {
     clearTimeout(hitId)
@@ -206,39 +322,105 @@ export function createHUD(settings) {
       .forEach((a) => {
         a.currentTime = 0
       })
-    $('hitname').textContent = result.down
-      ? (result.head ? '爆头' : '击破') + (combo > 1 ? '  ×' + combo : '')
-      : ''
+    setText(
+      $('hitname'),
+      result.down ? (result.head ? '爆头' : '击破') + (combo > 1 ? '  ×' + combo : '') : '',
+    )
     $('hitname').className = result.head ? 'head' : ''
     hitId = setTimeout(() => {
       $('marker').className = ''
       $('hitname').textContent = ''
-    }, 380)
+    }, 320)
   }
-  const setText = (el, value) => {
-    if (el.textContent !== String(value)) el.textContent = value
+  function ring(r) {
+    feedback({ hit: true }, 0)
+    setText($('hitname'), r.points + ' 环')
   }
-  let lastAmmo
+  function showSlot(slot) {
+    clearTimeout(slotTimer)
+    for (const el of $('slots').children) el.classList.toggle('on', +el.dataset.index === slot)
+    $('slots').classList.add('visible')
+    slotTimer = setTimeout(() => $('slots').classList.remove('visible'), 1600)
+  }
+  const icons = [...document.querySelectorAll('.belt button')]
+  const pos = new Vector3()
+  function scan(camera, bots) {
+    const layer = $('scan')
+    if (!bots) {
+      if (!layer.hidden) layer.hidden = true
+      return
+    }
+    layer.hidden = false
+    camera.updateMatrixWorld()
+    for (let i = 0; i < layer.children.length; i++) {
+      const el = layer.children[i]
+      if (!bots[i]) {
+        el.hidden = true
+        continue
+      }
+      pos.set(bots[i][0], 2.14, bots[i][1]).project(camera)
+      el.hidden = Math.abs(pos.z) > 1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1
+      el.style.left = 50 * (1 + pos.x) + '%'
+      el.style.top = 50 * (1 - pos.y) + '%'
+    }
+  }
+  function live(state, prompt, error, focus, score) {
+    setText($('prompt'), prompt)
+    setText($('energy'), Math.floor(state.energy))
+    $('focusTint').style.opacity = focus.toFixed(2)
+    const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
+    $('crosshair').style.setProperty('--bloom', gap + 'px')
+    for (let i = 0; i < icons.length; i++) {
+      const button = icons[i],
+        skill = skills[i]
+      const left = state.timers[i]
+      const pct = Math.floor(100 * (1 - left / skill.cooldown))
+      button.style.setProperty('--ready', pct + '%')
+      button.classList.toggle('spent', !!left || state.energy < skill.cost)
+      button.classList.toggle('active', active(state, i))
+      setText(button.lastElementChild, left ? Math.ceil(left) : skill.key)
+    }
+    setText($('countWin'), score.kills)
+    setText(
+      $('countLoss'),
+      score.mode === 'reflex'
+        ? Math.max(0, score.round - 1 + Number(!!score.delay || score.finished) - score.kills)
+        : score.shots - score.hits,
+    )
+    if (!app.classList.contains('stats-open')) return
+    setText($('kills'), score.kills)
+    setText($('rate'), percent(score.hits, score.shots) + '%')
+    setText($('headRate'), percent(score.heads, score.kills) + '%')
+    setText($('bestCombo'), score.bestCombo)
+    setText($('clock'), formatTime(score.elapsed))
+  }
   function update(s) {
-    setText($('caption'), app.dataset.phase === 'playing' ? s.hits + ' / ' + s.shots + ' 命中' : '')
-    setText($('kills'), s.kills)
-    setText($('rate'), percent(s.hits, s.shots) + '%')
-    const secs = second(s)
-    setText($('clock'), formatTime(secs))
-    $('clock').classList.toggle('urgent', !!limits[s.mode] && secs <= 10)
-    if (lastAmmo !== s.ammo) {
-      lastAmmo = s.ammo
-      setText($('ammo'), s.ammo)
-      $('ammo').classList.toggle('low', s.ammo <= 5)
-    }
-    $('progress').hidden = s.mode !== 'reflex' || app.dataset.phase !== 'playing'
-    if (!$('progress').hidden) {
-      setText($('progress').firstElementChild, s.round + ' / 30')
-      $('progress').querySelector('i').style.transform =
-        'scaleX(' + (s.delay ? 0 : Math.max(0, 1 - s.age / lifetimes[s.level])) + ')'
-    }
+    const challenge = practice(s.mode) ? settings.challenge : s.mode
+    setText(
+      $('modeName'),
+      challenge === 'reflex'
+        ? difficulty[practice(s.mode) ? settings.level : s.level]
+        : { century: '100 靶', fifty: '50 靶', time: '60 秒', drill: '追踪' }[challenge],
+    )
+    setText($('caption'), limits[s.mode] ? formatTime(second(s)) : devices[s.slot - 1].name)
+    setText($('ammo'), s.slot === 3 ? '◇' : s.ammo)
+    setText($('reserve'), s.slot === 3 ? 'C' : s.reserve[s.slot - 1])
+    $('ammo').classList.toggle('low', s.ammo <= 5 && s.slot !== 3)
     $('refill').hidden = !s.reload
     if (s.reload) $('refill').querySelector('i').style.transform = 'scaleX(' + (1 - s.reload / refill) + ')'
+    if (app.dataset.phase === 'lobby') {
+      setText($('countWin'), 0)
+      setText($('countLoss'), 0)
+      setText($('energy'), 100)
+      $('focusTint').style.opacity = 0
+      setText($('prompt'), '')
+      $('scan').hidden = true
+      for (let i = 0; i < icons.length; i++) {
+        icons[i].classList.remove('spent', 'active')
+        icons[i].style.setProperty('--ready', '100%')
+        setText(icons[i].lastElementChild, skills[i].key)
+      }
+    }
   }
   function fullscreen() {
     const active = document.fullscreenElement || document.webkitFullscreenElement
@@ -249,16 +431,5 @@ export function createHUD(settings) {
   document.addEventListener('fullscreenchange', fullscreen)
   document.addEventListener('webkitfullscreenchange', fullscreen)
   sync()
-  return {
-    screen,
-    imported,
-    toast,
-    feedback,
-    update,
-    sync: () => {
-      sync()
-      if ($('modeHint'))
-        $('modeHint').textContent = '反应测试中，每个靶机停留 ' + lifetimes[settings.level] + ' 秒。'
-    },
-  }
+  return { screen, imported, toast, feedback, update, sync, showSlot, live, scan, ring }
 }

@@ -3,7 +3,9 @@ import { createBot } from './bots.js'
 import { cloneLocalModel, disposeLocalModel } from './imports.js'
 import { lanes, goals } from './training.js'
 
-const baseScale = 0.84
+// The visor sits 2.17 model units above the soles. Match the eye plane
+// without lifting the feet or moving the camera when changing target count.
+const baseScale = 1.66 / 2.17
 const botHeight = 2.35 * baseScale
 const centerLane = 4
 const laneEdge = 7.5
@@ -42,6 +44,11 @@ function effects(scene, camera) {
     ctx.fillStyle = grad
     ctx.fillRect(0, 0, 96, 96)
   }
+  const bloom = batch(new T.PlaneGeometry(), 32, new T.CanvasTexture(canvas))
+  bloom.material.blending = T.AdditiveBlending
+  bloom.renderOrder = 3
+  const amber = new T.Color(0xffae4c),
+    white = new T.Color(0xfff9cf)
   const dust = batch(new T.PlaneGeometry(), 64, new T.CanvasTexture(canvas))
   const shards = batch(new T.OctahedronGeometry(1), 384)
   dust.renderOrder = 1
@@ -55,6 +62,19 @@ function effects(scene, camera) {
   const spread = (n) => randFloat(-n, n)
 
   function burst(point, normal, defeated) {
+    if (defeated) {
+      for (let i = 0; i < 5; i++) {
+        particles.push({
+          p: i === 0 ? point.clone() : defeated.clone().setY(0.2 + i * 0.32),
+          v: new T.Vector3(0, 0.7, 0),
+          mesh: bloom,
+          color: i === 0 ? white : amber,
+          t: 0,
+          life: i === 0 ? 0.12 : 0.19,
+          width: i === 0 ? 1.25 : 0.74,
+        })
+      }
+    }
     // Contact sparks shoot out from the surface. On a defeat, thinner flakes
     // disperse throughout the former silhouette, with more mass at the torso.
     for (let i = 0; i < (defeated ? 39 : 9); i++) {
@@ -102,7 +122,7 @@ function effects(scene, camera) {
     }
   }
   function step(dt) {
-    shards.count = dust.count = 0
+    bloom.count = shards.count = dust.count = 0
     for (let i = particles.length - 1; i >= 0; i--) {
       const a = particles[i]
       const { mesh, color } = a
@@ -115,7 +135,11 @@ function effects(scene, camera) {
       const age = a.t / a.life
       const fade = 1 - age
       let alpha = Math.min(1, fade * 1.8)
-      if (mesh === dust) {
+      if (mesh === bloom) {
+        dummy.quaternion.copy(camera.quaternion)
+        dummy.scale.set(a.width * (0.5 + age), a.width * (1.1 + 0.6 * age), 1)
+        alpha = fade * fade
+      } else if (mesh === dust) {
         dummy.quaternion.copy(camera.quaternion)
         dummy.rotateZ(a.spin * (1 + a.t * 0.36))
         dummy.scale.setScalar(a.width * (0.36 + age))
@@ -132,7 +156,7 @@ function effects(scene, camera) {
       mesh.setMatrixAt(mesh.count, dummy.matrix)
       mesh.geometry.attributes.color.setXYZW(mesh.count++, color.r, color.g, color.b, alpha)
     }
-    for (const mesh of [shards, dust]) {
+    for (const mesh of [shards, dust, bloom]) {
       if (!mesh.count) continue
       mesh.instanceMatrix.needsUpdate = true
       mesh.geometry.attributes.color.needsUpdate = true
@@ -142,7 +166,7 @@ function effects(scene, camera) {
     burst,
     step,
     clear() {
-      particles.length = shards.count = dust.count = 0
+      particles.length = bloom.count = shards.count = dust.count = 0
     },
   }
 }
@@ -155,9 +179,49 @@ function surfaces(root) {
   return meshes
 }
 
+// The hall batches thousands of adjacent triangles into a few draw calls.
+// Keep those batches intact on the GPU. Lightweight views of the same buffers
+// let Three reject distant chunks with a sphere check when testing occlusion.
+function hallSurfaces(root) {
+  root?.updateWorldMatrix(true, true)
+  const chunks = []
+  const point = new T.Vector3()
+  const chunkSize = 128 * 3
+  for (const mesh of surfaces(root)) {
+    const { geometry, material } = mesh
+    if (material.transparent && !material.depthWrite) continue // light shafts and decals
+    const pos = geometry.attributes.position
+    if (!pos) continue
+    const index = geometry.index
+    const count = index?.count ?? pos.count
+    if (count < chunkSize * 2 || mesh.isInstancedMesh || Array.isArray(material)) {
+      chunks.push(mesh)
+      continue
+    }
+    const { start, count: length } = geometry.drawRange
+    const limit = Math.min(count, start + length)
+    for (let i = start; i < limit; i += chunkSize) {
+      const end = Math.min(i + chunkSize, limit)
+      const part = new T.BufferGeometry()
+      part.setAttribute('position', pos)
+      part.setIndex(index)
+      part.setDrawRange(i, end - i)
+      part.boundingBox = new T.Box3()
+      for (let k = i; k < end; k++)
+        part.boundingBox.expandByPoint(point.fromBufferAttribute(pos, index ? index.getX(k) : k))
+      part.boundingSphere = part.boundingBox.getBoundingSphere(new T.Sphere())
+      const proxy = new T.Mesh(part, material)
+      proxy.matrixWorld = mesh.matrixWorld
+      chunks.push(proxy)
+    }
+  }
+  return chunks
+}
+
 export function createField(scene, camera, worldMesh) {
   const ray = new T.Raycaster()
   const center = new T.Vector2()
+  const hallMeshes = hallSurfaces(worldMesh)
   const fx = effects(scene, camera)
   const transform = new T.Matrix4()
   const normalMatrix = new T.Matrix3()
@@ -234,7 +298,7 @@ export function createField(scene, camera, worldMesh) {
     depthWrite: false,
   })
   const shadowGeo = new T.PlaneGeometry(2.02, 1.25)
-  const bots = lanes.map(([x, z], i) => {
+  const bots = lanes.map((_, i) => {
     const stock = createBot(i)
     const shadow = new T.Mesh(shadowGeo, shadowMat)
     shadow.rotation.x = -Math.PI / 2
@@ -243,14 +307,7 @@ export function createField(scene, camera, worldMesh) {
     group.scale.setScalar(baseScale)
     group.add(stock.group, shadow)
     scene.add(group)
-    // Reserve half the available clearance for each neighbour. This bounds
-    // even the worst-case sum of both oscillators, regardless of phase.
-    let travel = 1.55
-    lanes.forEach(([otherX, otherZ], j) => {
-      if (i === j || Math.abs(otherZ - z) >= 0.95) return
-      travel = Math.min(travel, Math.max(0, (Math.abs(otherX - x) - 0.92) * 0.5))
-    })
-    const b = { x, z, i, group, stock, travel, age: 1, speed: 0, model: null, hitboxes: stock.hitboxes }
+    const b = { i, group, stock, age: 1, speed: 0, model: null, hitboxes: stock.hitboxes }
     b.hitboxes.forEach((h) => (h.userData.bot = b))
     return b
   })
@@ -281,35 +338,61 @@ export function createField(scene, camera, worldMesh) {
     }
   }
 
-  let mode = 'free',
-    single = false
-  function turn(b, dir) {
-    b.targetSpeed = dir * randFloat(1.85, 3.05)
-    b.turnIn = randFloat(0.65, 1.46)
-  }
-  function reset(next) {
-    mode = next
+  let active = [],
+    single = false,
+    moving = false
+  const fiveLanes = [
+    [-5.6, -3.5],
+    [-2.28, -0.6],
+    [0, -3.9],
+    [2.28, -0.6],
+    [5.6, -3.5],
+  ]
+
+  function reset(mode, { count = 5, strafe = false } = {}) {
     single = !!goals[mode] || mode === 'time' || mode === 'reflex' || mode === 'drill'
+    moving = mode === 'move' || mode === 'drill' || strafe
+    const layout = single || count === 1 ? [fiveLanes[2]] : count === 10 ? lanes : fiveLanes
+    active = layout.length === 1 ? [bots[centerLane]] : bots.slice(0, layout.length)
     fx.clear()
     markIndex = marks.count = 0
     contact = null
-    bots.forEach((b) => {
-      b.group.visible = !single || b.i === centerLane
-      b.group.position.set(single && b.i === centerLane ? 0 : b.x, 0, b.z)
+    for (const b of bots) b.group.visible = false
+    active.forEach((b, i) => {
+      const [x, z] = layout[i]
+      b.group.visible = true
+      b.group.position.set(x, 0, z)
       b.hp = 100
-      b.timer = 0
+      b.timer = b.speed = b.flinch = 0
+      b.pace = 2
       b.age = 1
-      b.speed = 0
-      if (mode === 'drill') turn(b, Math.random() < 0.5 ? -1 : 1)
+      // Split the gap between neighbouring starting positions. Include
+      // temporarily hidden neighbours so a respawn never crosses another bot.
+      b.min = Math.max(-laneEdge, x - 2.15)
+      b.max = Math.min(laneEdge, x + 2.15)
+      for (const [otherX, otherZ] of layout) {
+        if (Math.abs(otherZ - z) >= 0.95 || x === otherX) continue
+        const mid = (x + otherX) * 0.5
+        if (otherX < x) b.min = Math.max(b.min, mid + 0.43)
+        else b.max = Math.min(b.max, mid - 0.43)
+      }
+      if (active.length === 1) {
+        b.min = -laneEdge
+        b.max = laneEdge
+      }
+      b.rest = single ? 0 : randFloat(0, 0.32)
+      b.goal = x
     })
     update(0, 0, 0)
   }
 
-  // Keep random targets inside the forward training lane even on narrow screens.
+  // Keep random targets in front of the console on narrow screens, even
+  // when the player starts a challenge from elsewhere in the building.
   function halfWidth(z) {
-    return (camera.position.z - z) * Math.min(0.62, camera.aspect * 0.45)
+    return Math.max(3, camera.position.z - z) * Math.min(0.62, camera.aspect * 0.45)
   }
   function spawn() {
+    if (!single) return
     const b = bots[centerLane]
     const pos = b.group.position
     let z, x
@@ -318,89 +401,117 @@ export function createField(scene, camera, worldMesh) {
     for (let i = 0; i < 12; i++) {
       z = randFloat(-5.1, 1.5)
       const range = Math.min(laneEdge, halfWidth(z))
-      const low = clamp(eye.x - range, -laneEdge, laneEdge)
-      const high = clamp(eye.x + range, -laneEdge, laneEdge)
-      x = randFloat(low, high)
+      const midpoint = clamp(eye.x, -laneEdge, laneEdge)
+      x = randFloat(Math.max(midpoint - range, -laneEdge), Math.min(midpoint + range, laneEdge))
+      if (Math.hypot(eye.x - x, eye.z - z) < 1) continue
       if (Math.abs(Math.atan2(x - eye.x, eye.z - z) - oldAngle) > 0.13) break
     }
     pos.set(x, 0, z)
     b.group.visible = true
-    b.age = 0
     b.hp = 100
-    b.speed = 0
-    if (mode === 'drill') turn(b, Math.random() < 0.5 ? -1 : 1)
+    b.age = b.rest = b.speed = b.flinch = 0
+    b.goal = x
     pose(b, 0, 0)
   }
+
+  // Independent, eased changes of direction with short holds at each end.
   function strafe(b, dt) {
     const p = b.group.position
-    const range = halfWidth(p.z)
-    const low = clamp(camera.position.x - range, -laneEdge, laneEdge)
-    const high = clamp(camera.position.x + range, -laneEdge, laneEdge)
-    if (high - low < 0.1) {
+    let low = b.min,
+      high = b.max
+    if (single) {
+      const range = halfWidth(p.z)
+      const midpoint = clamp(camera.position.x, -laneEdge, laneEdge)
+      low = Math.max(low, midpoint - range)
+      high = Math.min(high, midpoint + range)
+    }
+    // Keep the bot out of the player's collision cylinder during free roam.
+    const dz = p.z - camera.position.z
+    if (Math.abs(dz) < 0.7) {
+      const space = Math.sqrt(0.49 - dz * dz)
+      if (p.x < camera.position.x) high = Math.min(high, camera.position.x - space)
+      else low = Math.max(low, camera.position.x + space)
+    }
+    if (low >= high) {
       b.speed = 0
-      p.x = damp(p.x, (high + low) * 0.5, 3, dt)
       return
     }
-    const margin = clamp((high - low) / 4, 0, 0.2)
-    b.turnIn -= dt
-    if (b.turnIn <= 0) turn(b, -Math.sign(b.targetSpeed))
-    if (p.x <= low + margin && b.targetSpeed < 0) turn(b, 1)
-    else if (p.x >= high - margin && b.targetSpeed > 0) turn(b, -1)
-    b.speed = damp(b.speed, b.targetSpeed, 17, dt)
-    p.x = clamp(p.x + b.speed * dt, -laneEdge, laneEdge)
+    const old = p.x
+    b.goal = clamp(b.goal, low, high)
+    if (b.rest > 0) {
+      b.rest -= dt
+      b.speed = 0
+      return
+    }
+    if (Math.abs(b.goal - old) < 0.01) {
+      const right = high - old,
+        left = old - low
+      const dir = right < 0.4 ? -1 : left < 0.4 ? 1 : Math.random() < right / (left + right) ? 1 : -1
+      const room = dir > 0 ? right : left
+      b.goal = clamp(old + dir * Math.min(room * randFloat(0.67, 1), randFloat(1.3, 4.3)), low, high)
+      b.pace = randFloat(1.6, 3.05)
+    }
+    const remaining = b.goal - old
+    const desired = Math.sign(remaining) * Math.min(b.pace, Math.sqrt(23 * Math.abs(remaining)))
+    b.speed = damp(b.speed, desired, 19, dt)
+    if (Math.abs(remaining) <= Math.max(Math.abs(b.speed * dt), 0.01)) {
+      p.x = b.goal
+      b.speed = 0
+      b.rest = randFloat(0.095, 0.52)
+    } else p.x = clamp(old + b.speed * dt, Math.min(low, old), Math.max(high, old))
   }
   function pose(b, dt, time) {
     const p = b.group.position
-    b.group.rotation.y = Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
-    const spawn = Math.min(1, b.age * 6.5)
-    if (b.model) b.model.scale.setScalar(0.01 + 0.99 * (1 - (1 - spawn) ** 3))
-    else b.stock.update(dt, time, b.speed, spawn)
+    const heading = Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
+    const diff = heading - b.group.rotation.y
+    b.group.rotation.y += dt ? Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-12 * dt)) : diff
+    const spawn = Math.min(1, b.age * 8)
+    if (b.model) b.model.scale.set(0.1 + 0.9 * (1 - (1 - spawn) ** 3), 1, 1)
+    else b.stock.update(dt, time, b.speed, spawn, b.flinch)
   }
   function update(dt, time, playingTime) {
     fx.step(dt)
-    for (const b of bots) {
+    for (const b of active) {
       if (!b.group.visible) {
         if (single) continue
         b.timer -= dt
         if (b.timer > 0) continue
+        const p = b.group.position
+        if (Math.hypot(camera.position.x - p.x, camera.position.z - p.z) < 0.7) continue
         b.group.visible = true
         b.hp = 100
-        b.age = 0
+        b.age = b.speed = b.flinch = 0
       }
       b.age += dt
-      const p = b.group.position
-      if (mode === 'move') {
-        const t = playingTime * (1.55 + (b.i % 4) * 0.2)
-        const x = b.x + (b.travel / 1.23) * (Math.sin(t + b.i * 1.4) - 0.23 * Math.cos(t * 1.7))
-        b.speed = dt ? clamp((x - p.x) / dt, -4.3, 4.3) : 0
-        p.x = x
-      } else if (mode === 'drill' && playingTime > 0 && dt > 0) strafe(b, dt)
+      b.flinch = Math.max(0, b.flinch - dt * 6)
+      if (moving && playingTime > 0 && dt > 0) strafe(b, dt)
       pose(b, dt, time)
     }
   }
-  function cast() {
+  function obstacles() {
+    const points = []
+    for (const { group } of active) {
+      if (group.visible) points.push([group.position.x, group.position.z])
+    }
+    return points
+  }
+  function cast(dx = 0, dy = 0) {
     camera.updateMatrixWorld()
-    ray.setFromCamera(center, camera)
+    ray.setFromCamera(center.set(dx, dy), camera)
     const hits = []
-    for (const b of bots) {
+    for (const b of active) {
       if (!b.group.visible) continue
       b.group.updateMatrixWorld(true)
       ray.intersectObjects(b.hitboxes, false, hits)
     }
     const hit = hits[0]
-    // The stock range has a clear line of sight. Avoid testing its large mesh
-    // for each hit. Imported scenery can contain walls in front of the targets.
-    contact = null
-    if (map) {
-      ray.far = hit?.distance ?? 49
-      contact = ray.intersectObjects(mapMeshes, false)[0]
-      ray.far = Infinity
-      if (contact) return
-    } else if (!hit && worldMesh) contact = ray.intersectObject(worldMesh, true)[0]
-    if (!hit) return
+    ray.far = hit?.distance ?? 49
+    contact = ray.intersectObjects(map ? mapMeshes : hallMeshes, false)[0]
+    ray.far = Infinity
+    if (contact || !hit) return
     const b = hit.object.userData.bot
     if (b.model) {
-      const ratio = (hit.point.y - b.group.position.y) / (botHeight * b.model.scale.y)
+      const ratio = (hit.point.y - b.group.position.y) / botHeight
       hit.object.userData.zone = ratio >= 0.81 ? 'head' : ratio < 0.43 ? 'leg' : 'body'
     }
     return hit
@@ -410,12 +521,13 @@ export function createField(scene, camera, worldMesh) {
     if (down) {
       b.timer = 0.92
       b.group.visible = false
-    }
+    } else b.flinch = 1
     fx.burst(hit.point, surfaceNormal(hit), down ? b.group.position : null)
   }
   return {
     reset,
     update,
+    obstacles,
     cast,
     spawn,
     impact,

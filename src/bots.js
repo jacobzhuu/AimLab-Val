@@ -5,34 +5,62 @@ import * as THREE from 'three'
 function paint(red, yellow, intensity = 1) {
   return [red, yellow].map((hex) => new THREE.Color(hex).multiplyScalar(intensity))
 }
-const black = paint(0x10151d, 0x15141b)
-const ink = paint(0x192d38, 0x302f37)
-const steel = paint(0x39515a, 0x555356)
-const edge = paint(0x667d82, 0x77716b)
-const silver = paint(0xa0acaa, 0x868782)
-const stone = paint(0xe5e4d9, 0x596363)
-const crown = paint(0x39515a, 0xfff9c6)
-const cheek = paint(0xa0acaa, 0xfff1b0)
-const shoulder = paint(0xe5e4d9, 0xf7ed2a)
-const red = paint(0x9e182e, 0x998831)
+const black = paint(0x10151d, 0x0e1621)
+const ink = paint(0x192d38, 0x202b37)
+const steel = paint(0x39515a, 0x475966)
+const edge = paint(0x667d82, 0x718693)
+const silver = paint(0xa0acaa, 0x96a9ad)
+const stone = paint(0xe5e4d9, 0x576e76)
+const crown = paint(0x39515a, 0xfff6c4)
+const cheek = paint(0xa0acaa, 0xcfd6c4)
+const shoulder = paint(0xe5e4d9, 0xaaa633)
+const red = paint(0x9e182e, 0x595a3b)
 const hot = paint(0xfa2440, 0xfff923)
-const lamp = paint(0xff202e, 0xffbf05, 2)
+const lamp = paint(0xff202e, 0xffd629, 2)
 const core = paint(0xff9a7b, 0xffef9e, 3)
 for (const plate of [crown, cheek, shoulder]) plate[1].multiplyScalar(1.38)
 hot[1].multiplyScalar(1.6)
+const violet = new Map(
+  [
+    [black, 0x11131c],
+    [ink, 0x202338],
+    [steel, 0x383653],
+    [edge, 0x696485],
+    [silver, 0x9893b4],
+    [stone, 0x403e54],
+    [crown, 0x9998aa],
+    [cheek, 0x66637b],
+    [shoulder, 0x534389],
+    [red, 0x5d4690],
+    [hot, 0xbd77fe],
+    [lamp, 0xeb99ff],
+    [core, 0xffdd94],
+  ].map(([part, color]) => [part, new THREE.Color(color).multiplyScalar(part === core ? 2.4 : 1)]),
+)
 const colorBuffers = []
-const rimColor = { value: new THREE.Color(0xffec12) }
+const rimColor = { value: new THREE.Color(0xffef4b) }
 
-const finish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, metalness: 0.22 })
+const finish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.18 })
 finish.onBeforeCompile = (shader) => {
   shader.uniforms.rimColor = rimColor
+  // Local coordinates keep the brushed finish anchored to each articulated
+  // panel during animation, including when the support leg changes.
+  shader.vertexShader =
+    'varying vec3 platePosition;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nplatePosition = position;',
+    )
   shader.fragmentShader =
-    'uniform vec3 rimColor;\n' +
+    'uniform vec3 rimColor; varying vec3 platePosition;\n' +
     shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
     float grazing = 1.0 - abs(dot(normal, normalize(vViewPosition)));
-    outgoingLight += rimColor * .12 * grazing * grazing * grazing;
+    float grainCoord = dot(platePosition, vec3(14., 278., 32.));
+    float grain = sin(grainCoord) * sin(grainCoord * 0.57 + 0.4);
+    outgoingLight *= 1.0 + 0.12 * grain * (1.0 - smoothstep(.3, 2., fwidth(grainCoord)));
+    outgoingLight += rimColor * .19 * grazing * grazing * grazing;
     if (diffuseColor.r > 1.5) outgoingLight = diffuseColor.rgb;
     #include <opaque_fragment>
   `,
@@ -54,7 +82,7 @@ const outline = new THREE.ShaderMaterial({
       dir *= inversesqrt(max(0.18, dot(dir, dir)));
       vec2 scale = vec2(projectionMatrix[0].x / projectionMatrix[1].y, 1.0);
       gl_Position = projectionMatrix * p;
-      gl_Position.xy += dir * scale * gl_Position.w * 0.0017;
+      gl_Position.xy += dir * scale * gl_Position.w * 0.0024;
       p.z -= length(modelViewMatrix[0].xyz) * 0.72;
       vec4 back = projectionMatrix * p;
       gl_Position.z = back.z * gl_Position.w / back.w;
@@ -72,10 +100,11 @@ const outline = new THREE.ShaderMaterial({
 // The same five geometries are shared by every built-in bot, including bots
 // spawned after a colour change. Keep the GPU attributes allocated in place.
 export function setBotColor(color) {
-  const isRed = color === 'red'
-  rimColor.value.setHex(isRed ? 0xff1232 : 0xffec12)
-  for (const { attribute, red, yellow } of colorBuffers) {
-    attribute.array.set(isRed ? red : yellow)
+  const isRed = color === 'red',
+    isViolet = color === 'violet'
+  rimColor.value.setHex(isViolet ? 0xc17bff : isRed ? 0xff1232 : 0xffef4b)
+  for (const { attribute, red, yellow, purple } of colorBuffers) {
+    attribute.array.set(isViolet ? purple : isRed ? red : yellow)
     attribute.needsUpdate = true
   }
 }
@@ -106,12 +135,14 @@ function addContour(geometry) {
 function builder() {
   const positions = [],
     red = [],
-    yellow = []
+    yellow = [],
+    purple = []
   function tri(a, b, c, color) {
     positions.push(...a, ...b, ...c)
     for (let i = 0; i < 3; i++) {
       color[0].toArray(red, red.length)
       color[1].toArray(yellow, yellow.length)
+      ;(violet.get(color) || color[0]).toArray(purple, purple.length)
     }
   }
   function quad(a, b, c, d, color) {
@@ -185,7 +216,12 @@ function builder() {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     const attribute = new THREE.Float32BufferAttribute(yellow, 3)
     geometry.setAttribute('color', attribute)
-    colorBuffers.push({ attribute, red: new Float32Array(red), yellow: new Float32Array(yellow) })
+    colorBuffers.push({
+      attribute,
+      red: new Float32Array(red),
+      yellow: new Float32Array(yellow),
+      purple: new Float32Array(purple),
+    })
     geometry.translate(-x, -y, -z)
     geometry.computeVertexNormals()
     geometry.computeBoundingBox()
@@ -287,6 +323,34 @@ function helmet() {
       ],
       side,
     )
+  }
+  // Split ceramic brow, serial marks and two recessed vent lines.
+  for (const s of [-1, 1]) {
+    panel(
+      hot,
+      (y) => 0.207 - (y - 2.21) * 0.36,
+      [
+        [0.014, 2.228],
+        [0.031, 2.228],
+        [0.037, 2.268],
+        [0.017, 2.268],
+      ],
+      s,
+    )
+    for (let i = 0; i < 2; i++) {
+      const y = 2.074 - i * 0.014
+      panel(
+        steel,
+        0.204,
+        [
+          [0.007, y],
+          [0.035, y + 0.002],
+          [0.034, y - 0.005],
+          [0.006, y - 0.008],
+        ],
+        s,
+      )
+    }
   }
   return finishGeometry(0, 1.976, 0)
 }
@@ -400,7 +464,12 @@ function chassis() {
       s,
     )
   }
-  shell(black, [1.533, 0.03, 0.053, 0, 0.151], [1.717, 0.08, 0.066, 0, 0.173], [1.795, 0.064, 0.061, 0, 0.14])
+  shell(
+    black,
+    [1.533, 0.03, 0.053, 0, 0.151],
+    [1.717, 0.08, 0.066, 0, 0.173],
+    [1.795, 0.064, 0.061, 0, 0.14],
+  )
   panel(lamp, 0.211, [
     [-0.017, 1.737],
     [0.017, 1.737],
@@ -411,7 +480,7 @@ function chassis() {
 }
 
 function arm() {
-  const { shell, hub, limb, finishGeometry } = builder()
+  const { shell, panel, hub, limb, finishGeometry } = builder()
   const elbow = [0.395, 1.37, 0.119],
     wrist = [0.191, 1.558, 0.378]
   hub(black, 0.299, 1.766, 0.004, 0.096, 0.154)
@@ -447,6 +516,22 @@ function arm() {
     [1.891, 0.097, 0.15, 0.316, -0.004],
   )
   shell(hot, [1.702, 0.209, 0.235, 0.364, 0.012], [1.735, 0.216, 0.252, 0.36, 0.013])
+  // A narrow enamel plate and two luminous bands on the shoulder.
+  panel(ink, 0.144, [
+    [0.292, 1.746],
+    [0.391, 1.746],
+    [0.405, 1.797],
+    [0.306, 1.797],
+  ])
+  for (let i = 0; i < 2; i++) {
+    const x = 0.31 + i * 0.041
+    panel(hot, 0.146, [
+      [x, 1.753],
+      [x + 0.019, 1.753],
+      [x + 0.035, 1.79],
+      [x + 0.016, 1.79],
+    ])
+  }
   hub(black, ...elbow, 0.072, 0.159)
   hub(steel, 0.48, 1.37, 0.119, 0.054, 0.023)
   hub(hot, 0.493, 1.37, 0.119, 0.023, 0.006)
@@ -677,27 +762,33 @@ export function createBot(index = 0) {
   const lead = index % 2 ? -1 : 1
   let gait = offset,
     motion = 0
-  function update(dt, elapsed, speed = 0, spawn = 1) {
+  const stanceBias = 0.92 + Math.sin(offset) * 0.15
+  function update(dt, elapsed, speed = 0, spawn = 1, flinch = 0) {
     motion += (THREE.MathUtils.clamp(speed / 2.5, -1, 1) - motion) * (1 - Math.exp(-14 * dt))
     gait += dt * (7 + Math.abs(speed) * 1.9)
     const running = Math.abs(motion)
-    const breath = Math.sin(elapsed * 2.45 + offset)
+    const breath = Math.sin(elapsed * (2.1 + stanceBias * 0.27) + offset)
+    const reaction = Math.sin(Math.PI * flinch) * flinch
+    const settle = Math.sin(Math.PI * spawn) * (1 - spawn)
+    const transfer = Math.sin(elapsed * 0.84 + offset) * 0.015 * (1 - running)
     const sway = Math.sin(gait)
-    pose.scale.setScalar(0.01 + 0.99 * (1 - (1 - spawn) ** 3))
+    // Stay at full eye height while materialising. Only the width expands.
+    pose.scale.set(0.1 + 0.9 * (1 - (1 - spawn) ** 3), 1, 1)
     body.position.y = 1.115 + 0.006 * breath - running * (0.029 + 0.014 * Math.cos(2 * gait))
-    body.rotation.x = 0.051 + 0.012 * breath
-    body.rotation.z = -0.07 * motion
-    body.rotation.y = 0.13 * lead + Math.sin(elapsed * 1.35 + offset) * 0.028 - 0.16 * motion
+    body.rotation.x = 0.045 + 0.011 * breath - 0.13 * reaction + 0.085 * settle
+    body.rotation.z = -0.063 * motion + transfer + lead * 0.038 * reaction
+    body.rotation.y = 0.145 * lead * stanceBias + Math.sin(elapsed * 1.35 + offset) * 0.028 - 0.16 * motion
+    head.rotation.x = -0.013 * breath - 0.048 * reaction
     head.rotation.y = -0.74 * body.rotation.y + Math.sin(elapsed * 0.97 + offset) * 0.076
     head.rotation.z = -0.8 * body.rotation.z
     for (const { arm, thigh, shin, side } of limbs) {
       const lift = running * Math.max(0, Math.cos(gait) * side)
       const stance = side * lead
-      arm.rotation.x = 0.064 + 0.134 * stance + 0.024 * breath - 0.146 * lift
-      arm.rotation.z = side * (0.006 + 0.014 * breath) + 0.075 * motion * sway
+      arm.rotation.x = 0.064 + 0.134 * stance * stanceBias + 0.024 * breath - 0.146 * lift - 0.16 * reaction
+      arm.rotation.z = side * (0.006 + 0.014 * breath + 0.165 * settle) + 0.075 * motion * sway
       arm.rotation.y = 0.064 * lead + 0.046 * motion * sway
       thigh.rotation.z = side * (0.225 * motion * sway - 0.018 * running)
-      thigh.rotation.x = 0.145 * stance - 0.13 * running - 0.32 * lift
+      thigh.rotation.x = 0.145 * stance * stanceBias - 0.13 * running - 0.32 * lift
       shin.rotation.x = -0.095 * stance + 0.26 * running + 0.58 * lift
       shin.rotation.z = -0.62 * thigh.rotation.z
       plantFoot(thigh, shin, side, 0.078 * lift)
