@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {
   active,
   dashStep,
-  dashWindow,
+  dashDuration,
+  castTimes,
   dashDistance,
-  onBreak,
   expend,
   recover,
   skills,
@@ -65,86 +65,74 @@ test('walking slows each slot, crouch takes precedence and boost scales movement
   }
 })
 
-test('Jett has two smokes, one lift and separate timers without shared energy', () => {
+test('range skills are instantly reusable once their own action finishes', () => {
   const s = skillState()
-  assert.deepEqual(
-    skills.map((x) => x.key),
-    ['C', 'Q', 'E', 'X'],
-  )
+  assert.deepEqual(skills.map((x) => x.key), ['C', 'Q', 'E', 'X'])
   assert.equal(trigger(s, -1), false)
-  assert.equal(trigger(s, 0), 'cloud')
-  assert.equal(trigger(s, 0), false)
-  assert.equal(trigger(s, 1), 'lift')
-  assert.ok(active(s, 1))
-  recover(s, 0.65)
-  assert.ok(!active(s, 1))
-  assert.equal(trigger(s, 0), 'cloud')
-  recover(s, 30)
-  assert.equal(trigger(s, 1), false)
-  assert.equal(trigger(s, 0), false)
-  assert.deepEqual(s.charges, [0, 0, 1, 8])
-  recover(s, 4, true)
-  assert.deepEqual(s.charges, [2, 1, 1, 8])
+  for (let i = 0; i < 12; i++) {
+    assert.equal(trigger(s, 0), 'cloud')
+    assert.equal(trigger(s, 0), false)
+    assert.equal(trigger(s, 1), 'lift')
+    assert.ok(active(s, 1))
+    assert.equal(trigger(s, 1), false)
+    recover(s, castTimes.cloudCommit)
+    assert.ok(!active(s, 0))
+    assert.equal(trigger(s, 0), 'cloud')
+    recover(s, castTimes.lift - castTimes.cloudCommit)
+    assert.ok(!active(s, 1))
+  }
+  for (const key of ['charges', 'timers', 'kills', 'wind']) assert.ok(!(key in s))
 })
-test('Tailwind requires a second press, integrates over uneven frames, refreshes on two breaks', () => {
+
+test('one E starts movement, normalizes direction and needs no refresh on the next press', () => {
   const s = skillState()
-  assert.equal(trigger(s, 2), 'prime')
-  recover(s, 0.87)
-  assert.equal(trigger(s, 2), false)
-  recover(s, 0.13)
-  near(s.wind, dashWindow)
-  assert.equal(trigger(s, 2, 3, 4), 'dash')
-  near(s.dx, 0.6)
-  near(s.dz, 0.8)
-  let total = 0
-  for (let i = 0; i < 12; i++) total += dashStep(s, 0.057)
-  near(total, dashDistance)
-  assert.equal(s.dash, 0)
-  onBreak(s)
-  assert.equal(trigger(s, 2), false)
-  onBreak(s)
-  assert.equal(trigger(s, 2), 'prime')
-  recover(s, 1.1)
+  for (let n = 0; n < 12; n++) {
+    assert.equal(trigger(s, 2, 3, 4), 'dash')
+    near(s.dash, dashDuration)
+    near(s.dx, 0.6)
+    near(s.dz, 0.8)
+    assert.equal(trigger(s, 2), false)
+    let total = 0
+    for (let i = 0; i < 5; i++) total += dashStep(s, 0.057)
+    near(total, dashDistance)
+    assert.equal(s.dash, 0)
+  }
   assert.equal(trigger(s, 2, 0, 0, Math.PI / 2), 'dash')
   near(s.dx, -1)
   near(s.dz, 0)
 })
-test('expired wind cannot dash, and two breaks during windup carry a new charge', () => {
-  const s = skillState()
-  trigger(s, 2)
-  recover(s, 8.51)
-  assert.equal(trigger(s, 2), false)
-  onBreak(s)
-  onBreak(s)
-  assert.equal(trigger(s, 2), 'prime')
-  onBreak(s)
-  onBreak(s)
-  recover(s, 1.1)
-  assert.equal(trigger(s, 2), 'dash')
-  dashStep(s, 0.5)
-  assert.equal(trigger(s, 2), 'prime')
+
+test('E and Q preserve both components and share recovery instead of stacking it', () => {
+  for (const order of [[1, 2], [2, 1]]) {
+    const s = skillState()
+    for (const i of order) assert.equal(trigger(s, i, -1, 0), i === 1 ? 'lift' : 'dash')
+    assert.ok(active(s, 1) && active(s, 2))
+    near(s.dx, -1)
+    near(s.lock, Math.max(castTimes.lift, castTimes.dash))
+    recover(s, castTimes.lift)
+    near(s.lock, 0)
+  }
 })
-test('storm retains remaining blades while stowed, single breaks reset five, volley does not', () => {
+
+test('storm retains a stowed fan, refills on a single break and can be called again after a burst', () => {
   const s = skillState()
-  assert.equal(trigger(s, 3), 'storm')
-  assert.equal(trigger(s, 3), false)
-  expend(s, false, false)
-  assert.equal(s.blades, 4)
-  s.armed = false
-  assert.equal(trigger(s, 3), 'storm')
-  assert.equal(s.blades, 4)
-  expend(s, false, true)
-  assert.equal(s.blades, 5)
-  expend(s, true, true)
-  assert.equal(s.blades, 0)
-  assert.equal(s.armed, false)
-  for (let i = 0; i < 7; i++) onBreak(s)
-  assert.equal(trigger(s, 3), false)
-  onBreak(s)
+  for (let i = 0; i < 10; i++) {
+    assert.equal(trigger(s, 3), 'storm')
+    assert.equal(trigger(s, 3), false)
+    expend(s, false, false)
+    assert.equal(s.blades, 4)
+    s.armed = false
+    assert.equal(trigger(s, 3), 'storm')
+    assert.equal(s.blades, 4)
+    expend(s, false, true)
+    assert.equal(s.blades, 5)
+    expend(s, true, true)
+    assert.equal(s.blades, 0)
+    assert.equal(s.armed, false)
+  }
   assert.equal(trigger(s, 3), 'storm')
   for (let i = 0; i < 5; i++) expend(s, false, false)
   assert.equal(s.armed, false)
-  recover(s, 4, true)
   assert.equal(trigger(s, 3), 'storm')
 })
 test('switching slots preserves independent charges and cancels an incomplete refill', () => {
@@ -216,17 +204,4 @@ test('the melee slot cannot emit standard pulses or reload', () => {
   }
   assert.equal(target.hp, 100)
   assert.deepEqual(s, before)
-})
-
-test('re-enabling automatic refill does not charge a second active storm', () => {
-  const s = skillState()
-  trigger(s, 3)
-  expend(s, true, false)
-  recover(s, 5, false)
-  for (let i = 0; i < 8; i++) onBreak(s)
-  assert.equal(s.timers[3], 0)
-  assert.equal(trigger(s, 3), 'storm')
-  recover(s, 5, true)
-  assert.equal(s.charges[3], 0)
-  assert.equal(s.blades, 5)
 })

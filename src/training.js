@@ -68,7 +68,6 @@ export const defaults = {
   dynamic: 0,
   graph: 0,
   wheelJump: 0,
-  autoSkills: 1,
   volume: 55,
   quality: 1,
   reticle: 0,

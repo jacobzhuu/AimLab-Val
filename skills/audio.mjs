@@ -34,17 +34,23 @@ for (const [frame, name, dir, , burst] of events) {
 for (const [frame, name, pan] of [
   [33, 'cloudRelease', -0.3],
   [72, 'cloudBloom'],
-  [396, 'land'],
-  [513, 'gustReady'],
-  [558, 'windStop', -0.4],
-  [681, 'gustReady'],
-  [731, 'windStop'],
-  [771, 'land'],
+  [400, 'land'],
+  [476, 'windStop', -0.4],
+  [557, 'windStop', 0.4],
+  [632, 'windStop'],
+  [634, 'wind'],
+  [656, 'windStop'],
+  [708, 'land'],
+  [758, 'windStop'],
+  [810, 'land'],
   [958, 'stormReturn'],
-  [1029, 'swap', 0.15],
+  [1028, 'swap', 0.15],
+  [1191, 'land'],
+  [1341, 'land'],
+  [1434, 'land'],
 ])
   mix(frame, renderSkillCue(name), pan)
-mix(316, renderGlide((369 - 316) / 60))
+mix(313, renderGlide((369 - 313) / 60))
 let peak = 0
 for (const value of output) peak = Math.max(peak, Math.abs(value))
 if (!(peak > 0)) throw Error('Empty or invalid audio')

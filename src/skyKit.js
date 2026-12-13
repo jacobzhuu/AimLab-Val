@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { castTimes } from './controller.js'
+import { createStormGesture } from './stormGesture.js'
+import { fingertip as shapeTip } from './fingers.js'
 
 const { PI, sin, cos } = Math
 const { smoothstep: ease, clamp, lerp } = T.MathUtils
@@ -28,7 +30,6 @@ const charcoal = 0x101927,
   shield = 0x334f5c,
   piping = 0x55818d
 const skin = 0xd38a6a,
-  nail = 0xefafa1,
   pale = 0xcae6ea,
   aqua = 0x8ffff4
 const axial = new T.Vector3(0, 0, 1)
@@ -43,14 +44,14 @@ function part(parent, name) {
 // One articulated left glove, mirrored at the wrist for the other side.
 // The finger curl pivots on the two knuckles; the elbow stays outside the
 // crop when the palm turns over. Coordinates here are in the rig's mm.
-function glove(sky, side, build, sweep, fabric) {
+function glove(sky, side, build, sweep, materials) {
+  const { fabric, flesh } = materials
   const wrist = part(sky, side < 0 ? 'Wind left' : 'Wind right')
   const palm = part(wrist, 'Open glove')
   palm.scale.set(-side * 0.95, 0.88, 1.03)
   const cuff = part(wrist, 'Wind cuff')
   cuff.scale.x = cuff.scale.y = 0.91
   const lit = new T.MeshBasicMaterial({ vertexColors: true })
-  const leather = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x324556, shininess: 19 })
   build(palm, fabric, ({ piece, box }) => {
     piece(
       sweep(
@@ -189,7 +190,7 @@ function glove(sky, side, build, sweep, fabric) {
     })
     const fingertip = part(knuckle, 'Wind fingertip ' + i)
     fingertip.position.set(0, -1, -51)
-    build(fingertip, leather, ({ piece, box }) => {
+    build(fingertip, flesh, ({ piece }) => {
       piece(
         sweep(
           [
@@ -213,29 +214,27 @@ function glove(sky, side, build, sweep, fabric) {
         ),
         charcoal,
       )
-      piece(
-        sweep(
-          [
-            [0, 0, -20, 14, 15],
-            [0, -1, -27, 15, 15],
-            [0, -3, -42, 14, 14],
-            [0, -7, -60, 13, 13],
-            [0, -9, -72, 11, 10],
-            [0, -10, -77, 7, 6],
-            [0, -11, -79, 2, 2],
-          ],
-          16,
-        ),
-        skin,
+      shapeTip(
+        piece,
+        [
+          [0, 0, -20, 14.7],
+          [0, -1, -26, 15.3],
+          [0, -2.5, -39, 14.7],
+          [0, -4.1, -51, 13.8],
+          [0, -7.4, -65, 12.7],
+          [0, -9.5, -75, 10.3],
+          [0, -10.2, -80, 5.3],
+          [0, -10.4, -81, 0.3],
+        ],
+        [-1, 0, 0],
+        { shade: 0.95 - i * 0.035 },
       )
-      piece(new T.SphereGeometry(1, 12, 8).scale(8.8, 2.4, 12), nail, 0, 5, -60, -0.21)
-      box(0xb26a55, 0, 10, -40, 15, 1.4, 1.6, 0.5, -0.2)
     })
     fingers.push({ knuckle, fingertip })
   }
   const thumb = part(palm, 'Wind thumb')
   thumb.position.set(41, -12, -44)
-  build(thumb, leather, ({ piece }) => {
+  build(thumb, flesh, ({ piece }) => {
     piece(
       sweep(
         [
@@ -260,27 +259,25 @@ function glove(sky, side, build, sweep, fabric) {
       ),
       charcoal,
     )
-    piece(
-      sweep(
-        [
-          [53, -6, -41, 20],
-          [62, -8, -53, 21],
-          [72, -13, -69, 19],
-          [76, -18, -86, 17],
-          [76, -20, -94, 12],
-          [76, -21, -99, 6],
-          [76, -21, -101, 2],
-        ],
-        16,
-      ),
-      skin,
+    shapeTip(
+      piece,
+      [
+        [53, -6, -41, 19],
+        [62, -8, -53, 21],
+        [72, -13, -69, 19],
+        [76, -18, -86, 17],
+        [76, -20, -94, 12],
+        [76, -21, -99, 6],
+        [76, -21, -101, 0.3],
+      ],
+      [0, 1, 0],
+      { thumb: true, shade: 0.91 },
     )
-    piece(new T.SphereGeometry(1, 14, 10).scale(4, 11, 15), nail, 92, -15, -79, -0.26, -0.19)
   })
 
   // A moving light gradient belongs to the actual forearm. It rotates with
   // the elbow, fades before the sleeve and needs no extra transparent shell.
-  const forearm = leather.clone()
+  const forearm = flesh.clone()
   const power = { value: 0 }
   const current = { value: 0 }
   forearm.onBeforeCompile = (shader) => {
@@ -323,7 +320,11 @@ function glove(sky, side, build, sweep, fabric) {
           [2, -2, 161, 55, 57],
           [5, -6, 244, 65, 70],
           [6, -10, 301, 74, 78],
-          [2, -2, 355, 72, 73],
+          [2, -2, 338, 72, 73],
+          [1, 0, 359, 64, 65],
+          [0, 0, 379, 48, 49],
+          [0, 0, 392, 30, 31],
+          [0, 0, 398, 9, 11],
         ],
         24,
       ),
@@ -360,22 +361,63 @@ function glove(sky, side, build, sweep, fabric) {
       [97, 63],
     ])
     for (let i = 0; i < 3; i++) box(piping, 11 * (i - 1), 63, 78, 5, 3, 24, 1, 0, -0.45)
-    band(lining, [
-      [332, 78],
-      [341, 85],
-      [356, 88],
-      [390, 91],
-      [650, 98],
-      [824, 106],
-    ])
+  })
+  // The shoulder follows a separate pivot. A sweeping forearm can now
+  // travel horizontally without its sleeve continuing through the frame.
+  const upper = part(wrist, 'Wind elbow')
+  build(upper, flesh, ({ piece }) => {
+    piece(new T.SphereGeometry(72, 20, 14).scale(0.92, 0.95, 1.11), skin)
+    piece(
+      sweep(
+        [
+          [0, 0, -16, 65, 66],
+          [0, 0, 0, 65, 68],
+          [0, 0, 42, 69, 71],
+          [0, 0, 119, 82, 78],
+          [0, 0, 183, 83, 84],
+          [0, 0, 224, 85, 89],
+        ],
+        20,
+      ),
+      skin,
+    )
+  })
+  build(upper, fabric, ({ piece }) => {
+    piece(
+      sweep(
+        [
+          [0, 0, 198, 84, 88],
+          [0, 0, 203, 90, 93],
+          [0, 0, 223, 92, 94],
+          [0, 0, 296, 98, 99],
+          [0, 0, 506, 107, 113],
+          [0, 0, 740, 109, 117],
+        ],
+        20,
+      ),
+      lining,
+    )
+    piece(
+      sweep(
+        [
+          [0, 0, 219, 92, 94],
+          [0, 0, 223, 93, 96],
+          [0, 0, 231, 94, 97],
+          [0, 0, 238, 92, 95],
+        ],
+        20,
+      ),
+      charcoal,
+    )
   })
   build(cuff, lit, ({ piece }) => {
     for (const z of [52, 103]) piece(new T.TorusGeometry(z === 52 ? 59 : 63, 3, 6, 30), aqua, 0, 0, z)
   })
   const spiral = windWake(cuff, side)
   const elbow = new T.Vector3()
+  const shoulder = new T.Vector3()
   const inverse = new T.Quaternion()
-  function pose(time, x, y, z, pitch, yaw, roll, curl, spread, flick, glow, elbowY) {
+  function pose(time, x, y, z, pitch, yaw, roll, curl, spread, flick, glow, elbowY, rearPlane) {
     wrist.position.set(x, y, z)
     wrist.rotation.set(pitch, side * yaw, -side * roll, 'YXZ')
     for (let i = 0; i < 4; i++) {
@@ -392,13 +434,19 @@ function glove(sky, side, build, sweep, fabric) {
       fingertip.rotation.x = -0.041 - 1.17 * bend
     }
     thumb.rotation.set(-0.13 - curl * 0.22, -0.46 * spread + 0.52 * curl, -0.27 + 0.27 * spread)
-    elbow.set(side * (678 + 0.19 * (Math.abs(x) - 340)) - x, elbowY - y, -221 - z).normalize()
+    elbow
+      .set(side * (678 + 0.19 * (Math.abs(x) - 340)) - x, elbowY - y, -221 - z - 684 * rearPlane)
+      .normalize()
     inverse.copy(wrist.quaternion).invert()
     cuff.quaternion.setFromUnitVectors(axial, elbow).premultiply(inverse)
     cuff.rotateZ(-side * roll * 0.46)
     // The forearm is foreshortened when reaching across the centre line.
     // Keep the sleeve seam toward the elbow, clear of the opposite wrist.
-    cuff.scale.z = 1 + 0.54 * ease(-side * x, -181, 142)
+    cuff.scale.z = 1 + 0.43 * ease(-side * x, -181, 142)
+    shoulder.copy(elbow).multiplyScalar(332 * cuff.scale.z)
+    upper.position.copy(shoulder).applyQuaternion(inverse)
+    shoulder.set(side * 510 - x - shoulder.x, -698 - y - shoulder.y, -98 - z - shoulder.z).normalize()
+    upper.quaternion.setFromUnitVectors(axial, shoulder).premultiply(inverse)
     lit.color.setScalar(0.64 + glow * 0.65)
     power.value = clamp(glow, 0, 1)
     current.value = 4.2 * time + side
@@ -460,194 +508,203 @@ export function windWake(parent, side) {
   }
 }
 
-// A silver split feather is suspended around a turquoise eye. The cutouts
-// are real gaps between vanes, so they stay open as each feather banks.
+// Split, faceted silver vanes surround a luminous diamond. The two skins
+// have different normals, so rocking the fan changes the main highlight.
 function makeFeather(build) {
   const root = new T.Group()
-  const alloy = new T.MeshPhongMaterial({ vertexColors: true, specular: 0xb1ecff, shininess: 45 })
+  const alloy = new T.MeshPhongMaterial({
+    vertexColors: true,
+    emissive: 0x20282e,
+    specular: 0x97a9bb,
+    shininess: 56,
+    side: T.DoubleSide,
+  })
   const mint = new T.MeshBasicMaterial({ vertexColors: true })
-  build(root, alloy, ({ piece, panel, disc }) => {
-    const ring = (z, r, t, c) => piece(new T.TorusGeometry(r, t, 8, 36), c, 0, 0, z, 0, PI / 2)
-    ring(80, 23, 6, 0x314f68)
-    ring(80, 19, 3, 0xbfe3ed)
-    ring(-20, 28, 7, 0x28405b)
-    ring(-20, 21, 4, 0x82aaba)
-    panel(
-      0x1b344d,
-      0,
-      17,
-      [
-        [4, 18],
-        [41, 10],
-        [60, 13],
-        [60, -13],
-        [27, -12],
-        [3, -24],
-      ],
-      2,
-    )
-    for (let i = 0; i < 3; i++) disc(i === 1 ? 0x89b5ca : 0x436782, 0, 0, 18 + i * 12, 15 - i, 7, 8)
-    panel(
-      0x71aec4,
-      0,
-      12,
-      [
-        [-252, 0],
-        [-115, 22],
-        [-50, 19],
-        [-32, 0],
-        [-64, -21],
-        [-142, -17],
-      ],
-      1.7,
-    )
-    for (const sign of [-1, 1]) {
+  build(root, alloy, ({ piece, panel }) => {
+    const face = (a, b, c, d, color) => {
+      const g = new T.BufferGeometry()
+      const xyz =
+        a === b ? [...a, ...c, ...d] : c === d ? [...a, ...b, ...c] : [...a, ...b, ...c, ...a, ...c, ...d]
+      g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+      g.computeVertexNormals()
+      piece(g, color)
+    }
+    // A two-sided, folded point. Each surface changes brightness along
+    // the ridge. Leave an aperture between the two white outer planes.
+    for (const k of [-1, 1]) {
+      const tip = [0, 0, -198],
+        shoulder = [12 * k, 0, -110],
+        base = [8 * k, 0, -63]
+      const facet = (a, b, c, d, col) => (k > 0 ? face(d, c, b, a, col) : face(a, b, c, d, col))
+      const lower = [3 * k, -19, -123],
+        upper = [3 * k, 22, -129]
+      facet(tip, lower, shoulder, shoulder, 0x8ca9b7)
+      facet(tip, shoulder, upper, upper, 0xebf5fa)
+      facet(shoulder, lower, [3 * k, -13, -64], base, 0x273446)
+      facet(shoulder, base, [4 * k, 15, -70], upper, 0xdbe7ec)
       panel(
-        0xdaebee,
-        sign * 7,
+        0x182637,
+        5 * k,
+        6,
+        [
+          [-112, 8],
+          [-62, 29],
+          [-14, 35],
+          [28, 27],
+          [50, 13],
+          [50, -11],
+          [21, -27],
+          [-26, -33],
+          [-88, -16],
+        ],
+        1.3,
+      )
+      panel(
+        0x414f64,
+        10 * k,
         3,
         [
-          [-250, 0],
-          [-108, 25],
-          [-52, 19],
-          [-82, 6],
-          [-139, 6],
+          [-93, 11],
+          [-36, 24],
+          [13, 19],
+          [33, 8],
+          [30, -10],
+          [4, -18],
+          [-39, -20],
+          [-91, -8],
         ],
-        1,
+        0.7,
       )
       panel(
-        0x284c67,
-        sign * 7,
+        0x0e1a25,
+        12 * k,
         3,
         [
-          [-250, 0],
-          [-135, 4],
-          [-83, 6],
-          [-52, -15],
-          [-120, -18],
+          [-81, 3],
+          [-46, 19],
+          [-14, 15],
+          [7, -4],
+          [-34, -20],
         ],
         1,
       )
       panel(
-        0x54899d,
-        sign * 9,
-        1,
-        [
-          [-240, -1],
-          [-82, 4],
-          [-124, -8],
-        ],
-        0,
-      )
-      panel(0xecffff, sign * 9, 1, [
-        [-237, -2],
-        [-129, -12],
-        [-72, -15],
-        [-90, -19],
-        [-137, -17],
-      ])
-      panel(
-        0x25445f,
-        sign * 6,
-        4,
-        [
-          [-140, 41],
-          [-94, 32],
-          [-55, 21],
-          [-42, 9],
-          [-20, 27],
-          [-46, 40],
-          [-64, 32],
-        ],
-        1,
-      )
-      panel(
-        0xabc9d1,
-        sign * 9,
+        0x6b8294,
+        13 * k,
         2,
         [
-          [-143, 41],
-          [-78, 32],
-          [-37, 19],
-          [-28, 26],
-          [-52, 39],
-          [-72, 36],
+          [-12, 16],
+          [12, 18],
+          [30, 11],
+          [41, 3],
+          [38, -6],
+          [29, 2],
+          [8, 5],
         ],
-        0,
+        0.5,
       )
       panel(
-        0xbfdee4,
-        sign * 5,
-        3,
+        0xdfe9ee,
+        14 * k,
+        1.6,
         [
-          [-103, -36],
-          [-64, -24],
-          [-32, -12],
-          [-15, -31],
-          [-52, -38],
+          [0, 12],
+          [18, 14],
+          [34, 9],
+          [43, 3],
+          [28, 7],
+          [13, 8],
         ],
-        1,
+        0.3,
       )
-      panel(0xe6fffd, sign * 9, 2, [
-        [3, 22],
-        [43, 11],
-        [63, 15],
-        [49, 5],
-        [29, 7],
-        [27, 3],
-        [6, 6],
-      ])
+      panel(
+        0x263442,
+        13 * k,
+        2,
+        [
+          [-5, -8],
+          [13, -17],
+          [34, -9],
+          [28, -1],
+          [11, -4],
+        ],
+        0.5,
+      )
+      for (const q of [-1, 1]) {
+        const ridge = [11 * k, q * 27, -117],
+          front = [0, 0, -225]
+        const edge = [0, q * 32, -120],
+          back = [0, q * 34, -57]
+        const mid = [10 * k, q * 18, -61]
+        const point = [0, q * 34, -22],
+          heel = [4 * k, q * 10, -27]
+        const cap = (a, b, c, d, col) => (q > 0 ? facet(a, b, c, d, col) : facet(d, c, b, a, col))
+        cap(front, ridge, edge, edge, 0xf4ffff)
+        cap(front, [3 * k, q * 9, -113], ridge, ridge, q > 0 ? 0xf5f6f3 : 0xe7edf3)
+        cap(ridge, mid, back, edge, q > 0 ? 0xc2d5de : 0x90a4af)
+        cap(mid, heel, point, back, 0x4a667c)
+        cap(ridge, [3 * k, q * 9, -113], mid, mid, 0x728294)
+        panel(
+          0xadbbca,
+          8 * k,
+          2,
+          [
+            [-55, 30 * q],
+            [-20, 34 * q],
+            [25, 25 * q],
+            [45, 15 * q],
+            [11, 21 * q],
+            [-24, 22 * q],
+          ],
+          0.55,
+        )
+        panel(
+          0x2b3b4c,
+          8 * k,
+          2,
+          [
+            [-38, 32 * q],
+            [-8, 33 * q],
+            [16, 27 * q],
+            [-2, 23 * q],
+            [-28, 25 * q],
+          ],
+          0.7,
+        )
+        for (let j = 0; j < 3; j++)
+          panel(0x9dabb5, 13 * k, 1, [
+            [6 * j, 16 * q],
+            [6 * j + 2, 17 * q],
+            [6 * j + 8, 23 * q],
+            [6 * j + 6, 23 * q],
+          ])
+      }
+      piece(new T.TorusGeometry(15, 3.6, 7, 18), 0x698da0, k * 14, 0, -37, 0, PI * 0.5)
     }
-    // Folded plates catch the key and rim lights independently as they bank.
-    // Keep the core gap open and use the same material for all five copies.
-    const facet = (a, b, c, shade) => {
-      const geo = new T.BufferGeometry()
-      geo.setAttribute('position', new T.Float32BufferAttribute([...a, ...b, ...c], 3))
-      geo.computeVertexNormals()
-      piece(geo, shade)
-    }
-    for (const side of [-1, 1]) {
-      const tip = [0, 0, -252],
-        peak = [side * 19, 5, -114],
-        top = [side * 3, 24, -108]
-      const bottom = [side * 3, -14, -111],
-        base = [side * 4, 14, -48]
-      const face = (a, b, c, shade) => (side < 0 ? facet(a, b, c, shade) : facet(b, a, c, shade))
-      face(tip, peak, top, 0xe8fbff)
-      face(tip, bottom, peak, 0x3e7993)
-      face(top, peak, base, 0x90c5d7)
-      face(peak, bottom, base, 0x315774)
-    }
+    // Close the aft edge so end-on views retain the recessed silhouette.
+    piece(new T.OctahedronGeometry(16).scale(1.04, 1.31, 1.88), 0x364454, 0, 0, 27)
   })
   build(root, mint, ({ piece, panel }) => {
-    piece(new T.OctahedronGeometry(15).scale(0.65, 1, 1.18), 0x46f5e8, 0, 0, -20)
     for (const k of [-1, 1]) {
-      piece(new T.TorusGeometry(17, 1.9, 6, 24), aqua, k * 4, 0, 80, 0, PI / 2)
-      piece(new T.TorusGeometry(21, 1.8, 6, 24), 0x48fbeb, k * 6, 0, -20, 0, PI / 2)
-      panel(aqua, k * 11, 1, [
-        [-218, 0],
-        [-97, 8],
-        [-65, 7],
-        [-53, -2],
-        [-117, 2],
+      piece(new T.OctahedronGeometry(12).scale(0.68, 0.98, 1.25), 0x5bfff2, k * 14, 0, -37)
+      piece(new T.TorusGeometry(12, 1.5, 6, 20), 0x20c1b3, k * 16, 0, -37, 0, PI / 2)
+      panel(0xb0fff8, k * 15, 1.2, [
+        [-90, -7],
+        [-53, -16],
+        [-72, -13],
+        [-96, -8],
       ])
-      panel(0x98fffb, k * 9, 2, [
-        [-99, -35],
-        [-49, -32],
-        [-29, -22],
-        [-51, -27],
-      ])
-      panel(0x81fded, k * 11, 1, [
-        [-116, 35],
-        [-61, 30],
-        [-40, 22],
-        [-66, 26],
+      panel(0x70f4eb, k * 15, 1.2, [
+        [4, -15],
+        [24, -12],
+        [32, -6],
+        [23, -9],
       ])
     }
+    piece(new T.OctahedronGeometry(7).scale(1.4, 1, 0.8), aqua, 0, 0, 54)
   })
-  // The luminous eye casts a soft bloom through the hollow collar.
   const halo = new T.Mesh(
-    new T.PlaneGeometry(129, 146),
+    new T.PlaneGeometry(98, 108),
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -657,7 +714,7 @@ function makeFeather(build) {
       void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec2 st; void main(){
       float d=length(st);
-      float a=.64*pow(max(0.,1.-d),2.)+.12*exp(-abs(d-.29)*24.);
+      float a=.53*pow(max(0.,1.-d),2.)+.14*exp(-abs(d-.29)*24.);
       gl_FragColor=vec4(.04,.92,.91,a);
       #include <colorspace_fragment>
     }`,
@@ -665,10 +722,57 @@ function makeFeather(build) {
   )
   halo.material.forceSinglePass = true
   halo.rotation.y = PI / 2
-  halo.position.z = -20
+  halo.position.z = -37
   root.add(halo)
-  for (const mesh of root.children) mesh.scale.multiply(new T.Vector3(1.18, 1.29, 1))
+  for (const mesh of root.children) mesh.scale.multiply(new T.Vector3(1.20, 1.21, 1))
   return root
+}
+
+// Release wakes open at the hovering positions. The shock rings compress
+// toward the screen edge and fray out before the fingers finish crossing.
+function wakeRing(group, slot) {
+  const age = { value: 0 }
+  const material = new T.ShaderMaterial({
+    uniforms: { age },
+    blending: T.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec2 st;
+      void main() {
+        st = uv * 2. - 1.;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `varying vec2 st;
+      uniform float age;
+      void main(){
+        float angle = atan(st.y, st.x + .000001);
+        float radial = length(st);
+        float wave = sin(7.*angle+age*10.)*.021 + sin(11.*angle-age*4.)*.016
+          + .008*cos(23.*angle + age*17.);
+        float spin = .61+.34*sin(angle*3.-age*7.);
+        float d = abs(radial-.63-wave*(.48+age));
+        float rim = exp(-d*56.)*2.1;
+        float glint = exp(-abs(d-.048)*108.)*spin;
+        float energy = (rim+glint+.79*exp(-d*11.))*spin;
+        float edge = smoothstep(.0,.33,radial)*(1.-smoothstep(.78,.99,radial));
+        gl_FragColor=vec4(mix(vec3(.025,.95,.79),vec3(.97,1.,1.),min(1.,rim*.71)),
+          min(1.,energy)*edge*(1.-smoothstep(.39,1.,age)));
+        #include <colorspace_fragment>
+      }`,
+  })
+  const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), material)
+  mesh.name = 'Wind break ' + slot
+  group.add(mesh)
+  return (origin, u, side, all) => {
+    mesh.visible = u > 0 && u < 1
+    if (!mesh.visible) return
+    age.value = u
+    mesh.position.copy(origin)
+    mesh.position.x += side * u * (slot === 0 ? 5 : 99)
+    mesh.position.y += 26 * u
+    mesh.rotation.set(0.18, -side * 0.35, side * 2.4 * u + slot * 1.6)
+    mesh.scale.setScalar((all ? 240 : 278) * (0.49 + 0.9 * Math.sqrt(u)))
+  }
 }
 
 // A shared flight curve gives both the travelling object and each point on
@@ -747,16 +851,15 @@ function feathers(sky, build) {
     shot.name = 'Flying feather ' + i
     fan.add(still)
     launches.add(shot)
-    return { still, shot, trail: ribbon(launches) }
+    return { still, shot, trail: ribbon(launches), ring: wakeRing(launches, i), origin: new T.Vector3() }
   })
   return (time, m, active, summon, toss, burst) => {
     const count = active ? m.blades : 0
     fan.visible = count > 0
     launches.visible = toss
     for (let i = 0; i < 5; i++) {
-      const { still, shot, trail } = pieces[i]
+      const { still, shot, trail, ring, origin } = pieces[i]
       const sign = (i % 2 ? -1 : 1) * (i === 0 ? 1 : m.fanSign || 1),
-        rank = i >> 1,
         phase = i * 1.37
       // Keep the inner reticle clear. A low central feather comes up first,
       // then two pairs unfold to the sides. Refill follows the same order.
@@ -770,13 +873,13 @@ function feathers(sky, build) {
       const refill = toss && !m.volleyAll && i >= m.volleyCount - 1 && i < count
       const returned = refill ? ease(t, 0.28 + 0.02 * row, 0.74 + row * 0.045) : 1
       const bob = sin(time * 2.62 + phase)
-      const x = middle ? 7 * bob : sign * (604 + row * 12 + 7 * bob + 85 * burst)
-      const y = (middle ? -355 : row === 1 ? -198 : -63) + 7 * cos(time * 3 + phase) + 33 * burst
+      const x = middle ? 7 * bob : sign * (655 + row * 7 + 7 * bob + 85 * burst)
+      const y = (middle ? -385 : row === 1 ? -199 : -85) + 7 * cos(time * 3 + phase) + 33 * burst
       const z = -856 - 7 * row + 11 * cos(time * 2.8 + phase)
-      const a = middle ? 0.016 * bob : sign * (0.74 + row * 0.054 + 0.037 * cos(time * 2 + phase))
-      const b = (middle ? 0.25 : row === 1 ? 0.045 : -0.09) + 0.026 * bob
-      const bank = middle ? PI * 0.5 : sign * 0.42
-      const size = middle ? 0.85 : 0.68 + row * 0.016
+      const a = middle ? 0.016 * bob : sign * (0.53 + row * 0.054 + 0.037 * cos(time * 2 + phase))
+      const b = (middle ? 0.30 : row === 1 ? 0.055 : -0.07) + 0.026 * bob
+      const bank = middle ? PI * 0.57 : sign * (row === 1 ? 0.36 : -0.42)
+      const size = middle ? 0.85 : 0.79 + row * 0.012
       still.visible = i < count && ready > 0 && returned > 0
       still.position.set(
         lerp(middle ? 221 : sign * 181, x, ready) + sign * (middle ? 83 : 112) * flare,
@@ -790,15 +893,18 @@ function feathers(sky, build) {
         'YXZ',
       )
       still.scale.setScalar(size * ease(ready, 0, 0.35) * (1 + 0.15 * flare) * returned)
-      const u = firing ? ease(t, 0.015 + (m.volleyAll ? rank * 0.021 : 0), 0.75 + rank * 0.04) : 1
+      // A refill grows on the original perch while its departing copy
+      // continues on a separate curve. Neither ever moves its neighbour.
+      origin.set(x, y, z)
+      const u = firing ? ease(t, 0, m.volleyAll ? 0.252 : 0.6) : 1
+      ring(origin, firing ? clamp(t / (m.volleyAll ? 0.398 : 0.94), 0, 1) : 1, sign, m.volleyAll)
       shot.visible = firing && u < 1
+      if (firing) flight(shot.position, origin, u, sign, i, m.volleyAll)
       if (shot.visible) {
-        const origin = still.position
-        flight(shot.position, origin, u, sign, i, m.volleyAll)
         shot.rotation.set(b * (1 - u), a * (1 - u), bank + 0.145 * bob + sign * tau * u, 'YXZ')
         shot.scale.setScalar(size * (1 - ease(u, 0.35, 0.95)))
       }
-      trail(still.position, u, sign, i, m.volleyAll)
+      trail(origin, u, sign, i, m.volleyAll)
     }
   }
 }
@@ -830,9 +936,10 @@ function cloudSeed(sky, build) {
   }
 }
 
-export function createSkyKit(sky, build, sweep, fabric) {
+export function createSkyKit(sky, build, sweep, materials) {
   const group = part(sky, 'Wind gestures')
-  const hands = [glove(group, -1, build, sweep, fabric), glove(group, 1, build, sweep, fabric)]
+  const hands = [glove(group, -1, build, sweep, materials), glove(group, 1, build, sweep, materials)]
+  const gesture = createStormGesture()
   const fan = feathers(group, build)
   const charge = cloudSeed(group, build)
   function update(time, m, phase) {
@@ -852,7 +959,6 @@ export function createSkyKit(sky, build, sweep, fabric) {
     const cloud = kind === 'cloud',
       lift = kind === 'lift',
       dash = kind === 'dash'
-    const prime = kind === 'prime' ? Math.sin(PI * p) : 0
     const burst = dash ? ramp(p, 0.014, 0.15, 0.28, 0.56) : 0
     const cast = cloud || lift || dash
     // An active fan can blend into and back out of a cast. For a normal
@@ -868,62 +974,44 @@ export function createSkyKit(sky, build, sweep, fabric) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1
       const bob = sin(time * 2.8 + side)
-      const launch = sending && (m.volleyAll || m.volleySide === side)
-      const open = launch ? ramp(volley, 0, 0.23, 0.29, 0.81) : 0
-      const pass = launch && !m.volleyAll ? ramp(volley, 0.16, 0.44, 0.45, 0.93) : 0
-      const relax = launch ? sin(PI * ease(volley, 0.43, 1)) : 0
+      const hand = gesture(m, side, sending)
       const call = ease(summon, i ? 0.096 : 0.255, i ? 0.254 : 0.407)
       const turn = ramp(summon, 0.11, 0.25, 0.29, 0.53)
       const crossingDepth = ramp(summon, 0.33, 0.5, 0.76, 0.93)
       const cross = ramp(summon, 0.399, 0.612, 0.664, 0.852)
       const release = sin(PI * ease(summon, 0.65, 0.968))
-      const fold = active ? 0 : ease(volley, 0.51, 1)
-      // A relaxed pronated pose makes the hand silhouette legible at
-      // speed. Opposite wrists sweep at different depths on the crossover.
+      const fold = active || m.volleyAll ? 0 : ease(volley, 0.73, 1)
+      const waiting = ease(summon, 0.77, 1)
       let x =
         side *
-        (320 +
+        (lerp(320, hand[0], waiting) +
           7 * bob +
           moving * 14 * sin(phase) -
           62 * turn -
           362 * cross +
-          81 * release -
-          145 * open -
-          248 * pass +
-          32 * relax +
+          81 * release +
           38 * glide)
       let y =
-        -215 +
+        lerp(-215, hand[1], waiting) +
         5 * cos(3.2 * time + side) +
         7 * moving * cos(phase * 2) -
         366 * (1 - call) +
         (i ? 76 : 33) * turn -
         (32 + 43 * side) * cross -
         17 * side * crossingDepth +
-        56 * release +
-        89 * open +
-        79 * pass -
-        27 * relax -
+        56 * release -
         379 * fold -
         18 * land
-      let z = -644 - 83 * open - 141 * pass - 33 * turn - 111 * side * crossingDepth + 11 * bob
-      let pitch =
-        0.313 + 0.022 * bob + 0.48 * turn - 0.17 * cross + 0.19 * release + 0.05 * open - 0.18 * relax
-      let yaw = 0.711 - 0.39 * turn + 0.62 * cross + 0.09 * release - 0.34 * open + 0.51 * pass
-      let roll = -0.6 + 2.19 * turn - 0.2 * cross + 0.24 * release + 0.59 * open - 0.78 * pass
-      let curl = -0.018 + 0.27 * turn + 0.21 * cross - 0.09 * release - 0.1 * open + 0.12 * relax
-      let spread = 0.36 + 0.42 * turn - 0.19 * cross + 0.31 * release + 0.37 * open
-      let flick = open * 0.21
+      let z = lerp(-644, hand[2], waiting) - 33 * turn - 111 * side * crossingDepth + 11 * bob
+      let pitch = hand[3] + 0.022 * bob + 0.48 * turn - 0.17 * cross + 0.19 * release
+      let yaw = hand[4] - 0.39 * turn + 0.62 * cross + 0.09 * release
+      let roll = hand[5] + 2.19 * turn - 0.2 * cross + 0.24 * release
+      let curl = hand[6] + 0.27 * turn + 0.21 * cross - 0.09 * release
+      let spread = hand[7] + 0.42 * turn - 0.19 * cross + 0.31 * release
+      let flick = hand[8]
       let glow =
-        0.24 +
-        prime * 0.66 +
-        (m.returnPulse || 0) * 0.62 +
-        turn * 0.7 +
-        cross * 0.64 +
-        release * 0.54 +
-        open * 0.77 +
-        glide * 0.2
-      let elbowY = -488 + 106 * cross + 83 * pass
+        hand[9] + (m.returnPulse || 0) * 0.62 + turn * 0.7 + cross * 0.64 + release * 0.54 + glide * 0.2
+      let elbowY = hand[10] + 106 * cross
       if (cast) {
         let cx,
           cy,
@@ -1023,6 +1111,7 @@ export function createSkyKit(sky, build, sweep, fabric) {
         flick,
         glow,
         elbowY,
+        sending && m.volleyAll && side === -1 ? ease(volley, 0.035, 0.13) : 0,
       )
     }
   }

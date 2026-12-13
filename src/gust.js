@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { castTimes, dashDuration, dashWindow } from './controller.js'
+import { dashDuration } from './controller.js'
 
 // Wind is drawn in the hands pass but stays in screen space. Each stroke
 // is a quadratic ribbon. Pack the visible strokes into a single dynamic mesh
@@ -236,8 +236,8 @@ export function createGust(scene) {
       }
       return
     }
-    if (motion.castKind !== 'dash' || motion.dashStopped) return
-    const strength = pulse(motion.castTime / dashDuration, 0.12, 0.72, 1)
+    if (motion.dashStopped || (motion.dashTime ?? (motion.castKind === 'dash' ? motion.castTime : -1)) < 0) return
+    const strength = pulse((motion.dashTime ?? motion.castTime) / dashDuration, 0.12, 0.72, 1)
     if (!(strength > 0.005)) return
     blurPass ??= createDashBlur()
     blurPass.draw(renderer, motion, strength * (quality === 2 ? 0.0063 : 0.0044))
@@ -263,42 +263,6 @@ export function createGust(scene) {
       const width = (0.005 + 0.025 * p * p) * (1 - 0.27 * side)
       const opacity = strength * (0.37 + 0.83 * k) * (1 - 0.39 * side)
       stroke(hx, hy, hx + dx * 0.5, hy + dy * 0.5, hx + dx, hy + dy, width, opacity, 0, 0.31, streak)
-    }
-  }
-
-  // A soft roll rises from each lower corner. The narrower edge streams
-  // continue through the wind-up, even if another cast takes over the hands.
-  function charge(t, opening, sustain, ready) {
-    for (const s of [-1, 1]) {
-      const a = t * 2.83 + 0.74 * s
-      if (opening > 0.005) {
-        const u = ease(t, 0, 0.43)
-        const y = -0.96 + 1.43 * u
-        const bow = 0.56 + 0.13 * sin(4.3 * u + s)
-        stroke(1.09 * s, y - 1.28, bow * s, y - 0.29, 1.14 * s, y + 1.19, 0.115, opening, 0.94)
-        stroke(1.13 * s, y - 1.31, (bow - 0.13) * s, y - 0.18, 1.17 * s, y + 0.88, 0.021, opening, 0.22)
-        stroke(1.12 * s, y - 0.31, 0.59 * s, y + 0.47, 0.92 * s, y + 0.54, 0.025, opening * 0.93, 0.39)
-      }
-      const strength = sustain * (0.41 + 0.08 * sin(a)) + ready * 0.23
-      const x = 0.967 + 0.017 * sin(a)
-      stroke(s * 1.06, -1.35, s * (x - 0.08), -0.3, s * 1.04, 1.32, 0.22, strength * 0.55, 1)
-      for (let j = 0; j < 3; j++) {
-        const v = fract(t * (0.62 + j * 0.072) + j / 3 + s * 0.06)
-        const y = -1.46 + 2.94 * v
-        const bend = 0.059 * sin(a + j * 2.5)
-        const weight = strength * pulse(v, 0.19, 0.78, 1)
-        stroke(
-          s * (x + bend),
-          y - 1.01,
-          s * (x - bend),
-          y,
-          s * (x + 0.04),
-          y + 0.93,
-          j === 1 ? 0.012 : 0.055,
-          weight,
-          j === 1 ? 0.09 : 0.66,
-        )
-      }
     }
   }
 
@@ -422,22 +386,14 @@ export function createGust(scene) {
     const p = m.castProgress || 0
     const t = m.castTime || 0
     const hand = m.left ? -1 : 1
-    const rushing = m.castKind === 'dash'
-    if (rushing) {
-      const progress = t / dashDuration
+    const travel = m.dashTime ?? (m.castKind === 'dash' ? t : -1)
+    if (travel >= 0) {
+      const progress = travel / dashDuration
       const strength = pulse(progress, 0.11, 0.72, 1.1) * (m.dashStopped ? (m.surge || 0) * 0.18 : 1)
       if (strength > 0.005) dash(progress, strength, m.dashX || 0, m.dashZ ?? 1)
     }
-    const age = m.primeTime ?? (m.castKind === 'prime' ? p * 0.42 : -1)
-    const opening = pulse(age, 0.145, 0.225, 0.418)
-    const sustain = max(pulse(age, 0.31, castTimes.prime, castTimes.prime + 0.19), m.primed || 0)
-    if (!rushing && (opening || sustain)) {
-      // At expiry only the decaying intensity remains. Freeze the contours
-      // at the end of the window so they don't jump to the global clock.
-      const phase = age >= 0 ? age : m.primeTime === -1 ? castTimes.prime + dashWindow : time
-      charge(phase, opening, sustain, pulse(age - castTimes.prime + 0.05, 0.075, 0.12, 0.29))
-    }
-    if (m.castKind === 'lift') lift(t, hand)
+    const rising = m.liftTime ?? (m.castKind === 'lift' ? t : -1)
+    if (rising >= 0) lift(rising, hand)
     if (m.glide > 0.005) drift(time, m.glide)
     const aura = m.castKind === 'storm' ? pulse(p, 0.15, 0.62, 1) : 0
     if (aura) unfold(p, aura)

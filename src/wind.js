@@ -282,7 +282,7 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
   const geometry = new T.SphereGeometry(1, 48, 32)
   const strokes = gustGeometry()
   const field = densityTexture()
-  const pool = Array.from({ length: 4 }, () => {
+  function createCloud() {
     const uniforms = {
       clock: { value: 0 },
       flight: { value: 0 },
@@ -313,14 +313,14 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
       flying: false,
       steer: false,
     }
-  })
+  }
+  const pool = Array.from({ length: 4 }, createCloud)
   const direction = new T.Vector3(),
     delta = new T.Vector3(),
     step = new T.Vector3(),
     axis = new T.Vector3(),
     mid = new T.Vector3(),
     shown = new T.Vector3()
-  let index = 0
   function release() {
     for (const b of pool) b.steer = false
   }
@@ -338,7 +338,12 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
   }
   function launch(left = false) {
     release()
-    const b = pool[index++ % pool.length]
+    // Reuse expired clouds only. The cast interval and lifetimes bound the live set.
+    let b = pool.find((cloud) => !cloud.root.visible)
+    if (!b) {
+      b = createCloud()
+      pool.push(b)
+    }
     camera.getWorldDirection(b.v).multiplyScalar(speed)
     b.offset.set(left ? 0.071 : -0.071, 0.09, -1.83).applyQuaternion(camera.quaternion)
     b.root.position.copy(camera.position)

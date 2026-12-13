@@ -96,3 +96,18 @@ test('the outdoor board stops pedestrians on the terrace and leaves room on both
   close(advance([2.5, 25.8], 0, 1)[1], 26.8)
   close(advance([-2.5, 25.8], 0, 1)[1], 26.8)
 })
+
+test('crate sides and decks match both box sizes, including boxes without a second layer', () => {
+  const x = 8.25,
+    z = 16.91
+  const entrance = z - 1.61 * 0.42 - 0.16 - 0.29
+  close(advance([x, z - 2], 0, 2, 1.55)[1], entrance)
+  close(advance([x, z - 2], 0, 2, 1.56)[2], 1.56)
+  assert.equal(surfaceAt(x, z).surface, 'wood')
+  const [u, v] = [-16.54, -0.97]
+  const lip = v + 1.87 * 0.79 * 0.42 + 0.16 + 0.29
+  const step = advance([u + 2, v], -2, 0, 1.56)
+  close(step[0], u + (1.87 * 0.79) / 2 + 0.29)
+  close(step[2], 1.56)
+  close(advance([u, lip], 0, -0.6, 2.81)[2], 2.81)
+})

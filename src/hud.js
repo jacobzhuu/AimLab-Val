@@ -1,6 +1,6 @@
 import { portrait } from './portraits.js'
 import { icon } from './icons.js'
-import { skills, active, dashWindow, castTimes } from './controller.js'
+import { skills, active } from './controller.js'
 import {
   devices,
   practice,
@@ -109,7 +109,6 @@ const hudTemplate = `
   <div class="tools">
    ${btn('sound', 'sound', '静音')}${btn('settings', 'settings', '偏好设置')}${btn('full', 'expand', '全屏')}${btn('pause', 'pause', '暂停')}
   </div>
-  <div id="windHint" hidden></div>
   <div class="center">
     <svg id="brackets" viewBox="0 0 120 90" fill="none" aria-hidden="true"><path d="M53 3H34L4 17V73L34 87H53M67 3H86L116 17V73L86 87H67" stroke="white" stroke-width="1.6"/><circle cx="60" cy="45" r="1.35" fill="var(--cross)"/></svg>
     <div id="crosshair" class="reticle">${cross}</div>
@@ -125,7 +124,7 @@ const hudTemplate = `
       ${skills
         .map(
           ({ key, icon: ico, name }, i) =>
-            `<button title="${name}" aria-label="${name}" data-ability="${i}">${icon(ico)}<i></i><em></em><small>${key}</small></button>`,
+            `<button aria-label="${name}" data-ability="${i}">${icon(ico)}${key === 'X' ? '<em id="bladeCount"></em>' : ''}<small>${key}</small></button>`,
         )
         .join('')}
     </div>
@@ -272,8 +271,7 @@ export function createHUD(settings) {
       sub = 'F2　/　JETT'
       body = `<div class="jettHead">${portrait()}<b>决斗者</b><span>被动 · 漂移　空中按住空格缓降</span></div>
       <div class="skillList">${skills.map(({ key, icon: ico, name, detail }) => `<div>${icon(ico)}<kbd>${key}</kbd><b>${name}</b><span>${detail}</span></div>`).join('')}</div>
-      ${row('技能自动补充', options('autoSkills', ['关闭', '开启']))}
-      <p>每轮开始时技能全满。开启自动补充后，技能消耗后 4 秒自动恢复。关闭时，飓刃耗尽后需击破 8 靶重新充能。按 T 返回控制台。</p>
+      <p>靶场技能不限次数。Q 和 E 可同时按，也可按任意顺序衔接。</p>
       <footer>${call('loadout', '更换装备')}${call('back', '返回靶场', true)}</footer>`
     } else if (panel === 'loadout') {
       title = '装备选择'
@@ -403,76 +401,17 @@ export function createHUD(settings) {
     slotTimer = setTimeout(() => $('slots').classList.remove('visible'), 1600)
   }
   const icons = [...document.querySelectorAll('.belt button')]
+  const bladeCount = $('bladeCount')
   function live(state, prompt, error, motion, score) {
     setText($('prompt'), prompt)
     if (settings.graph) {
       setText($('moveState'), motion.stability)
       setText($('moveSpeed'), motion.velocity.toFixed(2) + ' m/s')
     }
-    const wind = state.wind
-    const priming = wind > dashWindow
-    const dash = state.dash > 0
-    const label = $('windHint')
-    const loading = state.armed && motion.summon < 1
-    const channel = state.guiding || state.drift
-    label.hidden = !(wind || channel || dash || loading)
-    if (!label.hidden) {
-      const ready = wind > 0 && !priming
-      label.classList.toggle('charged', ready)
-      label.classList.toggle('moving', !wind && !loading)
-      let text = state.guiding ? '瞬云引导中' : '漂移'
-      let progress = 1
-      if (wind > 0) {
-        const seconds = priming ? wind - dashWindow : wind
-        progress = priming ? 1 - seconds / castTimes.prime : seconds / dashWindow
-        text =
-          (priming ? '逐风准备中' : '再按 E 冲刺') +
-          '　' +
-          (Math.ceil(seconds * 10 - 1e-8) / 10).toFixed(1) +
-          ' s'
-      } else if (dash) text = '逐风'
-      else if (loading) {
-        text = '飓刃'
-        progress = motion.summon
-      }
-      setText(label, text)
-      label.style.setProperty('--time', 100 * progress + '%')
-    }
     const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
     $('crosshair').style.setProperty('--bloom', gap + 'px')
-    for (let i = 0; i < icons.length; i++) {
-      const button = icons[i]
-      const left = state.timers[i]
-      const count = state.charges[i]
-      const ratio =
-        i === 0
-          ? count / 2
-          : i === 3
-            ? state.blades
-              ? state.blades / 5
-              : count / 8
-            : i === 2
-              ? wind
-                ? Math.min(1, wind / dashWindow)
-                : count || state.kills / 2
-              : count
-      button.style.setProperty('--ready', Math.round(100 * ratio) + '%')
-      button.classList.toggle('spent', !count && !(i === 2 && wind) && !(i === 3 && state.blades))
-      button.classList.toggle('active', active(state, i))
-      if (i === 3) button.classList.toggle('loaded', state.blades > 0)
-      setText(
-        button.querySelector('em'),
-        i === 3 && state.blades
-          ? state.blades
-          : settings.autoSkills && left && !count
-            ? Math.ceil(left)
-            : i === 2 && !count && !wind
-              ? state.kills + '/2'
-              : i === 3 && count < 8
-                ? count + '/8'
-                : '',
-      )
-    }
+    for (let i = 0; i < icons.length; i++) icons[i].classList.toggle('active', active(state, i))
+    setText(bladeCount, state.blades || '')
     setText($('countWin'), score.kills)
     setText(
       $('countLoss'),
@@ -511,13 +450,8 @@ export function createHUD(settings) {
       setText($('energy'), 100)
 
       setText($('prompt'), '')
-      $('windHint').hidden = true
-
-      for (let i = 0; i < icons.length; i++) {
-        icons[i].classList.remove('spent', 'active')
-        icons[i].style.setProperty('--ready', '100%')
-        setText(icons[i].querySelector('em'), '')
-      }
+      for (const button of icons) button.classList.remove('active')
+      setText(bladeCount, '')
     }
   }
   function fullscreen() {

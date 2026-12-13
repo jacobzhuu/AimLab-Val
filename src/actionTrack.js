@@ -1,4 +1,4 @@
-import { castTimes } from './controller.js'
+import { castTimes, dashDuration } from './controller.js'
 import { devices } from './training.js'
 
 // The clock advances with gameplay. Recovery can be interrupted after
@@ -121,7 +121,6 @@ const durations = {
   cloud: castTimes.cloudCommit + castTimes.cloudReturn,
   lift: castTimes.lift,
   dash: castTimes.dash,
-  prime: 0.24,
   storm: castTimes.storm,
 }
 export function resetCasting(m) {
@@ -131,7 +130,8 @@ export function resetCasting(m) {
     castProgress: 0,
     castDuration: 0,
     summon: 0,
-    primeTime: -1,
+    liftTime: -1,
+    dashTime: -1,
     cloudSteering: false,
     cloudDelay: 0,
     queuedSkill: null,
@@ -141,7 +141,9 @@ export function resetCasting(m) {
     dashZ: 1,
     glide: 0,
     surge: 0,
-    primed: 0,
+    stormRecover: 0.38,
+    stormCarry: 0.38,
+    stormChain: false,
     volley: 0,
     volleyProgress: 1,
     volleyCount: 0,
@@ -153,7 +155,15 @@ export function resetCasting(m) {
   })
 }
 export function startCasting(m, kind, right, forward, resume) {
-  if (kind === 'prime' && m.castKind) return
+  m.stormRecover = m.stormCarry = 0.38
+  m.stormChain = false
+  if (kind === 'lift') {
+    m.liftTime = 0
+    // Preserve the directional hand sweep when the two keys arrive in
+    // reverse order. The second gesture has its own wind timeline.
+    if (m.castKind === 'dash' && m.dashTime >= 0 && !m.dashStopped) return
+  }
+  if (kind === 'dash') m.dashTime = 0
   m.cloudSteering = false
   m.castKind = kind
   m.castTime = m.castProgress = 0
@@ -170,8 +180,9 @@ export function startCasting(m, kind, right, forward, resume) {
     m.dashZ = n > 0.01 ? forward / n : 1
   }
 }
-export function advanceCasting(m, dt, skill, readyWindow) {
-  m.primeTime = skill.wind > 0 ? castTimes.prime + readyWindow - skill.wind : -1
+export function advanceCasting(m, dt, skill) {
+  if (m.liftTime >= 0) m.liftTime = skill.lift ? castTimes.lift - skill.lift : -1
+  if (m.dashTime >= 0) m.dashTime = skill.dash ? dashDuration - skill.dash : -1
   m.cloudSteering = !!skill.guiding && m.castKind === 'cloud'
   if (m.castKind) {
     if (m.cloudSteering) m.castTime = castTimes.cloudCommit
@@ -191,7 +202,13 @@ export function advanceCasting(m, dt, skill, readyWindow) {
     if (m.summon >= 1 - 1e-9) m.summon = 1
   }
   m.returnPulse = Math.max(0, m.returnPulse - dt / 0.27)
-  m.volleyProgress = Math.min(1, m.volleyProgress + dt / (m.volleyAll ? castTimes.burst : castTimes.single))
+  const duration = m.volleyAll ? castTimes.burst : castTimes.single
+  // Only the fraction after release advances recovery, including on a
+  // low-rate frame that crosses both animation segments.
+  const remaining = (1 - m.volleyProgress) * duration
+  const recovery = m.volleyCount ? Math.max(0, dt - remaining) : (m.stormRecover ?? 0.38) + dt
+  m.stormRecover = recovery < 1e-9 ? 0 : Math.min(0.38, recovery)
+  m.volleyProgress = Math.min(1, m.volleyProgress + dt / duration)
   if (m.volleyProgress >= 1 - 1e-9) m.volleyProgress = 1
   m.volley = Math.sin(m.volleyProgress * Math.PI)
   if (m.volleyProgress === 1) {
@@ -206,5 +223,4 @@ export function advanceCasting(m, dt, skill, readyWindow) {
   }
   m.glide = approach(m.glide, skill.drift ? 1 : 0, 14)
   m.surge = approach(m.surge, skill.dash ? 1 : 0, skill.dash ? 38 : 19)
-  m.primed = approach(m.primed, skill.wind > 0 && skill.wind <= readyWindow ? 1 : 0, 18)
 }

@@ -328,7 +328,7 @@ kbd {
 #go:hover {
   color: white;
 }
-[data-phase='playing'] #go {
+[data-phase='playing'] #hud .range-info .shortcut {
   display: none;
 }
 .score {
@@ -563,22 +563,16 @@ kbd {
   gap: 1em;
 }
 .belt button {
-  display: flex;
+  position: relative;
   flex-direction: column;
-  width: 4.9em;
-  gap: 0.25em;
-}
-.belt i {
-  display: block;
-  width: 88%;
-  height: 0.53em;
-  background: linear-gradient(90deg, #64edd0 46%, #36524e 46% 52%, #64edd0 52%);
-  clip-path: polygon(0 0, 100% 0, 87% 100%, 13% 100%);
+  width: 4.75em;
+  min-height: 4em;
+  gap: 0.4em;
 }
 .belt svg {
-  height: 2.18em;
-  width: 2.18em;
-  stroke-width: 2.4;
+  width: 2.12em;
+  height: 2.12em;
+  stroke-width: 2.8;
 }
 .belt button:hover {
   color: var(--gold);
@@ -1102,6 +1096,7 @@ footer {
   }
   #hud .belt button {
     min-width: 40px;
+    min-height: max(40px, 4em);
   }
   [data-phase='playing'] .touchcontrols {
     display: block;
@@ -1396,26 +1391,6 @@ footer {
 .ammo small {
   font-size: 0.51em;
 }
-.belt button {
-  width: 4.6em;
-  gap: 0.22em;
-}
-.belt svg {
-  width: 2.12em;
-  height: 2.12em;
-  stroke-width: 2.8;
-}
-.belt i {
-  height: 0.42em;
-  width: 99%;
-  background: linear-gradient(90deg, #64edd0 var(--ready, 100%), #c9d8da63 var(--ready, 100%));
-}
-.belt .spent {
-  color: #d2dede8a;
-}
-.belt .spent small {
-  color: white;
-}
 .belt .active {
   color: var(--gold);
   filter: drop-shadow(0 0 6px #71fbde);
@@ -1666,9 +1641,6 @@ footer {
 .coral {
   gap: 4.1vw;
 }
-.belt button {
-  width: 4.75em;
-}
 #hud .range-info .shortcut:not(#go) {
   margin-top: 2.6em;
 }
@@ -1808,54 +1780,6 @@ footer {
 .loadout button small {
   margin-top: 4px;
 }
-#windHint {
-  position: absolute;
-  left: 50%;
-  top: 71%;
-  transform: translateX(-50%);
-  min-width: 13.75em;
-  padding: 0.43em 1.45em 0.7em;
-  text-align: center;
-  background: linear-gradient(90deg, transparent, #102a38db 15% 85%, transparent);
-  color: #e6eff4;
-  font-weight: 600;
-  font-size: clamp(12px, 1.55vh, 18px);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.09em;
-  text-shadow: 0 1px 3px #002338;
-}
-#windHint:before,
-#windHint:after {
-  content: '';
-  position: absolute;
-  inset: auto 1.12em 0.22em;
-  height: 3px;
-  transform: skewX(-30deg);
-  background: #92aeb693;
-}
-#windHint:after {
-  background: #daffff;
-  clip-path: inset(0 calc(100% - var(--time)) 0 0);
-}
-#windHint.charged {
-  color: #e2fff9;
-  background: linear-gradient(90deg, transparent, #082633f5 12% 88%, transparent);
-}
-#windHint.charged:after {
-  background: linear-gradient(90deg, #19c7cb, #81ffee 45%, #c7fffa);
-}
-#windHint.moving {
-  min-width: 7.2em;
-  color: #c6fff8;
-  letter-spacing: 0.24em;
-}
-#windHint.moving:before,
-#windHint.moving:after {
-  display: none;
-}
-.belt button {
-  position: relative;
-}
 .belt em {
   position: absolute;
   top: -6px;
@@ -1868,16 +1792,6 @@ footer {
 }
 .belt em:empty {
   display: none;
-}
-.belt button:first-child i {
-  mask-image: linear-gradient(90deg, #000 48%, transparent 48% 52%, #000 52%);
-}
-.belt button:last-child i {
-  mask-image: repeating-linear-gradient(90deg, #000 0 10%, transparent 10% 12.5%);
-}
-.belt button.loaded:last-child i {
-  mask-image: repeating-linear-gradient(90deg, #000 0 17.5%, transparent 17.5% 20%);
-  background: linear-gradient(90deg, #a5fff6 var(--ready, 100%), #c9d8da63 var(--ready, 100%));
 }
 .belt button.active svg {
   animation: skill-in 0.26s ease-out;
@@ -1949,9 +1863,6 @@ footer {
 
 #hud .range-info #gearMenu.shortcut {
   margin-top: 0.55em;
-}
-[data-phase='playing'] #gearMenu {
-  display: none;
 }
 
 #dialog[data-menu='calibration'] .stats {

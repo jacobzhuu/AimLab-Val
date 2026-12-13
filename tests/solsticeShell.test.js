@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  LinearMipmapLinearFilter,
+  NoColorSpace,
+  Vector3,
+} from 'three'
 import { solsticeShell } from '../src/solsticeShell.js'
 
 test('the two enamel halves, gold bands and end faces close without gaps or reversed seams', () => {
@@ -47,4 +53,41 @@ test('the two enamel halves, gold bands and end faces close without gaps or reve
     assert.equal(winding.length, 2, key)
     assert.equal(winding[0], -winding[1], key)
   }
+})
+
+test('mirrored pearl sides share a mipmapped lacquer and the fluting stays on the violet surface', () => {
+  const shell = solsticeShell()
+  const map = shell.lacquer()
+  assert.equal(map.minFilter, LinearMipmapLinearFilter)
+  assert.ok(map.generateMipmaps)
+  assert.equal(map.colorSpace, NoColorSpace)
+  const { data, width, height } = map.image
+  assert.deepEqual(data, shell.lacquer().image.data)
+  const samples = []
+  for (let y = -150; y < -100; y++) {
+    samples.push(-46, y, 50, 46, y, 50, 50, y + 147, -130)
+  }
+  const geometry = new BufferGeometry()
+  const xyz = new Float32BufferAttribute(samples, 3)
+  const uv = new Float32BufferAttribute(new Float32Array(xyz.count * 2), 2)
+  geometry.setAttribute('position', xyz)
+  geometry.setAttribute('uv', uv)
+  shell.project(geometry)
+  const read = (i) => {
+    const x = uv.getX(i) * width,
+      y = uv.getY(i) * height
+    assert.ok(x > 0 && x < width && y > 0 && y < height)
+    return data[4 * (Math.round(y) * width + Math.round(x))]
+  }
+  const enamel = [],
+    fluting = []
+  for (let i = 0; i < xyz.count; i += 3) {
+    assert.equal(uv.getX(i), uv.getX(i + 1))
+    assert.equal(uv.getY(i), uv.getY(i + 1))
+    fluting.push(read(i))
+    enamel.push(read(i + 2))
+  }
+  const contrast = (values) => Math.max(...values) - Math.min(...values)
+  assert.ok(contrast(fluting) > 60)
+  assert.ok(contrast(enamel) < 32)
 })

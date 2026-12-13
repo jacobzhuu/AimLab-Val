@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dashDistance, recover, skillState, trigger } from '../src/controller.js'
+import { castTimes, dashDistance, recover, skillState, trigger } from '../src/controller.js'
 import { locomotion, movePlayer, requestJump } from '../src/locomotion.js'
 import { platforms, stairs } from '../src/layout.js'
 
@@ -81,9 +81,10 @@ test('releasing movement in the air preserves momentum, steering is limited, lan
   assert.ok(start.jumped)
   close(start.speed, 5.4)
   close(body.height, 1.156)
-  close(move(0.1, { right: -1 }).speed, 4.7)
+  const braking = move(0.1, { right: -1 })
+  assert.ok(body.vx > 0 && braking.speed < 2)
   const contact = move(0.24)
-  assert.ok(contact.landed && body.grounded && contact.speed < 4.7)
+  assert.ok(contact.landed && body.grounded && contact.speed < braking.speed)
   close(body.height, 0)
   close(move(0.1).speed, 0)
 })
@@ -120,9 +121,9 @@ test('glide caps the descent and does not cause an automatic jump', () => {
   requestJump(body)
   assert.equal(move(0.32, { glide: true }).drifting, false)
   assert.equal(move(0.3, { glide: true }).drifting, true)
-  close(body.dy, -2.35)
+  close(body.dy, -1.65)
   move(0.05)
-  close(body.dy, -3.35)
+  close(body.dy, -2.65)
   const result = move(0.8, { glide: true })
   assert.ok(result.landed && body.grounded && !result.drifting && !result.jumped)
 })
@@ -196,22 +197,19 @@ test('a brief grace period after leaving a ledge allows one takeoff', () => {
 
 test('a dash stops at walls, uses its exact travel budget in the open and can overlap lift', () => {
   const open = setup()
-  open.skill.wind = 1
   trigger(open.skill, 2, 1, 0)
   open.move(0.28)
   open.move(0.22)
   close(open.position.x, dashDistance)
   const blocked = setup()
-  blocked.skill.wind = 1
   trigger(blocked.skill, 2, 0, -1)
   blocked.move(0.46)
   close(blocked.position.z, 9.37)
   const both = setup()
   trigger(both.skill, 1)
-  both.skill.wind = 1
   trigger(both.skill, 2, 1, 0)
-  both.move(0.43)
-  both.move(0.18)
+  both.move(castTimes.lift - 0.11)
+  both.move(0.12)
   close(both.position.x, dashDistance)
   close(both.body.height, 5 - 10 * 0.01 ** 2)
   close(both.body.dy, -0.2)
@@ -229,5 +227,169 @@ test('touchdown exposes the exact remainder for the accuracy and landing animati
     } while (!result.landed && elapsed < 1)
     assert.ok(result.landed)
     close(elapsed - result.sinceLanding, 0.68)
+  }
+})
+
+test('walk has a controlled start and stop, including diagonal input', () => {
+  const speed = 5.4 * 0.52
+  const keys = { right: 1, forward: 1, walk: true, maxSpeed: speed }
+  const { move, body } = setup()
+  const starting = move(0.05, keys)
+  assert.ok(starting.speed > 1.7 && starting.speed < 2.1)
+  close(move(0.04, keys).speed, speed)
+  close(body.vx, -body.vz)
+  assert.ok(move(0.04, { walk: true }).speed > 0)
+  close(move(0.04, { walk: true }).speed, 0)
+})
+
+test('a rotating jump can clear the corner and return before landing', () => {
+  for (const fps of [20, 30, 60, 144, 240]) {
+    for (const sign of [-1, 1]) {
+      const { body, position, move } = setup(0, 14)
+      move(0.2, forward)
+      const start = position.z
+      requestJump(body)
+      let nearest = start
+      for (let i = 1; i <= fps / 2; i++) {
+        const yaw = sign * Math.PI * ((i * 2) / fps)
+        const step = move(1 / fps, { forward: 1, yaw })
+        nearest = Math.min(nearest, position.z)
+        assert.ok(step.speed <= 5.4 + 1e-8)
+      }
+      assert.ok(!body.grounded && body.vz > 5)
+      assert.ok(nearest < start - 0.8)
+      assert.ok(-sign * position.x > 1.7)
+      move(0.16, { forward: 1, yaw: sign * Math.PI })
+      assert.ok(position.z > start + 0.8 && !body.grounded)
+    }
+  }
+})
+
+test('opposite strafe reverses in flight and rotating without input retains world momentum', () => {
+  const { body, position, move } = setup()
+  move(0.2, run)
+  const origin = position.x
+  requestJump(body)
+  move(0.11, { yaw: Math.PI / 2 })
+  close(body.vx, 5.4)
+  close(position.z, 13)
+  move(0.31, { right: -1 })
+  close(body.vx, -5.4)
+  move(0.24, { right: -1 })
+  assert.ok(position.x < origin && !body.grounded)
+})
+
+test('tucking lifts the feet onto a real crate, with no change to the airborne eye or horizontal speed', () => {
+  for (const fps of [20, 30, 60, 144, 240]) {
+    for (const ducking of [true, false]) {
+      const { body, position, move } = setup(8.25, 14.15)
+      body.vz = 5.4
+      requestJump(body)
+      const hold = (seconds, input) => {
+        let step
+        while (seconds > 1e-10) {
+          const dt = Math.min(1 / fps, seconds)
+          step = move(dt, input)
+          seconds -= dt
+        }
+        return step
+      }
+      hold(0.145, { forward: -1 })
+      const input = { ducking, maxSpeed: 5.4 * (ducking ? 0.34 : 1), airSpeed: 5.4 }
+      const apex = hold(0.195, { ...input, forward: -1 })
+      close(apex.eyeHeight, 1.66 + 1.156)
+      close(body.height, 1.156 + (ducking ? 0.58 : 0))
+      if (ducking) close(apex.speed, 5.4)
+      const grounded = hold(0.45, input)
+      assert.ok(body.grounded)
+      close(body.height, ducking ? 1.56 : 0)
+      close(grounded.eyeHeight, ducking ? 1.56 + 1.08 : 1.66)
+      if (ducking) {
+        assert.ok(Math.abs(position.z - 16.91) < 0.5)
+        close(move(0.2).eyeHeight, 1.56 + 1.66)
+      }
+    }
+  }
+})
+
+test('extending on a ledge cannot clip into the crate or pump the player upwards', () => {
+  const { body, move } = setup(8.25, 14.15)
+  body.vz = 5.4
+  requestJump(body)
+  move(0.12, { forward: -1 })
+  move(0.22, { forward: -1, ducking: true })
+  close(body.floor, 1.56)
+  for (let frame = 0; frame < 50; frame++) {
+    const result = move(1 / 120)
+    assert.ok(body.height >= 1.56 && body.height <= 1.736 + 1e-9)
+    assert.ok(result.eyeHeight <= 1.56 + 1.66)
+  }
+  close(body.height, 1.56)
+  assert.ok(body.grounded)
+  const free = setup()
+  requestJump(free.body)
+  for (let i = 1; i <= 76; i++) {
+    const t = i / 120
+    const step = free.move(1 / 120, { ducking: i > 1 && i % 10 < 5 })
+    close(step.eyeHeight, 1.66 + 6.8 * t - 10 * t * t)
+    assert.ok(free.body.height <= 1.736 + 1e-9)
+  }
+})
+
+test('both skill orders can clear the spawn desk without exceeding the horizontal budget', () => {
+  for (const fps of [20, 30, 60, 144, 240]) {
+    for (const delay of [-0.08, -0.015, 0, 0.013, 0.04, 0.1]) {
+      const { body, skill, position, move } = setup(0, 10.34)
+      let resumed = 0
+      function advance(duration) {
+        while (duration > 1e-10) {
+          const dt = Math.min(duration, 1 / fps)
+          if (move(dt).dashResumed) resumed++
+          if (position.z < 9.37 && position.z > 7.19) assert.ok(body.height >= 1.14)
+          duration -= dt
+        }
+      }
+      trigger(skill, delay < 0 ? 1 : 2)
+      advance(Math.abs(delay))
+      trigger(skill, delay < 0 ? 2 : 1)
+      advance(castTimes.lift)
+      close(position.z, 10.34 - dashDistance)
+      assert.ok(body.height > 4.8)
+      assert.equal(resumed, delay > 0.02 ? 1 : 0)
+      assert.equal(skill.dash, 0)
+    }
+  }
+})
+
+test('late lift and full-height obstructions never bank dash distance', () => {
+  for (const [z, delay, end] of [
+    [10.34, 0.101, 9.37],
+    [-5, 0, -6.21],
+  ]) {
+    const { body, skill, position, move } = setup(3, z)
+    trigger(skill, 2)
+    move(delay)
+    trigger(skill, 1)
+    move(castTimes.lift)
+    close(position.z, end)
+    close(body.height, 5)
+    assert.equal(skill.dash, 0)
+    assert.equal(body.blockedDash, null)
+  }
+})
+
+test('diagonal dash retains its heading while waiting for lift above the desk', () => {
+  for (const side of [-1, 1]) {
+    for (const delay of [0, 0.075]) {
+      const { position, move, skill } = setup(0, 10.34)
+      trigger(skill, 2, side, -1)
+      move(delay)
+      trigger(skill, 1)
+      for (let i = 0; i < 70; i++) {
+        move(1 / 120)
+        close(side * position.x, 10.34 - position.z)
+      }
+      close(side * position.x, dashDistance / Math.SQRT2)
+    }
   }
 })

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from 'three'
 import { advanceCasting, resetCasting, startCasting } from '../src/actionTrack.js'
-import { castTimes, dashDuration, dashWindow, recover, skillState, trigger } from '../src/controller.js'
+import { dashDuration, dashStep, recover, skillState, trigger } from '../src/controller.js'
 import { createGust } from '../src/gust.js'
 
 test('wind uses one recycled transparent batch and releases its draw when the ability ends', () => {
@@ -15,14 +15,12 @@ test('wind uses one recycled transparent batch and releases its draw when the ab
   const geometry = batch.geometry
   const { position, style } = geometry.attributes
   for (const state of [
-    { castKind: 'prime' },
-    { primed: 1 },
     { castKind: 'dash', dashX: -1, dashZ: 0 },
     { castKind: 'lift' },
     { glide: 1 },
     { castKind: 'storm' },
     { volley: 1, volleyAll: true, volleyCount: 5, volleyProgress: 0.45 },
-    { castKind: 'lift', primed: 1, glide: 0.9, surge: 0.4, volley: 1, volleyAll: true },
+    { castKind: 'lift', glide: 0.9, surge: 0.4, volley: 1, volleyAll: true },
   ]) {
     gust.update(2, { castProgress: 0.39, castTime: 0.23, ...state })
     assert.equal(scene.children.length, 1)
@@ -68,44 +66,29 @@ test('dash flow tracks camera-relative direction while the single release follow
   gust.dispose()
 })
 
-test('wind-up continues when the hands change casts and fades after the ready window', () => {
+test('E and Q render their own ribbons even while the other gesture owns the hands', () => {
   const scene = new Scene()
   const gust = createGust(scene)
   const [batch] = scene.children
-  const { position, style } = batch.geometry.attributes
-  const skill = skillState()
-  const m = {}
-  resetCasting(m)
-  startCasting(m, trigger(skill, 2))
-  let time = 0
-  const draw = (dt) => {
-    recover(skill, dt)
-    advanceCasting(m, dt, skill, dashWindow)
-    time += dt
-    gust.update(time, m)
-    const n = position.data.updateRanges[0].count / position.data.stride
-    let innerX = 1
-    let peak = 0
-    for (let i = 0; i < n; i++) {
-      innerX = Math.min(innerX, Math.abs(position.getX(i)))
-      peak = Math.max(peak, style.getY(i))
-    }
-    return { innerX, peak }
+  for (const order of [[1, 2], [2, 1]]) {
+    const skill = skillState()
+    const m = {}
+    resetCasting(m)
+    for (const index of order) startCasting(m, trigger(skill, index, -1, 0), -1, 0)
+    dashStep(skill, 0.13)
+    recover(skill, 0.13)
+    advanceCasting(m, 0.13, skill)
+    gust.update(0.13, m)
+    const combined = batch.geometry.drawRange.count
+    gust.update(0.13, { ...m, liftTime: -1 })
+    assert.ok(combined > batch.geometry.drawRange.count)
+    assert.ok(batch.visible)
+    dashStep(skill, 0.5)
+    recover(skill, 0.5)
+    advanceCasting(m, 0.5, skill)
+    gust.update(0.63, m)
+    assert.ok(!batch.visible)
   }
-  const opening = draw(0.16)
-  assert.ok(opening.innerX < 0.82)
-  startCasting(m, trigger(skill, 0))
-  const waiting = draw(0.22)
-  assert.equal(m.castKind, 'cloud')
-  assert.ok(batch.visible && waiting.peak < opening.peak)
-  const edge = draw(0.4)
-  assert.equal(m.castKind, '')
-  assert.equal(m.primed, 0)
-  assert.ok(batch.visible && edge.innerX > 0.85)
-  const ready = draw(castTimes.prime - time + 0.045)
-  assert.ok(ready.peak > edge.peak)
-  draw(dashWindow + 0.5)
-  assert.ok(!batch.visible)
   gust.dispose()
 })
 

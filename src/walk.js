@@ -14,8 +14,18 @@ const blocks = []
 function block(x1, x2, z1, z2, min = -Infinity, max = Infinity) {
   blocks.push([x1 - r, x2 + r, z1 - r, z2 + r, min, max])
 }
-for (const [x, z, w, h, top] of crates)
-  block(x - w / 2, x + w / 2, z - w * 0.42 - 0.16, z + w * 0.42 + 0.16, -Infinity, Math.max(3.25, h + top))
+// Bounds follow the lower and upper boxes in arena.js. The upper box leaves
+// a small lip on each side. A single box has no fifth field in the layout.
+const crateTops = []
+function crateLayer(x, z, w, height) {
+  const dx = w / 2 + r,
+    dz = w * 0.42 + 0.16 + r
+  crateTops.push([x - dx, x + dx, z - dz, z + dz, height])
+}
+for (const [x, z, w, h, top] of crates) {
+  crateLayer(x, z, w, h)
+  if (top) crateLayer(x, z, w * 0.79, h + top)
+}
 block(-1.88, 1.88, 26.4, 26.69) // The standalone terrace display.
 block(-13.3, -11.1, -6.86, -5.69)
 for (const x of [-17.9, -9.9, 0, 9.9, 17.9]) block(x - 0.62, x + 0.62, -6.9, -5.94)
@@ -71,6 +81,9 @@ export function floorStep(x, z, oldX, oldZ, feet, roam, obstacles = lanes) {
   for (const [x1, x2, z1, z2, min, max] of blocks) {
     if (feet >= min && feet < max) slide(x1, x2, z1, z2)
   }
+  for (const [x1, x2, z1, z2, h] of crateTops) {
+    if (feet < h - 1e-9) slide(x1, x2, z1, z2)
+  }
   // The two open side aisles bypass the waist-high divider.
   const near = 7.19,
     far = 9.37
@@ -78,6 +91,11 @@ export function floorStep(x, z, oldX, oldZ, feet, roam, obstacles = lanes) {
   let floor = stairFloor(u, v, feet)
   if (Math.abs(u) < 12.85 && v > near && v < far) {
     floor = Math.abs(u) < 1.74 ? 1.14 : Math.abs(u) < 2.35 || Math.abs(u) > 8.68 ? 0.79 : 0.98
+  }
+  // Adjacent crates can overlap within the player's radius. Resolve the
+  // highest supporting deck only after the side collisions have settled.
+  for (const [x1, x2, z1, z2, h] of crateTops) {
+    if (u > x1 && u < x2 && v > z1 && v < z2) floor = Math.max(floor, h)
   }
   if (v > yard.wall) {
     for (const [px, pz, w, d, h] of platforms) {
@@ -116,5 +134,6 @@ export function surfaceAt(x, z) {
     }
   }
   const wood = u >= a.landing && v >= a.back && (v <= a.front || (u >= a.end && v <= a.balcony))
-  return { surface: wood ? 'wood' : v > 7.5 ? 'tile' : 'stone', outdoor: false }
+  const onCrate = crateTops.some(([x1, x2, z1, z2]) => u > x1 && u < x2 && v > z1 && v < z2)
+  return { surface: wood || onCrate ? 'wood' : v > 7.5 ? 'tile' : 'stone', outdoor: false }
 }

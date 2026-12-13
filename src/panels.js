@@ -139,7 +139,7 @@ function drawDesk(desk, practicing, running, settings, hover) {
   desk.map.needsUpdate = true
 }
 
-export function createPanels(scene, y, z) {
+export function createPanels(scene, y, z, boardScale = 1) {
   function display(x, y, z, w, h, pitch, width, height) {
     const canvas = document.createElement('canvas')
     canvas.width = width
@@ -153,7 +153,7 @@ export function createPanels(scene, y, z) {
     scene.add(mesh)
     return { map, mesh, g: canvas.getContext('2d'), width, height }
   }
-  const board = display(0, y, z, 5.06, 1.28, 0, 1280, 324)
+  const board = display(0, y, z, 5.06 * boardScale, 1.28 * boardScale, 0, 1280, 324)
   const desk = display(0.046, 0.588, 8.028, 1.88, 0.736, -0.218, 1024, 400)
   let lastBoard = ''
   let lastDesk = ''

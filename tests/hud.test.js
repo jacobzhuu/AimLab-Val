@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHUD } from '../src/hud.js'
+import { skillState, skills } from '../src/controller.js'
+import { defaults, session } from '../src/training.js'
+
+// Only register elements declared by the HUD, so accidental writes to a removed
+// overlay still fail here as they would in a browser.
+function fixture(t) {
+  function element() {
+    const classes = new Set()
+    return {
+      children: [],
+      textContent: '',
+      dataset: {},
+      style: { setProperty() {} },
+      setAttribute() {},
+      focus() {},
+      classList: {
+        toggle: (name, enabled) => (enabled ? classes.add(name) : classes.delete(name)),
+        remove: (name) => classes.delete(name),
+        contains: (name) => classes.has(name),
+      },
+    }
+  }
+  const nodes = { app: element(), back: element() }
+  const buttons = []
+  nodes.app.insertAdjacentHTML = (_, html) => {
+    nodes.app.innerHTML = html
+    for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) nodes[id] = element()
+    for (const [, index] of html.matchAll(/ data-ability="(\d+)"/g)) buttons[index] = element()
+  }
+  const previous = globalThis.document
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document
+    else globalThis.document = previous
+  })
+  globalThis.document = {
+    getElementById: (id) => nodes[id],
+    querySelectorAll: (selector) => (selector === '.belt button' ? buttons : []),
+    addEventListener() {},
+  }
+  return { hud: createHUD(defaults), nodes, buttons, score: session('free') }
+}
+
+test('skill feedback uses icons and the blade count without a central hint or cooldown bars', (t) => {
+  const { hud, nodes, buttons, score } = fixture(t)
+  assert.equal(buttons.length, 4)
+  assert.equal(nodes.windHint, undefined)
+  const belt = nodes.app.innerHTML.match(/<div class="belt">([\s\S]+?)<\/div>/)[1]
+  assert.doesNotMatch(belt, /<i>|progress|timer/)
+  for (const { key } of skills) assert.ok(belt.includes(`<small>${key}</small>`))
+
+  nodes.app.dataset.phase = 'playing'
+  const state = skillState()
+  function frame(values) {
+    Object.assign(state, values)
+    hud.live(state, '', 0, { summon: 0.5 }, score)
+    hud.update(score, state)
+    assert.equal(nodes.prompt.textContent, '')
+    assert.equal(nodes.toast.textContent, '')
+    return buttons.map((button) => button.classList.contains('active'))
+  }
+  assert.deepEqual(frame({ guiding: true }), [true, false, false, false])
+  assert.deepEqual(frame({ guiding: false, dash: 0.1, lift: 0.2 }), [false, true, true, false])
+  frame({ dash: 0, lift: 0, drift: true })
+  for (const blades of [5, 4, 5, 2]) {
+    frame({ armed: true, blades })
+    assert.equal(String(nodes.bladeCount.textContent), String(blades))
+    assert.equal(String(nodes.ammo.textContent), String(blades))
+  }
+  frame({ armed: false, blades: 0 })
+  assert.equal(nodes.bladeCount.textContent, '')
+  frame({ armed: true, blades: 5 })
+  nodes.app.dataset.phase = 'lobby'
+  hud.update(score, state)
+  assert.ok(buttons.every((button) => !button.classList.contains('active')))
+  assert.equal(nodes.bladeCount.textContent, '')
+})
+
+test('F2 explains unlimited skills and the combined input without a cooldown switch', (t) => {
+  const { hud, nodes, score } = fixture(t)
+  hud.screen('paused', 'agent', score)
+  const panel = nodes.dialog.innerHTML
+  for (const { name, key } of skills) assert.ok(panel.includes(`<kbd>${key}</kbd><b>${name}</b>`))
+  assert.match(panel, /不限次数/)
+  assert.match(panel, /Q 和 E/)
+  assert.doesNotMatch(panel, /data-setting|自动补充|充能|冷却|倒计时/)
+})

@@ -1,33 +1,31 @@
 // Shared by the game and the deterministic preview. The activation timer,
 // guided projectile and first-person pose must all use the simulation clock.
-import { castTimes, dashWindow, recover, trigger } from './controller.js'
+import { castTimes, recover, trigger } from './controller.js'
 import { advanceCasting, startCasting } from './actionTrack.js'
 
-// A buffered dash remembers the actual input edge. Re-reading held keys
-// at the end of the windup would turn a short strafe into a forward dash.
+// A gesture already committed to releasing an object must complete first.
+// Keep both halves of a Q/E chord, including the direction at the E edge.
 export function deferSkill(state, m, index, right, forward, yaw) {
-  const dash = index === 2 && state.wind > 0
-  if (index === 2 && !dash) return false // preparation is hands-free
-  const primeWait = dash ? Math.max(0, state.wind - dashWindow) : 0
-  if (primeWait > 0.105 + 1e-9) return false
   const lastThrow =
     m.volleyCount && !state.armed
       ? (1 - m.volleyProgress) * (m.volleyAll ? castTimes.burst : castTimes.single)
       : 0
-  const delay = Math.max(primeWait, index === 0 ? 0 : m.cloudDelay, lastThrow)
+  const delay = Math.max(index === 0 ? 0 : m.cloudDelay, lastThrow)
   if (!(delay > 1e-9)) return false
-  if (dash && state.wind <= delay) return true
-  m.queuedSkill = { index, right, forward, yaw, delay, dash }
+  const input = { index, right, forward, yaw }
+  const prior = m.queuedSkill?.inputs
+  const other = (index === 1 || index === 2) && prior?.find((entry) => entry.index === 3 - index)
+  m.queuedSkill = { delay, inputs: other ? [other, input] : [input] }
   return true
 }
 
-export function takeSkill(m, dt) {
+export function takeSkills(m, dt) {
   const request = m.queuedSkill
   if (!request) return
   request.delay -= dt
   if (request.delay > 1e-9) return
   m.queuedSkill = null
-  return request
+  return request.inputs
 }
 
 export function beginSkill(state, m, clouds, index, right, forward, yaw) {
@@ -36,13 +34,11 @@ export function beginSkill(state, m, clouds, index, right, forward, yaw) {
     cos = Math.cos(yaw)
   const kind = trigger(state, index, right * cos - forward * sin, -forward * cos - right * sin, yaw)
   if (!kind) return false
-  if (kind !== 'prime') {
-    state.guiding = false
-    clouds.release()
-    m.volleyCount = 0
-    m.volleyProgress = 1
-    m.volley = 0
-  }
+  state.guiding = false
+  clouds.release()
+  m.volleyCount = 0
+  m.volleyProgress = 1
+  m.volley = 0
   startCasting(m, kind, right, forward, resume)
   if (kind === 'cloud') m.cloudDelay = castTimes.cloudCommit
   if (kind === 'storm') {
@@ -53,6 +49,9 @@ export function beginSkill(state, m, clouds, index, right, forward, yaw) {
 }
 
 export function startVolley(state, m, all) {
+  m.stormCarry = m.stormRecover ?? 0.38
+  m.stormChain = m.volleyCount > 0 || m.stormCarry < 0.23
+  m.stormRecover = 0
   m.volleyProgress = 0
   m.volleyCount = state.blades
   m.volleySide = -m.volleySide
@@ -62,13 +61,11 @@ export function startVolley(state, m, all) {
 
 // 'movePlayer' owns the displacement clock. Advance this after movement with
 // the updated camera, splitting the frame at cloudDelay before launching.
-export function advanceSkills(state, m, clouds, dt, held, auto, wasDashing, cue) {
-  const priming = state.wind > dashWindow
+export function advanceSkills(state, m, clouds, dt, held, wasDashing, cue) {
   const steer = held && m.castKind === 'cloud'
   state.guiding = steer && clouds.steering()
-  recover(state, dt, auto)
-  advanceCasting(m, dt, state, dashWindow)
-  if (priming && state.wind > 0 && state.wind <= dashWindow) cue('gustReady')
+  recover(state, dt)
+  advanceCasting(m, dt, state)
   if (wasDashing && !state.dash) cue('windStop', { pan: m.dashX * 0.4 })
   clouds.update(dt, steer)
   if (m.cloudDelay > 0) {

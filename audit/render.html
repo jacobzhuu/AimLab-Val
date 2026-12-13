@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V14 · 动作与声音预览</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>动作与声音预览</title>
 <style>body{margin:0;background:#102029;color:white}#demo{max-width:100%;display:block;}#source{width:1280px;height:720px;position:absolute;left:-4000px}p{position:absolute;top:2px;right:18px;background:#102029ac;padding:6px 14px;font:16px sans-serif}</style>
 <canvas id="source" width="1280" height="720"></canvas>
 <canvas id="demo" width="1280" height="720"></canvas>
@@ -13,7 +13,7 @@ import {projectEquip} from '../src/equipMotion.js'
 
 import {handling,impulse,offsets} from '../src/handling.js'
 const status=document.querySelector('p')
-const frames=new Set([13,18,23,25,30,37,47,57,70,98,162,263,375,440,488,500,515,519,523,526,529,534,540,545,549,570,731,741,750,758,764,780,820,893,938,978,1022,1048,1065,1098,1124,1134,1140,1145,1150,1155,1170,1193,1202,1209,1215,1223,1269,1291,1310,1342,1400,1430,1457,1482,1518,1532,1551,1573,1589,1609,1622,1648,1678])
+const frames=new Set([13,18,23,25,30,37,47,57,70,98,162,263,375,440,488,500,515,519,523,526,529,534,540,545,549,570,731,741,750,758,764,780,820,893,938,978,1020,1022,1048,1065,1080,1098,1124,1134,1140,1145,1150,1155,1170,1173,1193,1202,1209,1215,1223,1269,1291,1310,1342,1400,1430,1457,1482,1518,1532,1540,1551,1573,1589,1609,1622,1636,1648,1678])
 const test=location.search.includes('stills')
 const montage=document.createElement('canvas')
 if(test){
@@ -76,7 +76,7 @@ try{
   const [,n,title,detail]=labels.filter(a=>t>=a[0]).at(-1)
   ctx.fillStyle='rgba(7,20,30,.74)';ctx.fillRect(29,28,300,73)
   ctx.fillStyle='#7af2dc';ctx.fillRect(29,28,3,73)
-  ctx.font='700 17px "Barlow Condensed"';ctx.fillText('RANGE 14     /     '+n,48,53)
+  ctx.font='700 17px "Barlow Condensed"';ctx.fillText('RANGE     /     '+n,48,53)
   ctx.font='600 22px "PingFang SC", sans-serif';ctx.fillStyle='#fff';ctx.fillText(title,48,84)
   const detailX=48+ctx.measureText(title).width+16
   ctx.fillStyle='#e1ecef';ctx.font='15px "PingFang SC", sans-serif';ctx.fillText(detail,detailX,83,266-(detailX-48))

@@ -7,7 +7,7 @@ import {
   resetCasting,
   tideTimings,
 } from './actionTrack.js'
-import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkill } from './skillSequence.js'
+import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from './skillSequence.js'
 import './style.css'
 import { reloadCues, inspectCues } from './gestureCues.js'
 import { projectEquip, inspectDuration } from './equipMotion.js'
@@ -34,7 +34,7 @@ import {
 import { createBoard } from './board.js'
 import { drawMap } from './map.js'
 import { createMarker } from './marker.js'
-import { turnScale, speed, skills, onBreak, expend, dashWindow, skillState } from './controller.js'
+import { turnScale, speed, skills, expend, skillState } from './controller.js'
 import { MathUtils as math } from 'three'
 import { createScene } from './scene.js'
 import { createHUD } from './hud.js'
@@ -61,6 +61,7 @@ const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
     const current =
+      localStorage.getItem('indoor.v16.' + key) ??
       localStorage.getItem('indoor.v15.' + key) ??
       localStorage.getItem('indoor.v14.' + key) ??
       localStorage.getItem('indoor.v13.' + key) ??
@@ -83,7 +84,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v15.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v16.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -218,6 +219,7 @@ async function boot() {
     heavyHeld = false
     measuring = false
     body.jumpBuffer = 0
+    body.blockedDash = null
     clouds.release()
     skillsNow.guiding = motion.cloudSteering = false
     fireHeld = aim = false
@@ -239,11 +241,14 @@ async function boot() {
   function returnDesk() {
     Object.assign(body, locomotion())
     Object.assign(control, handling())
-    skillsNow.dash = skillsNow.lift = 0
+    skillsNow.dash = skillsNow.lift = skillsNow.cloud = 0
     sound.stopAction()
     queuedTap = ''
     if (tide.clip !== 'draw') cancelTrack(tide)
-    if (!motion.volleyCount && (!skillsNow.armed || motion.summon >= 1)) resetCasting(motion)
+    if (!motion.volleyCount && (!skillsNow.armed || motion.summon >= 1)) {
+      resetCasting(motion)
+      skillsNow.lock = 0
+    }
     motion.queuedSkill = null
     heavyHeld = false
     clouds.release()
@@ -348,7 +353,6 @@ async function boot() {
     s.armor = settings.armor
     if (phase === 'paused' && s.error !== settings.error) s.unranked = true
     if (!settings.error) releaseKick(control)
-    if (key === 'autoSkills' && phase === 'paused') s.unranked = true
     motion.left = settings.left
     if (key === 'rawMouse') windowed = false
     setBotColor(['yellow', 'red', 'violet'][settings.outline])
@@ -425,7 +429,7 @@ async function boot() {
         Number(s.armor),
         Number(s.strafe),
         s.error,
-        settings.autoSkills,
+        'instant', // Keep scores separate from the old charge-based trials.
       ].join('.')
       const timed = !!goals[s.mode]
       const value = timed ? s.elapsed : s.kills
@@ -593,34 +597,17 @@ async function boot() {
     const r = buffered?.right ?? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) + stickX
     const f = buffered?.forward ?? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) + stickY
     const direction = buffered?.yaw ?? yaw
-    if (buffered?.dash && !skillsNow.wind) return
     if (deferSkill(skillsNow, motion, i, r, f, direction)) return
     const resume = skillsNow.blades > 0
     const kind = beginSkill(skillsNow, motion, clouds, i, r, f, direction)
-    if (!kind) {
-      if (i === 2 && skillsNow.wind > dashWindow) return
-      if ((i === 3 && skillsNow.armed) || skillsNow.dash || (i === 0 && skillsNow.charges[0])) return
-      if (!settings.autoSkills)
-        hud.toast(
-          [
-            '瞬云已用完',
-            '凌空已用完',
-            '逐风还需击破 ' + (2 - skillsNow.kills) + ' 靶',
-            '飓刃充能 ' + skillsNow.charges[3] + ' / 8',
-          ][i],
-        )
-      return
-    }
-    if (kind !== 'prime') {
-      sound.stopAction()
-      queuedTap = ''
-      motion.equipAge = Infinity
-    }
-    sound.play(kind === 'dash' ? 'wind' : skills[i].sound, {
+    if (!kind) return
+    sound.stopAction()
+    queuedTap = ''
+    motion.equipAge = Infinity
+    sound.play(skills[i].sound, {
       resume,
       pan: kind === 'dash' ? motion.dashX * 0.52 : kind === 'cloud' ? -0.3 * mirror() : 0,
     })
-    if (kind === 'prime') return
     // A quick cast interrupts the previous equip/reload pose. The
     // activation and return clocks now control when input is available.
     swapTime = motion.swap = s.reload = motion.reload = 0
@@ -688,7 +675,7 @@ async function boot() {
         fireHeld ||
         control.time < control.duration ||
         skillsNow.dash ||
-        skillsNow.wind ||
+        skillsNow.lift ||
         !body.grounded ||
         control.velocity > 0.1
       )
@@ -1069,13 +1056,21 @@ async function boot() {
     sound.play(result.head ? 'head' : 'hit', { fx })
     if (result.down) {
       sound.play('down', { combo: s.combo, head: result.head, slot: s.slot })
-      onBreak(skillsNow)
     }
     hud.feedback(result, s.combo)
   }
   function pressAction(alt = false) {
     // A short tap just before the end of a draw survives mouse-up. Never
     // queue ordinary inter-shot inputs, or carry a tap into another slot.
+    if (skillsNow.armed) {
+      // Do not lose a very short tap near the end of a summon or single
+      // throw. Only one pending action can be held and switching clears it.
+      const wait = Math.max(skillsNow.lock, s.cooldown)
+      if (wait > 0 && wait <= 0.065) {
+        queuedTap = alt ? 'alt' : 'primary'
+        return
+      }
+    }
     if (s.slot !== 3 && swapTime > 0 && swapTime <= 0.065 && !skillsNow.lock) {
       if (!s.ammo && !settings.unlimited) return
       queuedTap = alt ? 'alt' : 'primary'
@@ -1324,9 +1319,7 @@ async function boot() {
     )
     const scoped = aim && !s.reload && !swapTime && s.slot === 1 && !skillsNow.armed && !skillsNow.lock
     control.adsProgress = transition(control.adsProgress, scoped, dt, 0.16)
-    control.crouchProgress = transition(control.crouchProgress, ducking, dt, ducking ? 0.16 : 0.19)
     motion.ads = smooth(control.adsProgress)
-    motion.crouch = smooth(control.crouchProgress)
     motion.wind = math.damp(motion.wind, boost ? 1 : 0, boost ? 30 : 22, dt)
     motion.sprint = math.damp(motion.sprint, boost && !aim ? 1 : 0, 11, dt)
 
@@ -1343,13 +1336,22 @@ async function boot() {
         yaw,
         ducking,
         glide: pressed.has('Space'),
+        walk,
         maxSpeed: speed(slot, walk, ducking, scoped),
+        airSpeed: speed(slot, walk, false, scoped),
         roam,
         obstacles: roam ? field.obstacles() : [],
         customMap: !!hud.imported.map,
       },
       dt,
     )
+    control.crouchProgress = body.crouchProgress
+    motion.crouch = result.crouch
+    if (result.dashResumed) {
+      motion.dashTime = 0
+      motion.dashStopped = false
+      sound.play('wind', { pan: motion.dashX * 0.52 })
+    }
     if (result.dashStopped) {
       motion.dashStopped = true
       motion.wind = 0
@@ -1377,7 +1379,7 @@ async function boot() {
     motion.land = Math.max(0, result.landed ? 1 - result.sinceLanding / 0.17 : motion.land - dt / 0.17)
     motion.airborne = math.damp(motion.airborne, body.grounded ? 0 : 1, 15, dt)
     skillsNow.drift = result.drifting
-    p.y = 1.66 + body.height - motion.crouch * 0.58
+    p.y = result.eyeHeight
     surface = surfaceAt(p.x, p.z)
     sound.ambience(true, surface.outdoor, skillsNow.drift)
     if (result.jumped) sound.play('jump')
@@ -1437,14 +1439,13 @@ async function boot() {
       clouds,
       dt,
       pressed.has('KeyC'),
-      settings.autoSkills,
       wasDashing,
       sound.play,
     )
     if (finishing && !motion.volleyCount) beginEquip(s.slot)
     // Trigger at the boundary, without charging this frame to the new dash.
-    const buffered = takeSkill(motion, dt)
-    if (buffered) cast(buffered.index, buffered)
+    const buffered = takeSkills(motion, dt)
+    if (buffered) for (const input of buffered) cast(input.index, input)
     if (s.slot !== 3 && motion.inspect && !aim && !s.reload) {
       const prev = motion.inspect
       motion.inspect += dt / inspectDuration[s.slot]
@@ -1589,6 +1590,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>15</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>16</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

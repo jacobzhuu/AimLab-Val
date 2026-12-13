@@ -299,7 +299,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
   const pair = [buildTide(buildPart), buildTide(buildPart)]
   const sky = branch(parent, 'free pose')
   sky.add(...pair.map((p) => p.node))
-  const skyPose = createSkyKit(sky, buildPart, sweep, fabric)
+  const skyPose = createSkyKit(sky, buildPart, sweep, materials)
   const externals = [branch(parent, 'side import'), branch(sky, 'melee import')]
   const grips = createGrips(sky, pair, buildPart, sweep, materials)
   const gripWinds = grips.group
@@ -332,10 +332,8 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     skyPose(time, m, phase)
     if (blades || dual) poseJewel.reset()
     if (blades) return
-    // The preparation gesture never interrupts normal input. A swirl climbs
-    // the wrists, then moves back down the cuffs during a sustained glide.
-    const charge = m.castKind === 'prime' ? sin(PI * (m.castProgress || 0)) : 0
-    const wind = Math.max(charge, (m.glide || 0) * 0.62, 0.19 * (m.primed || 0))
+    // Only the glide uses the resting cuffs. A dash has its own full pose.
+    const wind = (m.glide || 0) * 0.62
     if (dual) {
       for (const swirl of gripWinds) swirl(time, wind)
       return grips.update(time, m, examine, roll, phase, melee)
@@ -417,9 +415,9 @@ function solsticeGold() {
   const size = 192
   const colors = new Uint8Array(size * size * 4)
   const strip = (x) => Math.exp(-x * x)
-  const base = new T.Color(0x301623),
-    body = new T.Color(0xfec35d),
-    white = new T.Color(0xfff3cb)
+  const base = new T.Color(0x472908),
+    body = new T.Color(0xf3bd46),
+    white = new T.Color(0xffefaa)
   const tone = new T.Color()
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
@@ -428,13 +426,13 @@ function solsticeGold() {
       const sweep = y - 0.32 * x + 0.14 * x * x
       const rim = Math.min(1, x * x + y * y)
       const luster =
-        0.29 +
-        0.27 * y +
+        0.46 +
+        0.23 * y +
         0.61 * strip((sweep - 0.49) / 0.25) -
-        0.46 * strip((sweep + 0.14) / 0.17) +
+        0.37 * strip((sweep + 0.14) / 0.17) +
         0.45 * strip((sweep + 0.48) / 0.11)
       const glint =
-        0.86 * strip((x + 0.46 + 0.22 * y) / 0.091) +
+        0.7 * strip((x + 0.46 + 0.22 * y) / 0.12) +
         0.78 * strip((sweep - 0.64) / 0.055) +
         0.34 * strip((sweep - 0.13) / 0.034) +
         0.79 * strip((x - 0.54 - 0.28 * y) / 0.14) +
@@ -457,17 +455,17 @@ function solsticeGold() {
 // A layered enamel shell with a cut-gem spine. Its finishes are batched
 // separately. The tail is a stack of nested bezels on a sloping mounting face.
 function makeArc(node, buildPart, paint, light) {
-  const carbon = 0x231c39,
-    violet = 0x422d69,
-    violetSteel = 0x675c84,
-    deep = 0x110c26
+  const carbon = 0x242533,
+    violet = 0x553782,
+    violetSteel = 0x504e6a,
+    deep = 0x161825
   const bright = 0xfff8eb,
     gild = 0xffedcb,
-    antique = 0xbd894b
-  paint.specular.setHex(0x504867)
-  paint.shininess = 87
-  paint.color.setScalar(0.98)
+    antique = 0xdeaa52
   const shell = solsticeShell()
+  paint.specular.setHex(0x45455a)
+  paint.shininess = 58
+  paint.map = shell.lacquer()
   // The local z offset increases as the end cap folds down toward the glove.
   function tail(piece, tint, points, z, depth, bevel = 1) {
     const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)))
@@ -493,21 +491,21 @@ function makeArc(node, buildPart, paint, light) {
     [-48, -28],
   ]
   const inlay = [
-    [-26, 30],
-    [26, 30],
-    [25, 4],
-    [12, -30],
-    [0, -41],
-    [-12, -30],
-    [-25, 4],
+    [-22, 30],
+    [22, 30],
+    [22, 6],
+    [14, -32],
+    [0, -44],
+    [-14, -32],
+    [-22, 6],
   ]
   const gem = [
-    [-11, 18],
-    [0, 23],
-    [11, 18],
-    [13, 6],
-    [0, -24],
-    [-13, 6],
+    [-9, 17],
+    [0, 21],
+    [9, 17],
+    [10, 8],
+    [0, -4],
+    [-10, 8],
   ]
   const scale = (loop, f) => loop.map(([x, y]) => [x * f, y * f])
   const enamel = buildPart(node, paint, ({ piece, panel }) => {
@@ -559,9 +557,9 @@ function makeArc(node, buildPart, paint, light) {
     )
     // Dark outer collar and inset, with an unbroken back surface under the jewel.
     tail(piece, carbon, shield, 68, 17, 3)
-    tail(piece, violetSteel, scale(shield, 0.93), 86, 3, 1.2)
-    tail(piece, deep, scale(shield, 0.87), 89, 2)
-    tail(piece, violet, inlay, 92, 2)
+    tail(piece, 0xabaeba, scale(shield, 0.93), 86, 3, 1.2)
+    tail(piece, 0xc8c9cf, scale(shield, 0.87), 89, 2)
+    tail(piece, carbon, inlay, 92, 2)
     tail(piece, deep, scale(inlay, 0.83), 95, 2)
     tail(piece, violetSteel, scale(gem, 1.23), 98, 2)
     tail(piece, 0x4b318e, gem, 101, 2)
@@ -625,29 +623,20 @@ function makeArc(node, buildPart, paint, light) {
         ],
         0.7,
       )
+      // A recessed line divides the two lacquered faces. Its tilted ends
+      // leave room for a reflected stripe as the palm turns over.
       panel(
-        deep,
-        s * 52,
-        4,
+        0x9a9daf,
+        s * 50.5,
+        1.3,
         [
-          [-232, 17],
-          [-182, 29],
-          [-113, 14],
-          [-181, 5],
+          [-269, 25],
+          [-231, 30],
+          [-169, 24],
+          [-184, 12],
+          [-257, 13],
         ],
-        1,
-      )
-      panel(
-        violet,
-        s * 54.3,
-        1.5,
-        [
-          [-210, 17],
-          [-182, 26],
-          [-143, 14],
-          [-181, 8],
-        ],
-        0.5,
+        0.6,
       )
       panel(
         carbon,
@@ -663,45 +652,34 @@ function makeArc(node, buildPart, paint, light) {
         1.7,
       )
       panel(
-        violet,
+        0x34234b,
         42 * s,
         5,
         [
-          [3, -65],
-          [60, -52],
-          [82, -84],
-          [95, -196],
-          [37, -210],
-          [22, -159],
+          [5, -69],
+          [45, -55],
+          [78, -78],
+          [97, -195],
+          [28, -210],
+          [16, -160],
         ],
         2,
       )
       panel(
-        deep,
+        0x7448b7,
         45 * s,
         3,
         [
-          [27, -94],
-          [46, -73],
-          [68, -99],
-          [85, -180],
-          [43, -195],
+          [11, -80],
+          [43, -63],
+          [66, -75],
+          [79, -100],
+          [89, -181],
+          [30, -201],
+          [21, -160],
         ],
-        1,
+        1.8,
       )
-      for (let i = 0; i < 4; i++)
-        panel(
-          violetSteel,
-          47 * s,
-          2,
-          [
-            [40 + i * 5, -127 - i * 17],
-            [49 + i * 5, -117 - i * 17],
-            [67 + i * 5, -114 - i * 17],
-            [51 + i * 5, -128 - i * 17],
-          ],
-          0.5,
-        )
     }
     // The luminous meridian is set into the dark center of the crown.
     panel(
@@ -721,48 +699,37 @@ function makeArc(node, buildPart, paint, light) {
     piece(new T.OctahedronGeometry(1).scale(21, 10, 49), violetSteel, 0, 54, 29)
     piece(new T.OctahedronGeometry(1).scale(15, 9, 37), deep, 0, 57, 30)
   })
-  const { position: shellPos, normal, color: shade } = enamel.geometry.attributes
-  for (let i = 0; i < shellPos.count; i++) {
-    if (shade.getX(i) < 0.19) continue
-    const z = shellPos.getZ(i)
-    const sky = Math.max(0, normal.getY(i))
-    const value = 1.02 + 0.13 * cos(0.035 * z) + 0.16 * sky
-    shade.setXYZ(i, shade.getX(i) * value, shade.getY(i) * value, shade.getZ(i) * (value + 0.04))
-  }
+  shell.project(enamel.geometry)
   const trim = buildPart(node, solsticeGold(), ({ piece, panel }) => {
     shell.bands(piece, true)
     piece(new T.OctahedronGeometry(1).scale(10, 6, 32), bright, 0, 62, 32)
     for (const s of [-1, 1]) {
-      piece(shell.seam(s, 2, 8, 8, 0.85), antique)
-      piece(shell.seam(s, 7, 17, 10, 0.68), bright)
-      piece(shell.seam(s, 1, 14, 2, 1.3), bright)
+      piece(shell.seam(s, 1, 14, 2, 1.6), bright)
       panel(
-        bright,
-        55.8 * s,
-        1,
+        gild,
+        49 * s,
+        8,
         [
-          [-218, 17],
-          [-190, 19],
-          [-182, 31],
-          [-175, 19],
-          [-133, 14],
-          [-175, 13],
-          [-182, 1],
-          [-191, 13],
+          [-208, 48],
+          [-122, 44],
+          [-97, 38],
+          [-187, 34],
+          [-201, 37],
         ],
-        0.6,
+        1.3,
       )
       panel(
-        antique,
-        56.9 * s,
-        1,
+        bright,
+        55.5 * s,
+        4,
         [
-          [-195, 16],
-          [-182, 26],
-          [-168, 16],
-          [-182, 6],
+          [-135, -17],
+          [-119, -19],
+          [-99, -29],
+          [-115, -32],
+          [-132, -27],
         ],
-        0.4,
+        1.3,
       )
       panel(
         bright,
@@ -806,31 +773,35 @@ function makeArc(node, buildPart, paint, light) {
         ],
         1,
       )
+      // The lower decoration is framed separately from the violet fluting.
       panel(
-        gild,
-        s * 48.6,
-        1,
+        bright,
+        s * 48.8,
+        2,
         [
-          [33, -134],
-          [50, -150],
-          [77, -164],
-          [68, -183],
-          [45, -188],
+          [25, -181],
+          [91, -156],
+          [94, -186],
+          [81, -204],
+          [30, -202],
         ],
         1,
       )
       panel(
-        antique,
-        s * 47.8,
-        1,
+        gild,
+        s * 28,
+        3,
         [
-          [33, -92],
-          [42, -100],
-          [77, -159],
-          [70, -158],
-          [57, -140],
+          [-173, -48],
+          [-163, -89],
+          [-133, -111],
+          [-14, -114],
+          [-16, -107],
+          [-129, -102],
+          [-153, -85],
+          [-157, -46],
         ],
-        0.7,
+        1,
       )
       const edge = new T.CatmullRomCurve3([
         new T.Vector3(s * 25, 30, 86),
@@ -842,6 +813,8 @@ function makeArc(node, buildPart, paint, light) {
       piece(new T.TubeGeometry(edge, 20, 1.3, 8), bright)
     }
     tail(piece, antique, scale(inlay, 1.12), 91, 2)
+    tail(piece, gild, [[-12, 1], [12, 1], [14, -21], [0, -46], [-14, -21]], 105, 6, 1.2)
+    piece(new T.OctahedronGeometry(1).scale(14, 23, 7), bright, 0, -23, 117, -0.26)
     tail(piece, bright, scale(gem, 1.13), 99, 2)
     tail(
       piece,
@@ -888,27 +861,14 @@ function makeArc(node, buildPart, paint, light) {
         piece,
         bright,
         [
-          [s * 38, 31],
-          [s * 37, -8],
-          [s * 26, -28],
-          [s * 31, 2],
+          [s * 27, 29],
+          [s * 25, 3],
+          [s * 18, -25],
+          [s * 20, 5],
         ],
-        92,
-        3,
-        0.7,
-      )
-      tail(
-        piece,
-        gild,
-        [
-          [s * 28, -19],
-          [s * 22, -43],
-          [0, -53],
-          [s * 14, -39],
-        ],
-        92,
+        94,
         4,
-        1,
+        0.7,
       )
     }
   })
@@ -935,7 +895,7 @@ function makeArc(node, buildPart, paint, light) {
     const cuts = [0xefe3ff, 0x693bbb, 0x381586, 0xb88cff, 0x4b22b5, 0xe0cfff]
     const ring = (size, depth) =>
       gem.map(([x, y]) => {
-        const h = 4 + (y - 4) * size
+        const h = 10 + (y - 10) * size
         return [x * size, h, depth - 0.28 * h]
       })
     const outer = ring(1, 104),
@@ -950,45 +910,21 @@ function makeArc(node, buildPart, paint, light) {
       const j = (i + 1) % gem.length
       facet(outer[i], inner[i], outer[j], cuts[i])
       facet(outer[j], inner[i], inner[j], cuts[(i + 2) % cuts.length])
-      facet(inner[i], [0, 4, 113], inner[j], cuts[(i + 4) % cuts.length])
+      facet(inner[i], [0, 10, 113], inner[j], cuts[(i + 4) % cuts.length])
     }
     for (const s of [-1, 1]) {
       panel(
-        0xa484ff,
-        s * 58,
-        1.6,
-        [
-          [-191, 16],
-          [-182, 23],
-          [-172, 16],
-          [-182, 9],
-        ],
-        0.75,
-      )
-      panel(
-        0x5124ba,
-        s * 50,
+        0x291958,
+        s * 50.5,
         1.5,
         [
-          [37, -143],
-          [52, -154],
-          [73, -166],
-          [65, -179],
-          [47, -182],
+          [31, -182],
+          [88, -162],
+          [89, -186],
+          [79, -200],
+          [34, -199],
         ],
         0.8,
-      )
-      panel(
-        0xb899ff,
-        s * 51.4,
-        1.2,
-        [
-          [38, -146],
-          [55, -157],
-          [68, -168],
-          [47, -175],
-        ],
-        0.5,
       )
     }
   })
@@ -1022,55 +958,39 @@ function makeArc(node, buildPart, paint, light) {
     )
     for (const s of [-1, 1]) {
       panel(
-        0xe9e3ff,
+        0x876bff,
         s * 54.8,
         1,
         [
-          [-82, -23],
-          [20, 4],
-          [32, 2],
-          [15, -6],
-          [-46, -18],
+          [-83, -22],
+          [31, 4],
+          [32, -3],
+          [-29, -16],
         ],
         0.6,
       )
       panel(
-        0x9d86ff,
-        s * 54.6,
-        1,
+        0xf2f1ff,
+        s * 56,
+        0.8,
         [
-          [-61, -24],
-          [18, -12],
-          [39, -7],
-          [24, -17],
+          [-72, -20],
+          [29, 3],
+          [29, -1],
+          [-22, -13],
         ],
-        0.5,
+        0.45,
       )
       panel(
-        0xf8f6ff,
-        s * 55.3,
-        1,
-        [
-          [-54, -17],
-          [21, 3],
-          [7, -4],
-        ],
-        0.5,
-      )
-      panel(0xefeaff, s * 59.3, 0.5, [
-        [-188, 16],
-        [-182, 22],
-        [-181, 17],
-        [-184, 14],
-      ])
-      panel(
-        0xf1e6ff,
+        0xf6f4ff,
         s * 52.5,
         0.7,
         [
-          [43, -152],
-          [61, -164],
-          [49, -170],
+          [51, -183],
+          [82, -171],
+          [83, -187],
+          [76, -195],
+          [47, -194],
         ],
         0.5,
       )

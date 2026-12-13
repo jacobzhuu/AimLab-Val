@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene, PerspectiveCamera } from 'three'
 import { createClouds } from '../src/wind.js'
-import { skillState, castTimes, dashWindow, dashDistance, expend } from '../src/controller.js'
-import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkill } from '../src/skillSequence.js'
+import { skillState, castTimes, dashDuration, dashDistance, expend } from '../src/controller.js'
+import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from '../src/skillSequence.js'
 import { resetCasting } from '../src/actionTrack.js'
 import { locomotion, movePlayer } from '../src/locomotion.js'
 import { playInterval } from '../src/handling.js'
@@ -41,10 +41,14 @@ function fixture() {
           h,
         )
         if (step.dashStopped) m.dashStopped = true
-        camera.position.y = 1.66 + body.height
-        advanceSkills(state, m, clouds, h, held, false, dash, (name) => cues.push(name))
-        const buffered = takeSkill(m, h)
-        if (buffered) cast(buffered.index, buffered.right, buffered.forward, buffered.yaw)
+        if (step.dashResumed) {
+          m.dashTime = 0
+          m.dashStopped = false
+        }
+        camera.position.y = step.eyeHeight
+        advanceSkills(state, m, clouds, h, held, dash, (name) => cues.push(name))
+        const buffered = takeSkills(m, h)
+        if (buffered) for (const event of buffered) cast(event.index, event.right, event.forward, event.yaw)
       },
       () => Math.min(m.cloudDelay || Infinity, m.queuedSkill?.delay ?? Infinity, state.dash || Infinity),
       () => {},
@@ -101,59 +105,74 @@ test('an overlapping lift waits for cloud commitment, not a whole recovery anima
   assert.equal(m.castKind, 'lift')
   assert.deepEqual(cues, ['cloudRelease'])
   assert.equal(state.guiding, false)
-  run(0.1)
+  run(castTimes.liftDelay)
   close(body.height, 0)
-  run(0.5)
+  run(castTimes.lift - castTimes.liftDelay)
   close(body.height, 5)
   assert.equal(state.lock, 0)
 })
 
-test('hands-free priming coexists with guided flight, including the ready cue', () => {
-  const { cast, run, m, state, cues } = fixture()
+test('a single dash press releases a guided cloud, moves immediately and restores the hands', () => {
+  const { cast, run, m, state, camera, cues } = fixture()
   cast(0)
   run(0.16, true)
-  assert.equal(cast(2), 'prime')
-  run(1, true)
-  close(m.primeTime, 1)
-  close(state.wind, dashWindow)
-  assert.equal(m.castKind, 'cloud')
-  assert.equal(m.cloudSteering, true)
   assert.equal(cast(2, -1), 'dash')
   assert.equal(state.guiding, false)
-  run(0.25, true)
-  assert.deepEqual(cues, ['cloudRelease', 'gustReady', 'windStop'])
+  run(0.005, true)
+  assert.ok(camera.position.x < -0.2)
+  run(castTimes.dash - 0.005, true)
+  assert.equal(m.castKind, '')
+  assert.deepEqual(cues, ['cloudRelease', 'windStop'])
 })
 
-test('last 105ms of the prime store direction, including yaw, on the actual input edge', () => {
-  for (const fps of [30, 60, 90, 144, 240]) {
-    const { cast, run, m, camera, state, cues } = fixture()
-    cast(2)
-    run(0.86)
-    assert.equal(cast(2, 1), false)
-    run(0.09)
-    assert.equal(cast(2, -1, 0, Math.PI / 24), 'buffer')
-    for (let i = 0; i < fps; i++) run(1 / fps)
-    close(camera.position.x, -dashDistance * Math.cos(Math.PI / 24))
-    close(camera.position.z, 12 + dashDistance * Math.sin(Math.PI / 24))
-    assert.equal(m.queuedSkill, null)
-    assert.equal(state.wind, 0)
-    assert.deepEqual(cues, ['gustReady', 'windStop'])
+test('either chord order survives a pending cloud and retains the direction of the E press', () => {
+  for (const fps of [20, 30, 60, 90, 144, 240])
+    for (const order of [[1, 2], [2, 1]]) {
+      const { cast, run, m, camera, state, cues, body } = fixture()
+      cast(0)
+      run(0.05)
+      for (const index of order)
+        assert.equal(cast(index, index === 2 ? -1 : 0, 0, index === 2 ? Math.PI / 24 : 0), 'buffer')
+      run(0.1)
+      close(state.dash, dashDuration)
+      close(state.lift, castTimes.lift)
+      for (let i = 0; i < fps; i++) run(1 / fps)
+      close(camera.position.x, -dashDistance * Math.cos(Math.PI / 24))
+      close(camera.position.z, 12 + dashDistance * Math.sin(Math.PI / 24))
+      assert.ok(body.height > 2.8)
+      assert.equal(m.queuedSkill, null)
+      assert.deepEqual(cues, ['cloudRelease', 'windStop', 'bloom'])
+    }
+})
+
+test('the front desk does not eat a simultaneous Q/E in either order', () => {
+  for (const order of [[1, 2], [2, 1]]) {
+    for (const lag of [0, 0.015, 0.045, 0.09]) {
+      const { cast, run, m, camera, state, body } = fixture()
+      camera.position.z = 10.34
+      cast(order[0])
+      run(lag)
+      cast(order[1])
+      run(0.54)
+      close(camera.position.z, 10.34 - dashDistance)
+      assert.ok(body.height > 4.9)
+      assert.equal(state.lock, 0)
+      assert.equal(m.dashStopped, false)
+    }
   }
 })
 
 test('wall contact cuts motion immediately, without skipping hand recovery', () => {
   const { cast, run, m, state, camera, cues } = fixture()
   cast(2)
-  run(1)
-  cast(2)
   run(0.1)
   close(camera.position.z, 9.37)
   assert.equal(state.dash, 0)
   assert.equal(m.dashStopped, true)
-  close(state.lock, 0.5)
+  close(state.lock, castTimes.dash - 0.1)
   run(0.51)
   assert.equal(m.castKind, '')
-  assert.deepEqual(cues, ['gustReady', 'windStop'])
+  assert.deepEqual(cues, ['windStop'])
 })
 
 test('summon keeps its own clock under an early lift and the last volley gets its full release', () => {
@@ -185,4 +204,30 @@ test('summon keeps its own clock under an early lift and the last volley gets it
   assert.equal(m.castKind, 'cloud')
   close(m.cloudDelay, castTimes.cloudCommit)
   assert.equal(state.blades, 0)
+})
+
+test('a burst starts quickly, does not truncate the last gesture and can flow into a fresh X', () => {
+  const { cast, run, m, state } = fixture()
+  cast(3)
+  run(castTimes.storm)
+  for (let i = 0; i < 2; i++) {
+    startVolley(state, m, false)
+    assert.equal(m.stormChain, i !== 0)
+    expend(state, false, false)
+    run(castTimes.single)
+    assert.equal(m.stormRecover, 0)
+    run(0.03)
+  }
+  const span = startVolley(state, m, true)
+  assert.equal(m.stormChain, true)
+  close(m.stormCarry, 0.03)
+  expend(state, true, false)
+  run(0.1)
+  assert.equal(cast(3), 'buffer')
+  run(span - 0.1)
+  assert.equal(state.armed, true)
+  assert.equal(state.blades, 5)
+  assert.equal(m.volleyCount, 0)
+  assert.equal(m.stormChain, false)
+  close(state.lock, castTimes.storm)
 })

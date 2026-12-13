@@ -55,9 +55,6 @@ test('short casts lower every equipped pose, free both hands, then recover the s
         }
       }
     }
-    const prep = rig.pose({ slot, castKind: 'prime', castProgress: 0.35 })
-    assert.deepEqual(prep.equipped, expected)
-    assert.ok([...prep.visible].some((o) => o.name === 'Wrist currents'))
   }
 })
 
@@ -140,7 +137,7 @@ test('summon forms the fan in stages, and another skill never stows the active f
   assert.equal(summon(0.14), 0)
   assert.ok(summon(0.22) > 0 && summon(0.22) < 5)
   assert.equal(summon(0.85), 5)
-  for (const kind of ['prime', 'cloud', 'lift', 'dash', ''])
+  for (const kind of ['cloud', 'lift', 'dash', ''])
     assert.equal(count({ castKind: kind, castProgress: 0.48, summon: 1 }), 5)
 })
 
@@ -211,4 +208,83 @@ test('release begins exactly at each hovering pose and a refill restores the com
   assert.equal(count(0), 1)
   assert.equal(count(0.9), 5)
   assert.equal(count(1), 5)
+})
+
+test('a single release sweeps through the centre and recovers independently of the next input', () => {
+  const rig = createRig()
+  const hands = [rig.find('Wind left'), rig.find('Wind right')]
+  for (const side of [-1, 1]) {
+    const n = side === 1 ? 5 : 4
+    const rest = { storm: 1, summon: 1, blades: n - 1, volleySide: side }
+    const gesture = { ...rest, volleyCount: n, volleyAll: false }
+    rig.pose(rest)
+    const home = hands.map((w) => w.matrixWorld.clone())
+    const [lead, off] = side === 1 ? [hands[1], hands[0]] : hands
+    rig.pose({ ...gesture, volleyProgress: 0.72 })
+    assert.ok(lead.position.x * side < -190)
+    assert.ok(off.position.y < -410)
+    assert.ok(
+      lead.getObjectByName('Wind elbow').quaternion.angleTo(lead.getObjectByName('Wind cuff').quaternion) >
+        0.3,
+    )
+    rig.pose({ ...rest, stormRecover: 0.07 })
+    assert.ok(lead.position.x * side < -160)
+    rig.pose({ ...rest, stormRecover: 0.38 })
+    assert.ok(hands.every((w, i) => w.matrixWorld.equals(home[i])))
+  }
+})
+
+test('alternating releases and single to burst transitions preserve each moving wrist', () => {
+  const rig = createRig()
+  const hands = [rig.find('Wind left'), rig.find('Wind right')]
+  for (const side of [-1, 1])
+    for (const time of [0, 0.06, 0.15, 0.26, 0.33]) {
+      const count = side === 1 ? 3 : 4
+      rig.pose({ storm: 1, summon: 1, blades: count, volleySide: -side, stormRecover: time })
+      const old = hands.map((hand) => hand.matrixWorld.clone())
+      for (const volleyAll of [false, true]) {
+        rig.pose({
+          storm: 1,
+          summon: 1,
+          blades: volleyAll ? 0 : count - 1,
+          volleyCount: count,
+          volleySide: side,
+          volleyAll,
+          volleyProgress: 0,
+          stormChain: time < 0.23,
+          stormCarry: time,
+        })
+        for (let i = 0; i < 2; i++) {
+          assert.ok(hands[i].matrixWorld.elements.every((v, j) => Math.abs(v - old[i].elements[j]) < 1e-8))
+        }
+      }
+    }
+})
+
+test('all rings flare at the same time, the wrists cross early and hold clear of one another', () => {
+  const rig = createRig()
+  const release = { storm: 1, volleyCount: 5, volleyAll: true, blades: 0 }
+  const [left, right] = [rig.find('Wind left'), rig.find('Wind right')]
+  const a = new Vector3(),
+    b = new Vector3()
+  for (let frame = 0; frame < 60; frame++) {
+    const time = frame / 60
+    const { visible } = rig.pose({ ...release, volleyProgress: time })
+    const rings = [...visible].filter((node) => node.name.startsWith('Wind break'))
+    assert.equal(rings.length, time > 0 && time < 0.398 ? 5 : 0)
+    if (time > 0.26 && time < 0.82) {
+      assert.ok(left.position.x > 126 && right.position.x < -126)
+      assert.equal([...visible].filter((node) => node.name.startsWith('Flying feather')).length, 0)
+    }
+    for (const hand of [left, right]) {
+      const arm = hand.getObjectByName('Wind cuff')
+      const elbow = hand.getObjectByName('Wind elbow')
+      a.set(0, 0, 332).applyMatrix4(arm.matrixWorld)
+      b.setFromMatrixPosition(elbow.matrixWorld)
+      assert.ok(a.distanceTo(b) < 1e-7)
+    }
+    a.setFromMatrixPosition(left.matrixWorld)
+    b.setFromMatrixPosition(right.matrixWorld)
+    assert.ok(a.distanceTo(b) > 0.2)
+  }
 })

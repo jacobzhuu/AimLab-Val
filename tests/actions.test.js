@@ -14,7 +14,7 @@ import {
 } from '../src/actionTrack.js'
 import { samplePose, flourish, loosePose } from '../src/tideMotion.js'
 import { playInterval } from '../src/handling.js'
-import { skillState, dashStep, trigger, dashDistance, dashDuration, dashWindow } from '../src/controller.js'
+import { skillState, dashStep, trigger, dashDistance, dashDuration, castTimes } from '../src/controller.js'
 
 test('held animations follow the same beats at 30 to 240Hz and on mixed frames', () => {
   for (const name of ['light', 'heavy']) {
@@ -201,19 +201,19 @@ test('summon, last release and stow leave no stray flight states, and re-equippi
   resetCasting(m)
   s.armed = true
   startCasting(m, 'storm', 0, 0, false)
-  advanceCasting(m, 0.51, s, dashWindow)
+  advanceCasting(m, 0.51, s)
   assert.equal(m.summon, 0.5)
-  advanceCasting(m, 0.52, s, dashWindow)
+  advanceCasting(m, 0.52, s)
   assert.equal(m.castKind, '')
   assert.equal(m.summon, 1)
   s.armed = false
   m.volleyCount = 5
   m.volleyProgress = 0
   m.volleyAll = true
-  advanceCasting(m, 0.225, s, dashWindow)
+  advanceCasting(m, castTimes.burst / 2, s)
   assert.equal(m.volleyCount, 5)
   assert.equal(m.volley, 1)
-  advanceCasting(m, 0.23, s, dashWindow)
+  advanceCasting(m, 0.23, s)
   assert.equal(m.volleyCount, 0)
   startCasting(m, 'storm', 0, 0, true)
   assert.equal(m.castDuration, 0.5)
@@ -226,7 +226,6 @@ test('summon, last release and stow leave no stray flight states, and re-equippi
 })
 test('dash cruises and then brakes, retaining the same total distance on uneven frame times', () => {
   const s = skillState()
-  s.wind = 3
   trigger(s, 2, 1, 0)
   const first = dashStep(s, dashDuration * 0.5)
   assert.ok(first > dashDistance * 0.5 && first < dashDistance * 0.53)

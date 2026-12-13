@@ -1,11 +1,12 @@
 // Optional local render harness. Separate fresh directory per run. A
 // mismatched tab or an accidental refresh cannot replace an earlier frame.
+import { total } from './plan.js'
 import { createServer } from 'vite'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-const output = await mkdtemp(join(tmpdir(), 'range15-'))
+const output = await mkdtemp(join(tmpdir(), 'range-preview-'))
 const endpoint = '/render-' + randomUUID() + '/'
 let origin
 const server = await createServer({
@@ -21,7 +22,7 @@ const server = await createServer({
           if (
             !origin ||
             !match ||
-            +match[2] >= 1110 ||
+            +match[2] >= total ||
             req.method !== 'POST' ||
             req.headers.origin !== origin ||
             req.headers['content-type'] !== 'image/jpeg' ||

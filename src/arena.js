@@ -439,7 +439,7 @@ export function createArena(scene) {
     if (x > 0) coat.scale.x *= -1
     box(x, 0.152, 0.035, 9.91, 0.304, 0.21, foot)
   }
-  for (const x of [-17.9, -9.9, 0, 9.9, 17.9]) post(x, 0.27)
+  for (const x of [-17.9, -9.9, 0, 9.9, 17.9]) post(x, x === 0 ? -0.14 : 0.27)
   casement(-5.33, 2.11, 0.035, 3.23, true, 1.26)
   casement(5.57, 2.41, 0.035, 2.86, true, 1.17)
   casement(-17.06, 1.64, 0.038, 3.52)
@@ -814,10 +814,17 @@ export function createArena(scene) {
     }
   })
   panel(patina, 0, 0.016, 5.58, 36.35, 24.77, true, true)
-  // Suspended display housing, rails and luminous corner caps.
+  // Mount the display against the far wall, outside the aerial path.
+  // Project its face from the original desk viewpoint so the readout
+  // keeps the same location and apparent size during ground practice.
+  const face = -6.30
+  const scale = (10.34 - face) / (10.34 - (-1.02 + 0.243))
+  const offset = 1.66 * (1 - scale)
+  basis.makeScale(scale, scale, 1)
+  basis.setPosition(0, offset, face - (-1.02 + 0.243))
   const Y = 4.61,
     Z = -1.02,
-    supportTop = 7.45,
+    supportTop = (8.48 - offset) / scale,
     supportBase = Y + 0.7
   box(0, Y, Z, 5.42, 1.49, 0.32, 0x363139)
   box(0, Y, Z + 0.18, 5.29, 1.39, 0.09, 0x647078)
@@ -857,6 +864,7 @@ export function createArena(scene) {
   })
   for (const s of [-1, 1])
     panel(strip, s * 2.593, Y, Z + 0.34, 0.57, 1.14, false, true).material.blending = T.AdditiveBlending
+  local()
   // Small service boxes. Each hinge, clasp, lid and handgrip is batched
   // with the apron. The covers leave the interactive glass unobstructed.
   function serviceBox(x, z, base, w, h, d, yaw, paint, open = false) {
@@ -945,6 +953,6 @@ export function createArena(scene) {
     })
     scene.add(decals)
   }
-  const screens = createPanels(scene, Y, Z + 0.243)
+  const screens = createPanels(scene, Y * scale + offset, face, scale)
   return { worldMesh: stage, walls: [wallMesh, roof, stage, bags], ...screens }
 }

@@ -5,7 +5,7 @@ import { createGrove } from '../src/grove.js'
 
 // Evaluate the custom shell separately from the other painted parts. These
 // checks don't need a browser, a canvas or the rest of the view model.
-test('the ash shell keeps its silhouette and shares baked detail across animation frames', () => {
+function grove() {
   const root = new Group()
   function part(parent, material) {
     const stub = new Group()
@@ -14,7 +14,11 @@ test('the ash shell keeps its silhouette and shares baked detail across animatio
     return stub
   }
   const animate = createGrove(root, part)
-  const shell = root.getObjectByName('ash filigree')
+  return { root, animate, shell: root.getObjectByName('ash filigree') }
+}
+
+test('the ash shell keeps its silhouette and shares baked detail across animation frames', () => {
+  const { animate, root, shell } = grove()
   const { material, geometry } = shell
   const { uniforms } = root.getObjectByName('garnet windows').material
   const field = uniforms.contact.value
@@ -34,4 +38,37 @@ test('the ash shell keeps its silhouette and shares baked detail across animatio
   assert.ok(uniforms.flare.value > 0)
   assert.equal(uniforms.contact.value, field)
   assert.equal(shell.geometry, geometry)
+})
+
+test('pale faces keep a quiet grain and cool reflected light along their underside', () => {
+  const { shell } = grove()
+  const pixels = shell.material.map.image.data
+  const luminance = pixels.filter((_, i) => i % 4 === 1).sort()
+  const quantile = (q) => luminance[Math.floor(luminance.length * q)]
+  // Allow faint veins but reject the old high-contrast striped finish.
+  assert.ok(quantile(0.1) > 220)
+  assert.ok(quantile(0.95) - quantile(0.01) > 24)
+  const { normal, color } = shell.geometry.attributes
+  const upper = new Vector3(),
+    lower = new Vector3(),
+    sample = new Vector3()
+  let bright = 0,
+    dark = 0
+  for (let i = 0; i < normal.count; i++) {
+    const y = normal.getY(i)
+    sample.fromBufferAttribute(color, i)
+    if (y > 0.7) {
+      upper.add(sample)
+      bright++
+    } else if (y < -0.7) {
+      lower.add(sample)
+      dark++
+    }
+  }
+  assert.ok(bright > 0 && dark > 0)
+  upper.divideScalar(bright)
+  lower.divideScalar(dark)
+  assert.ok(upper.y > lower.y * 3)
+  assert.ok(lower.z > lower.x * 1.5)
+  assert.ok(Math.abs(upper.x - upper.z) < 0.08)
 })

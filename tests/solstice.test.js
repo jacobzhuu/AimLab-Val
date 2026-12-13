@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
-import { cutSolsticePrism } from '../src/solsticePrism.js'
+import { Float32BufferAttribute, Mesh, MeshPhongMaterial, Vector3 } from 'three'
+import { cutSolsticePrism, polishSolsticePrism } from '../src/solsticePrism.js'
 
 test('the removable prism stays closed across its tips and tinted facet seams', () => {
   const edges = new Map()
@@ -31,4 +31,24 @@ test('the removable prism stays closed across its tips and tinted facet seams', 
     assert.equal(directions.length, 2, 'open or overlapping edge at ' + key)
     assert.equal(directions[0], -directions[1], 'inconsistent winding at ' + key)
   }
+})
+
+test('polishing keeps the central glint localized and leaves the ornament silhouette fixed', () => {
+  let peak = 0,
+    minimum = Infinity
+  cutSolsticePrism((geometry) => {
+    const { position } = geometry.attributes
+    const original = position.array.slice()
+    const color = new Float32BufferAttribute(new Float32Array(position.count * 3).fill(0.25), 3)
+    geometry.setAttribute('color', color)
+    const mesh = new Mesh(geometry, new MeshPhongMaterial())
+    polishSolsticePrism(mesh)
+    assert.deepEqual(position.array, original)
+    for (const channel of color.array) {
+      assert.ok(Number.isFinite(channel) && channel >= 0 && channel <= 1)
+      peak = Math.max(peak, channel)
+      minimum = Math.min(minimum, channel)
+    }
+  })
+  assert.ok(peak - minimum > 0.25)
 })

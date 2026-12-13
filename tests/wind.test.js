@@ -193,3 +193,25 @@ test('wake history is finite at steep angles and fully cleared on a pooled recas
   assert.deepEqual(scene.children, pool)
   assert.equal(wake.geometry.getAttribute('position'), positions)
 })
+
+test('rapid casts retain each live cloud until expiry and reuse freed slots', () => {
+  const { scene, clouds, roots, count } = setup()
+  const active = () => scene.children.filter((node) => node.name === 'Cloud' && node.visible)
+  for (let i = 0; i < 8; i++) {
+    clouds.launch()
+    clouds.release()
+    clouds.update(0.15, false)
+  }
+  assert.equal(active().length, 8)
+  close(roots[0].getObjectByName('Cloud volume').material.uniforms.clock.value, 0.6)
+  clouds.update(1.91, false)
+  assert.equal(count(), 8)
+  assert.equal(active().length, 7)
+  assert.equal(roots[0].visible, false)
+  const size = scene.children.length
+  clouds.launch()
+  assert.equal(scene.children.length, size)
+  assert.equal(active().length, 8)
+  clouds.clear()
+  assert.equal(active().length, 0)
+})

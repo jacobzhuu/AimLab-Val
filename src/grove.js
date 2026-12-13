@@ -2,7 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const { sin, cos, PI, abs } = Math
-const { clamp, lerp } = T.MathUtils
+const { clamp, lerp, smoothstep } = T.MathUtils
 
 // Garnet. A carved ash shell interrupted by angular mineral windows.
 // A curved cross section makes the cut edges read differently from the bark.
@@ -29,7 +29,7 @@ const profile = [
   [-0.31, -0.77, 0.33],
   [-0.79, -0.68, 0.26],
 ]
-function ribbon(knots, sign, tint, seed, gilt = false) {
+function ribbon(knots, sign, tint, seed, etched = false) {
   const path = new T.CatmullRomCurve3(knots.map(([z, x, y]) => new T.Vector3(x * sign, y, z)))
   const steps = 4
   const count = (knots.length - 1) * steps
@@ -62,12 +62,13 @@ function ribbon(knots, sign, tint, seed, gilt = false) {
         lerp(b, c, f) + 0.5 * f * (1 - f) * ((1 - f) * (b - a - c + b) + f * (c - b - e + c)),
       )
     }
-    const w = read(3),
-      h = read(4) * 0.77
+    const width = read(3),
+      w = width * (1 + 0.19 * smoothstep(width, 9, 21)),
+      h = read(4) * 0.83
     // Twist the chisel plane through the split. A fixed plane reads as a
     // bundle of parallel strips when looking down the length of the shell.
-    const turn = sin(seed + length * 0.015)
-    const up = Math.atan2(p.y - 1, sign * p.x + 0.001) + 0.15 * turn
+    const turn = sin(seed + length * 0.012)
+    const up = Math.atan2(p.y - 1, sign * p.x + 0.001) + 0.115 * turn
     n.set(cos(up) * sign, sin(up), 0)
     side.crossVectors(d, n).normalize()
     n.crossVectors(side, d).normalize()
@@ -77,7 +78,7 @@ function ribbon(knots, sign, tint, seed, gilt = false) {
       // The groove wanders across the face, narrowing at each end. The
       // raised lip catches a separate highlight from the rounded shoulder.
       const cut = (0.55 + 0.45 * sin(seed * 3 + length * 0.029)) * Math.min(w / 14, 1)
-      const ridge = j === 4 ? -0.19 : j === 5 ? 0.12 : j === 9 ? 0.16 : 0
+      const ridge = j === 4 ? -0.09 : j === 5 ? 0.05 : j === 9 ? 0.06 : 0
       const warp = (1 - a * a) * (turn * 0.12 + 0.065 * drift)
       v.copy(p)
         .addScaledVector(n, h * (b + 0.044 * drift + ridge * cut))
@@ -86,15 +87,15 @@ function ribbon(knots, sign, tint, seed, gilt = false) {
       const ao = clamp(0.87 + v.y * 0.0027 + 0.0011 * abs(v.x), 0.56, 1.15) * light
       const recess = j === 4 ? cut : 0
       const lip = j === 5 ? cut : 0
-      // Inlay follows the actual groove vertices so it cannot pass through
+      // Etching follows the actual groove vertices so it cannot pass through
       // another branch or hover above the surface as the silhouette turns.
-      const gilding = gilt && (j === 4 || j === 5) ? Math.min(1, w / 18) * (j === 4 ? 1 : 0.48) : 0
+      const engraving = etched && j === 4 ? Math.min(1, w / 18) : 0
       colors.push(
-        lerp(base.r * ao * (1 - 0.23 * recess + 0.35 * lip), 1.27 * ao, gilding),
-        lerp(base.g * ao * (1 - 0.39 * recess + 0.19 * lip), 0.62 * ao, gilding),
-        lerp(base.b * ao * (1 - 0.48 * recess + 0.07 * lip), 0.19 * ao, gilding),
+        lerp(base.r * ao * (1 - 0.23 * recess + 0.045 * lip), 0.11 * ao, engraving),
+        lerp(base.g * ao * (1 - 0.24 * recess + 0.045 * lip), 0.13 * ao, engraving),
+        lerp(base.b * ao * (1 - 0.25 * recess + 0.045 * lip), 0.18 * ao, engraving),
       )
-      uv.push(length / 227 + seed * 0.31, (a + 0.09 * drift) * Math.sqrt(w / 24) * 0.43 + 0.17 * seed)
+      uv.push(length / 314 + seed * 0.31, (a + 0.09 * drift) * Math.sqrt(w / 24) * 0.38 + 0.17 * seed)
       if (!i) continue
       const r = i * profile.length + j,
         s = i * profile.length + ((j + 1) % profile.length)
@@ -140,16 +141,18 @@ function grainMap() {
       const knot = 1 / (1 + radius * radius * 6)
       const bend =
         v + 0.18 * sin(u + v) + 0.068 * cos(2 * u - 2 * v) + 0.027 * sin(3 * u + 4 * v) - 1.95 * sin(v) * knot
-      const rings = 6 * bend + 0.6 * cos(u + 4 * bend)
+      const rings = 3 * bend + 0.5 * cos(u + 2 * bend)
       const rake = 0.5 + 0.5 * cos(rings)
-      const pores = (random() - 0.5) * 0.045 + sin(43 * bend + sin(20 * bend)) * sin(2 * u - v) * 0.036
-      const vein = rake ** 12 * (0.44 + 0.18 * cos(2 * u + v)) + 0.22 * (0.5 + 0.5 * cos(14 * bend - u)) ** 8
-      const eye = knot * (0.35 + 0.31 * cos(radius * 24))
-      const amount = clamp(0.94 + 0.075 * sin(rings) + pores - vein - eye, 0.28, 1)
+      // Sparse cuts taper away along each branch. Low contrast pores keep
+      // the pale planes clean in the foreshortened first-person view.
+      const pores = (random() - 0.5) * 0.016 + sin(31 * bend + u) * sin(2 * u - v) * 0.01
+      const vein = rake ** 22 * (0.096 + 0.09 * cos(2 * u + v))
+      const eye = knot * (0.11 + 0.08 * cos(radius * 17))
+      const amount = clamp(0.962 + 0.018 * sin(rings) + pores - vein - eye, 0.62, 1)
       const k = (x + y * n) * 4
-      pixels[k] = (0.16 + amount * 0.84) * 255
+      pixels[k] = (amount - vein * 0.18) * 255
       pixels[k + 1] = amount * 255
-      pixels[k + 2] = Math.max(0.1, amount - vein * 0.14 + pores * 0.12) * 254
+      pixels[k + 2] = (amount + vein * 0.22) * 255
       pixels[k + 3] = 255
     }
   const m = new T.DataTexture(pixels, n, n)
@@ -259,41 +262,47 @@ function garnet(contact) {
       float crest(float x, float thickness){
         return 1.-smoothstep(0., thickness+fwidth(x), abs(x));
       }
+      // Small inclusions suspended at two depths. Project along an
+      // oblique plane and fade out subpixel grains as the view recedes.
+      vec3 seedAt(vec2 cell){
+        vec3 p=fract(cell.xyx*vec3(.1031,.11369,.13787));
+        p+=dot(p,p.yzx+19.19);
+        return fract((p.xxy+p.yzz)*p.zyx);
+      }
+      float dust(vec3 p, float scale){
+        vec2 st=vec2(p.z-.38*p.x,p.y+.71*p.x)*scale;
+        vec3 seed=seedAt(floor(st));
+        vec2 dv=fract(st)-(.20+.60*seed.xy);
+        float aa=clamp(length(fwidth(st))*.39,.012,.17);
+        float size=.02+.067*seed.z*seed.z;
+        float disk=1.-smoothstep(size-aa,size+aa,length(dv));
+        return disk*smoothstep(.29,.97,seed.z)*(1.-smoothstep(.08,.17,aa));
+      }
       void main(){
         vec3 n=normalize(face), viewDir=normalize(eye);
         vec3 r=reflect(-viewDir,n);
         float fresnel=pow(1.-clamp(dot(n,viewDir),0.,1.),4.);
         vec3 uvw=(coord+vec3(96.,64.,960.))/vec3(192.,192.,1440.);
         float cover=texture(contact,uvw).r*smoothstep(-.03,.01,uvw.y);
-        // Near and deep inclusions move at different rates as the eye turns.
-        vec3 p=(coord+ray*12.)*.023, q=(coord+ray*49.)*.013;
-        // Distort the internal planes in object space. The cut surface
-        // and the deep seams change at different rates under rotation.
-        q.xy+=.17*sin(vec2(q.z+1.21*q.y,1.35*q.z-q.x));
-        vec2 slices=mat2(.81,.59,-.59,.81)*vec2(q.z+q.y*.37,q.y-q.x*.68);
-        vec2 folds=abs(fract(slices)-.5);
-        float fault=folds.x-.73*folds.y;
-        float facet=clamp(.49+.45*r.y-.32*r.x+.31*r.z,0.,1.);
-        float plane=smoothstep(-.032,.032,fault);
-        float fissure=crest(fault,.014)*smoothstep(.2,.57,folds.y+facet*.4);
-        float seam=abs(fract(.59*p.y+.31*p.z+.15*p.x)-.5);
-        float cut=seam-.37*abs(fract(.82*p.x-.37*p.z+.41*p.y)-.5);
-        float glint=crest(cut,.011)*smoothstep(.14,.61,facet);
-        float shimmer=.5+.5*sin(1.72*q.z+4.*q.y-.55*time);
-        float deep=clamp(.5+.42*ray.y-.2*ray.x+.08*q.x,0.,1.);
-        float fire=clamp(.01+.41*facet+.22*plane+.17*shimmer+.28*cut+.12*deep,0.,1.);
-        vec3 body=mix(vec3(.052,.0012,.016),vec3(.82,.005,.032),smoothstep(.23,.74,fire));
-        body=mix(body,vec3(1.08,.069,.021),smoothstep(.70,.97,fire));
-        body+=vec3(1.,.18,.055)*(fissure*.35+glint*.42+smoothstep(.78,1.,fire)*.40+flare);
-        body*=1.-.15*smoothstep(.31,.88,deep);
-        body*=1.-.79*cover;
+        // The upper layer catches a soft streak while the deeper stratum
+        // drifts behind it. Keep the cut faces visible through the scatter.
+        vec3 p=coord+ray*8., q=coord+ray*28.;
+        float vein=.059*q.y-.031*q.z+.045*q.x+.44*sin(.068*p.z+.044*p.y);
+        float cloud=.5+.26*sin(vein)+.18*cos(.11*p.y+.017*q.z+.21*time)+.06*sin(.18*q.z-.19*q.y);
+        float facet=clamp(.53+.32*r.y-.19*r.x+.21*r.z,0.,1.);
+        float fire=clamp(.10+.48*facet+.41*cloud+.066*ray.z,0.,1.);
+        vec3 body=mix(vec3(.13,.001,.022),vec3(.68,.006,.041),smoothstep(.11,.69,fire));
+        body=mix(body,vec3(.94,.021,.084),smoothstep(.63,.94,fire));
+        float scatter=dust(p,.081)+.42*dust(q,.125);
+        body+=vec3(.94,.38,.44)*(scatter+.076*pow(max(0.,sin(vein)),8.)*facet);
+        body+=vec3(.86,.049,.096)*flare;
+        body*=1.-.87*cover;
         vec3 dist=edge/max(fwidth(edge),vec3(.00001));
-        float polish=1.-smoothstep(.02,.82,min(dist.x,min(dist.y,dist.z)));
-        float lobe=pow(max(0.,dot(r,normalize(vec3(-.32,.87,.17)))),28.);
-        float strip=crest(dot(r,vec3(.15,.81,-.31))-.45,.054);
-        vec3 light=vec3(1.,.79,.67);
-        float edgeFlash=.017+.12*facet*facet;
-        body+=light*(.62*lobe+.16*strip+.18*fresnel+edgeFlash*polish)*(1.-.66*cover);
+        float polish=1.-smoothstep(.02,.79,min(dist.x,min(dist.y,dist.z)));
+        float lobe=pow(max(0.,dot(r,normalize(vec3(-.32,.87,.17)))),24.);
+        float strip=crest(dot(r,vec3(.15,.81,-.31))-.45,.092);
+        vec3 light=vec3(1.,.59,.73);
+        body+=light*(.34*lobe+.06*strip+.11*fresnel+.035*facet*polish)*(1.-.8*cover);
         gl_FragColor=vec4(body,1.);
         #include <colorspace_fragment>
       }`,
@@ -301,12 +310,12 @@ function garnet(contact) {
 }
 
 // The dark interior is deliberately recessed so the silhouette still reads in
-// the spaces between the outer forks. Gold is restricted to tiny inlays.
+// the spaces between the outer forks. Tiny inlays pick up the cool rim light.
 function core(root, buildPart, paint) {
-  const ink = 0x282538,
-    umber = 0x4a373b,
-    purple = 0x571631,
-    copper = 0xaf7152
+  const ink = 0x1e2133,
+    indigo = 0x323e53,
+    burgundy = 0x8a1630,
+    silver = 0x9aa2b5
   const body = buildPart(root, paint, ({ piece, panel, disc, box }) => {
     panel(
       ink,
@@ -333,7 +342,7 @@ function core(root, buildPart, paint) {
       7,
     )
     panel(
-      purple,
+      burgundy,
       0,
       74,
       [
@@ -377,7 +386,7 @@ function core(root, buildPart, paint) {
         2,
       )
       panel(
-        0xe49376,
+        0xefa4b2,
         50 * s,
         4,
         [
@@ -391,7 +400,7 @@ function core(root, buildPart, paint) {
         1,
       )
       panel(
-        0x544954,
+        0x414764,
         44 * s,
         8,
         [
@@ -405,7 +414,7 @@ function core(root, buildPart, paint) {
         3,
       )
       panel(
-        0xab8f84,
+        0x778499,
         48 * s,
         3,
         [
@@ -418,7 +427,7 @@ function core(root, buildPart, paint) {
         1,
       )
       panel(
-        umber,
+        indigo,
         40 * s,
         6,
         [
@@ -430,28 +439,28 @@ function core(root, buildPart, paint) {
         ],
         2,
       )
-      for (let i = 0; i < 3; i++) box(0xd79873, s * 47, -158 - 22 * i, -152 + 4 * i, 5, 3, 59, 1, -0.36)
+      for (let i = 0; i < 3; i++) box(0x99a1af, s * 47, -158 - 22 * i, -152 + 4 * i, 5, 3, 59, 1, -0.36)
     }
     disc(ink, 0, 0, -892, 23, 155, 10)
-    disc(copper, 0, 0, -930, 25, 5, 10)
-    disc(0x4b3941, 0, 0, -943, 26, 16, 8)
+    disc(silver, 0, 0, -930, 25, 5, 10)
+    disc(0x31364e, 0, 0, -943, 26, 16, 8)
     disc(ink, 0, 0, -961, 22, 16, 12)
-    piece(new T.TorusGeometry(20, 3, 5, 12), copper, 0, 0, -970)
+    piece(new T.TorusGeometry(20, 3, 5, 12), silver, 0, 0, -970)
   })
   body.name = 'heartwood'
 }
 
 function carvings(root) {
   const boughs = []
-  const ash = 0xfff8ed,
-    porcelain = 0xfffdf9,
-    shale = 0x72636d,
-    fog = 0xd4cdca,
-    taupe = 0xb8a191
+  const ash = 0xd6d9df,
+    porcelain = 0xe5e5e8,
+    shale = 0x414c67,
+    fog = 0x9da7b4,
+    slate = 0x78869a
   let seed = 0
   for (const s of [-1, 1]) {
     const branch = (color, ...knots) => boughs.push(ribbon(knots, s, color, ++seed))
-    const inlaid = (color, ...knots) => boughs.push(ribbon(knots, s, color, ++seed, true))
+    const etched = (color, ...knots) => boughs.push(ribbon(knots, s, color, ++seed, true))
     // Narrow buds, splitting from the same lower stem.
     branch(
       ash,
@@ -468,7 +477,7 @@ function carvings(root) {
       [-790, 31, -17, 11, 7],
       [-717, 46, 12, 0.3, 0.3],
     )
-    inlaid(
+    etched(
       porcelain,
       [-826, 17, 7, 0.4, 0.4],
       [-784, 23, 32, 12, 6],
@@ -479,7 +488,7 @@ function carvings(root) {
       [-423, 52, 32, 0.4, 0.3],
     )
     branch(
-      taupe,
+      slate,
       [-725, 24, -32, 0.2, 0.3],
       [-589, 52, -28, 13, 9],
       [-480, 56, -8, 19, 10],
@@ -531,7 +540,7 @@ function carvings(root) {
       [-152, 45, -226, 0.3, 0.2],
     )
     branch(
-      taupe,
+      slate,
       [-183, 47, -104, 0.3, 0.1],
       [-150, 46, -144, 11, 5],
       [-143, 48, -216, 9, 6],
@@ -554,11 +563,11 @@ function carvings(root) {
       [-330, 35, 52, 0.5, 0.3],
       [-272, 30, 70, 14, 8],
       [-216, 32, 88, 19, 10],
-      [-178, 37, 112, 9, 6],
-      [-140, 49, 121, 0.2, 0.2],
+      [-178, 37, 103, 14, 7],
+      [-140, 36, 111, 0.2, 0.2],
     )
     branch(
-      taupe,
+      slate,
       [-325, 29, 56, 0.3, 0.2],
       [-238, 52, 30, 14, 8],
       [-169, 63, 19, 21, 9],
@@ -566,7 +575,7 @@ function carvings(root) {
       [-18, 61, -33, 21, 7],
       [71, 52, -44, 0.3, 0.2],
     )
-    inlaid(
+    etched(
       porcelain,
       [-347, 40, -47, 0.3, 0.2],
       [-270, 59, -39, 13, 8],
@@ -586,7 +595,7 @@ function carvings(root) {
       [84, 55, 48, 29, 10],
       [179, 48, 53, 0.3, 0.2],
     )
-    inlaid(
+    etched(
       ash,
       [-133, 61, -37, 0.3, 0.2],
       [-50, 68, -32, 20, 9],
@@ -634,22 +643,22 @@ function carvings(root) {
     branch(
       porcelain,
       [85, 23, 62, 0.4, 0.2],
-      [154, 41, 71, 16, 9],
-      [206, 51, 59, 25, 12],
-      [269, 55, 40, 25, 11],
+      [154, 47, 71, 19, 9],
+      [206, 53, 65, 28, 12],
+      [269, 53, 52, 29, 11],
       [314, 55, 26, 16, 8],
       [386, 46, 19, 11, 6],
       [432, 36, 3, 0.3, 0.2],
     )
     branch(
-      taupe,
+      slate,
       [76, 46, -48, 0.3, 0.2],
       [148, 53, -45, 20, 10],
       [244, 51, -36, 28, 15],
       [304, 52, -19, 25, 11],
       [389, 46, 29, 0.2, 0.1],
     )
-    inlaid(
+    etched(
       ash,
       [165, 43, -41, 0.2, 0.1],
       [234, 56, -20, 17, 9],
@@ -680,10 +689,10 @@ function carvings(root) {
       [
         [56, 46, 39, 0.2, 0.1],
         [117, 55, 61, 10, 7],
-        [165, 41, 83, 16, 8],
-        [218, 39, 86, 17, 8],
-        [246, 25, 89, 10, 6],
-        [276, 12, 88, 0.2, 0.2],
+        [165, 50, 75, 15, 9],
+        [218, 51, 73, 19, 9],
+        [256, 38, 81, 20, 8],
+        [316, 4, 80, 0.2, 0.2],
       ],
       -1,
       porcelain,
@@ -695,12 +704,12 @@ function carvings(root) {
         [145, 49, 8, 0.2, 0.1],
         [186, 60, 30, 14, 9],
         [228, 52, 54, 20, 8],
-        [259, 33, 72, 17, 7],
-        [299, 8, 78, 9, 6],
+        [259, 34, 76, 21, 8],
+        [299, 13, 76, 18, 6],
         [335, 2, 74, 0.2, 0.2],
       ],
       1,
-      fog,
+      ash,
       7.1,
     ),
     ribbon(
@@ -761,6 +770,52 @@ function carvings(root) {
       7.1,
     ),
   )
+  // The broad raised crown has a pair of smooth shoulders. Join the
+  // stems before they reach its tip to preserve one continuous opening.
+  for (const side of [-1, 1]) {
+    boughs.push(
+      ribbon(
+        [
+          [58, 5, 86, 0.2, 0.2],
+          [108, 20, 88, 15, 7],
+          [161, 36, 91, 16, 9],
+          [205, 42, 88, 16, 10],
+          [259, 35, 83, 22, 9],
+          [292, 15, 79, 16, 8],
+          [356, 2, 70, 0.2, 0.2],
+        ],
+        side,
+        ash,
+        ++seed,
+      ),
+    )
+  }
+  // A split wraps the reverse side only, leaving the movable ornament free.
+  const stem = (tint, ...knots) => boughs.push(ribbon(knots, 1, tint, ++seed))
+  stem(
+    fog,
+    [-271, 34, -47, 0.3, 0.2],
+    [-226, 47, -60, 19, 9],
+    [-211, 56, -90, 14, 8],
+    [-213, 62, -116, 9, 6],
+    [-224, 58, -155, 0.3, 0.2],
+  )
+  stem(
+    slate,
+    [-197, 48, -134, 0.3, 0.2],
+    [-162, 64, -167, 9, 5],
+    [-131, 65, -190, 10, 6],
+    [-102, 49, -201, 14, 6],
+    [-97, 40, -237, 0.3, 0.2],
+  )
+  stem(
+    fog,
+    [-181, 43, -233, 0.3, 0.2],
+    [-161, 58, -213, 11, 6],
+    [-133, 70, -193, 13, 6],
+    [-106, 53, -169, 13, 7],
+    [-91, 47, -146, 0.3, 0.2],
+  )
   // Bake short-range occlusion between the overlapping ribs into the vertex
   // colours. The camera layer has no shadow map. Each cross-section is
   // represented by a small sphere, binned by depth for a bounded lookup.
@@ -788,9 +843,9 @@ function carvings(root) {
         y = a.getY(j),
         z = a.getZ(j)
       const bin = bins.get(Math.floor(z / 64))
-      if (!bin) continue
+
       let cover = 0
-      for (const neighbor of bin) {
+      for (const neighbor of bin ?? []) {
         if (neighbor.g === g) continue
         const dx = neighbor.x - x,
           dy = neighbor.y - y,
@@ -802,18 +857,28 @@ function carvings(root) {
         if (along < -r) continue
         cover = Math.max(cover, ((along + r) * r) / (dist2 + r * r))
       }
-      const light = 1 - Math.min(0.83, cover * 1.12)
-      c.setXYZ(j, c.getX(j) * light, c.getY(j) * light, c.getZ(j) * (0.08 + 0.92 * light))
+      // Wash the underside in cool reflected light. Bake in local space
+      // so a swipe or mirrored view cannot turn the dark rim brown.
+      const light = 1 - Math.min(0.79, cover * 1.12)
+      const top = smoothstep(n.getY(j) + y * 0.003, -0.43, 0.48)
+      const plane = 0.14 + top * 0.86
+      const sky = (1 - top) * light
+      c.setXYZ(
+        j,
+        c.getX(j) * light * plane + sky * 0.014,
+        c.getY(j) * light * plane + sky * 0.022,
+        c.getZ(j) * light * plane + sky * 0.084,
+      )
     }
   }
   const map = grainMap()
   const wood = new T.MeshPhongMaterial({
     vertexColors: true,
-    shininess: 28,
-    specular: 0x433528,
+    shininess: 20,
+    specular: 0x2a3042,
     map,
     bumpMap: map,
-    bumpScale: 0.42,
+    bumpScale: 0.18,
     side: T.DoubleSide,
   })
   const shell = new T.Mesh(mergeGeometries(boughs), wood)
@@ -823,9 +888,9 @@ function carvings(root) {
 }
 
 const inlays = [
-  [78, 4, -118, 25, 16],
-  [73, 7, 166, 19, 10],
-  [60, 25, -443, 20, 8],
+  [78, 4, -118, 17, 10],
+  [73, 7, 166, 10, 7],
+  [60, 25, -443, 16, 6],
 ]
 
 // The little buds have a cut table, a narrow bevel and a dark undercut.
@@ -866,17 +931,14 @@ function bud(side, height, width, length) {
 }
 
 function jewelry(root, buildPart) {
-  const bright = 0xffd296,
-    dark = 0x534049
-  const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 71, specular: 0xf5c696 })
+  const bright = 0xdadce1,
+    dark = 0x252942
+  const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 71, specular: 0xb1b9cb })
   buildPart(root, trim, ({ piece }) => {
     for (const s of [-1, 1]) {
       // The reverse side has a fixed inset petal. It stays within its
       // setting while the separate animated ornament turns in the glove.
-      if (s > 0) {
-        piece(bud(1, 8, 102, 47), dark, 48, -161, -157, -0.24)
-        piece(bud(1, 10, 96, 42), bright, 51, -161, -157, -0.24)
-      }
+      if (s > 0) piece(bud(1, 9, 112, 62), dark, 48, -161, -161, -0.35)
       for (const [x, y, z, rx, ry] of inlays) {
         piece(bud(s, 7, ry + 5, rx + 7), dark, s * x, y, z, -0.24)
         piece(bud(s, 6, ry + 2, rx + 3), bright, s * (x + 3), y, z, -0.24)
@@ -918,17 +980,20 @@ export function createGrove(root, buildPart, paint) {
     piece(
       stone([
         [57, 19, 46, 12],
-        [121, 55, 79, -37],
-        [174, 63, 92, -34],
-        [219, 64, 90, -39],
-        [267, 59, 78, -26],
-        [313, 53, 70, -16],
+        [105, 55, 77, -37],
+        [151, 63, 102, -34],
+        [199, 61, 109, -39],
+        [245, 59, 100, -26],
+        [283, 51, 80, -21],
+        [313, 48, 70, -16],
         [356, 42, 54, -19],
         [418, 16, 35, -9],
       ]),
       0xffffff,
     )
-    piece(bud(1, 13, 90, 38), 0xffffff, 55, -161, -157, -0.24)
+    // A rounded, recessed window on the reverse. The bevel follows the
+    // irregular perimeter so its edges blend into the dark lower branches.
+    piece(bud(1, 18, 107, 56), 0xffffff, 53, -161, -161, -0.35)
     for (const s of [-1, 1]) {
       for (const [x, y, z, rx, ry] of inlays) {
         piece(bud(s, 9, ry, rx), 0xffffff, s * (x + 5), y, z, -0.24)
@@ -945,7 +1010,7 @@ export function createGrove(root, buildPart, paint) {
     embers,
     new T.PointsMaterial({
       size: 0.0033,
-      color: 0xffc09b,
+      color: 0xffbfca,
       transparent: true,
       opacity: 0.62,
       depthWrite: false,
@@ -956,7 +1021,7 @@ export function createGrove(root, buildPart, paint) {
   root.add(motes)
   return (time, recoil, examine, charge) => {
     ruby.uniforms.time.value = time
-    ruby.uniforms.flare.value = 0.02 + 0.8 * recoil + 0.13 * examine - 0.02 * (1 - charge)
+    ruby.uniforms.flare.value = 0.065 + 0.62 * recoil + 0.04 * examine - 0.02 * (1 - charge)
     motes.material.opacity = 0.48 + 0.41 * examine
     for (let i = 0; i < points.count; i++) {
       const t = (time * 0.46 + i * 0.371) % 1,
