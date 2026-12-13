@@ -1,8 +1,10 @@
 import * as T from 'three'
+import { castTimes } from './controller.js'
 
 const { PI, sin, cos } = Math
 const { smoothstep: ease, clamp, lerp } = T.MathUtils
 const tau = 2 * PI
+const cloudRelease = castTimes.cloudCommit / (castTimes.cloudCommit + castTimes.cloudReturn)
 const ramp = (x, a, b, c, d) => ease(x, a, b) * (1 - ease(x, c, d))
 const releaseActive = (m) => m.volleyCount > 0 && m.volleyProgress >= 0 && m.volleyProgress < 1
 const armed = (m) => (m.blades > 0 && m.storm > 0.02) || m.castKind === 'storm'
@@ -12,8 +14,8 @@ const armed = (m) => (m.blades > 0 && m.storm > 0.02) || m.castKind === 'storm'
 export function castDrop(m) {
   const p = m.castProgress ?? 0
   if (m.castKind === 'storm') return ease(p, 0, 0.1)
-  if (m.castKind === 'cloud') return ramp(p, 0, 0.14, 0.68, 1)
-  if (m.castKind === 'lift' || m.castKind === 'dash') return ramp(p, 0, 0.1, 0.78, 1)
+  if (m.castKind === 'cloud') return ramp(p, 0, 0.08, 0.75, 1)
+  if (m.castKind === 'lift' || m.castKind === 'dash') return ramp(p, 0, 0.052, 0.76, 1)
   return 0
 }
 export function skyHands(m) {
@@ -44,8 +46,9 @@ function part(parent, name) {
 function glove(sky, side, build, sweep, fabric) {
   const wrist = part(sky, side < 0 ? 'Wind left' : 'Wind right')
   const palm = part(wrist, 'Open glove')
-  palm.scale.x = -side
+  palm.scale.set(-side * 0.95, 0.88, 1.03)
   const cuff = part(wrist, 'Wind cuff')
+  cuff.scale.x = cuff.scale.y = 0.91
   const lit = new T.MeshBasicMaterial({ vertexColors: true })
   const leather = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x324556, shininess: 19 })
   build(palm, fabric, ({ piece, box }) => {
@@ -155,7 +158,7 @@ function glove(sky, side, build, sweep, fabric) {
   for (let i = 0; i < 4; i++) {
     const knuckle = part(palm, 'Wind knuckle ' + i)
     knuckle.position.set(48 - i * 32, 0, [-121, -125, -122, -109][i])
-    knuckle.scale.setScalar([0.99, 1.02, 0.94, 0.8][i])
+    knuckle.scale.set(0.94, 1, [1.065, 1.12, 1.04, 0.87][i])
     build(knuckle, fabric, ({ piece, box }) => {
       piece(
         sweep(
@@ -275,7 +278,33 @@ function glove(sky, side, build, sweep, fabric) {
     piece(new T.SphereGeometry(1, 14, 10).scale(4, 11, 15), nail, 92, -15, -79, -0.26, -0.19)
   })
 
-  build(cuff, leather, ({ piece, box }) => {
+  // A moving light gradient belongs to the actual forearm. It rotates with
+  // the elbow, fades before the sleeve and needs no extra transparent shell.
+  const forearm = leather.clone()
+  const power = { value: 0 }
+  const current = { value: 0 }
+  forearm.onBeforeCompile = (shader) => {
+    shader.uniforms.power = power
+    shader.uniforms.current = current
+    shader.vertexShader =
+      'varying vec3 armPoint;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\narmPoint = position;')
+    shader.fragmentShader =
+      'varying vec3 armPoint; uniform float power, current;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `float lengthwise = (armPoint.z-108.)/228.;
+       float falloff = smoothstep(-.03,.03,lengthwise)*(1.-smoothstep(.19,1.,lengthwise));
+       float wave = sin(lengthwise*6.+current);
+       float band = (armPoint.x+.40*armPoint.y)/55. + .42*wave;
+       float streak = exp(-band*band*3.8);
+       float strength = falloff*power;
+       outgoingLight = mix(outgoingLight, vec3(.056,.37,.62), .68*strength);
+       outgoingLight += vec3(.19,.82,.85)*strength*(.18 + 1.28*streak);
+       #include <opaque_fragment>`,
+      )
+  }
+  build(cuff, forearm, ({ piece, box }) => {
     const band = (color, rows) =>
       piece(
         sweep(
@@ -346,7 +375,7 @@ function glove(sky, side, build, sweep, fabric) {
   const spiral = windWake(cuff, side)
   const elbow = new T.Vector3()
   const inverse = new T.Quaternion()
-  function pose(time, x, y, z, pitch, yaw, roll, curl, spread, flick, glow) {
+  function pose(time, x, y, z, pitch, yaw, roll, curl, spread, flick, glow, elbowY) {
     wrist.position.set(x, y, z)
     wrist.rotation.set(pitch, side * yaw, -side * roll, 'YXZ')
     for (let i = 0; i < 4; i++) {
@@ -354,20 +383,26 @@ function glove(sky, side, build, sweep, fabric) {
       const bend = clamp(
         curl * (0.69 + 0.16 * i) -
           flick * (i === 0 ? 0.8 : i === 1 ? 0.54 : -0.32) +
-          0.025 * sin(time * 4 + i),
+          0.015 * sin(time * 4 + i) +
+          0.045 * sin(PI * curl + i * 0.57),
         -0.09,
         1,
       )
-      knuckle.rotation.set(-bend * 0.96 + 0.04, (i - 1.5) * (0.038 + 0.188 * spread), (1.6 - i) * 0.06, 'YXZ')
-      fingertip.rotation.x = -0.088 - 1.24 * bend
+      knuckle.rotation.set(-bend * 0.96 + 0.04, (i - 1.5) * (0.044 + 0.229 * spread), (1.6 - i) * 0.06, 'YXZ')
+      fingertip.rotation.x = -0.041 - 1.17 * bend
     }
     thumb.rotation.set(-0.13 - curl * 0.22, -0.46 * spread + 0.52 * curl, -0.27 + 0.27 * spread)
-    elbow.set(side * (678 + 0.19 * (Math.abs(x) - 340)) - x, -593 - y, -221 - z).normalize()
+    elbow.set(side * (678 + 0.19 * (Math.abs(x) - 340)) - x, elbowY - y, -221 - z).normalize()
     inverse.copy(wrist.quaternion).invert()
     cuff.quaternion.setFromUnitVectors(axial, elbow).premultiply(inverse)
     cuff.rotateZ(-side * roll * 0.46)
+    // The forearm is foreshortened when reaching across the centre line.
+    // Keep the sleeve seam toward the elbow, clear of the opposite wrist.
+    cuff.scale.z = 1 + 0.54 * ease(-side * x, -181, 142)
     lit.color.setScalar(0.64 + glow * 0.65)
-    spiral(time, glow)
+    power.value = clamp(glow, 0, 1)
+    current.value = 4.2 * time + side
+    spiral(time, glow * 0.52)
   }
   return { wrist, pose }
 }
@@ -563,6 +598,26 @@ function makeFeather(build) {
         [6, 6],
       ])
     }
+    // Folded plates catch the key and rim lights independently as they bank.
+    // Keep the core gap open and use the same material for all five copies.
+    const facet = (a, b, c, shade) => {
+      const geo = new T.BufferGeometry()
+      geo.setAttribute('position', new T.Float32BufferAttribute([...a, ...b, ...c], 3))
+      geo.computeVertexNormals()
+      piece(geo, shade)
+    }
+    for (const side of [-1, 1]) {
+      const tip = [0, 0, -252],
+        peak = [side * 19, 5, -114],
+        top = [side * 3, 24, -108]
+      const bottom = [side * 3, -14, -111],
+        base = [side * 4, 14, -48]
+      const face = (a, b, c, shade) => (side < 0 ? facet(a, b, c, shade) : facet(b, a, c, shade))
+      face(tip, peak, top, 0xe8fbff)
+      face(tip, bottom, peak, 0x3e7993)
+      face(top, peak, base, 0x90c5d7)
+      face(peak, bottom, base, 0x315774)
+    }
   })
   build(root, mint, ({ piece, panel }) => {
     piece(new T.OctahedronGeometry(15).scale(0.65, 1, 1.18), 0x46f5e8, 0, 0, -20)
@@ -612,6 +667,7 @@ function makeFeather(build) {
   halo.rotation.y = PI / 2
   halo.position.z = -20
   root.add(halo)
+  for (const mesh of root.children) mesh.scale.multiply(new T.Vector3(1.18, 1.29, 1))
   return root
 }
 
@@ -699,41 +755,48 @@ function feathers(sky, build) {
     launches.visible = toss
     for (let i = 0; i < 5; i++) {
       const { still, shot, trail } = pieces[i]
-      const sign = i % 2 ? -1 : 1,
+      const sign = (i % 2 ? -1 : 1) * (i === 0 ? 1 : m.fanSign || 1),
         rank = i >> 1,
         phase = i * 1.37
-      const ready = ease(summon, 0.17 + rank * 0.078 + (i % 2) * 0.025, 0.59 + rank * 0.093 + (i % 2) * 0.025)
+      // Keep the inner reticle clear. A low central feather comes up first,
+      // then two pairs unfold to the sides. Refill follows the same order.
+      const middle = i === 0
+      const row = (i + 1) >> 1
+      const start = [0.172, 0.326, 0.463][row] + (i % 2) * 0.021
+      const ready = ease(summon, start, start + (middle ? 0.61 : 0.366))
       const flare = sin(PI * ready)
       const t = m.volleyProgress ?? 1
       const firing = toss && (m.volleyAll ? i < m.volleyCount : i === m.volleyCount - 1)
       const refill = toss && !m.volleyAll && i >= m.volleyCount - 1 && i < count
-      const returned = refill ? ease(t, 0.27 + 0.03 * rank, 0.82 + rank * 0.045) : 1
+      const returned = refill ? ease(t, 0.28 + 0.02 * row, 0.74 + row * 0.045) : 1
       const bob = sin(time * 2.62 + phase)
-      const x = sign * (470 + rank * 64 + 9 * bob + 170 * burst + 27 * flare)
-      const y = -94 + rank * 116 + (sign < 0 ? 30 : 0) + 9 * cos(time * 3 + phase) + 34 * burst
-      const z = -850 - rank * 23 + 14 * cos(time * 2.8 + phase)
-      const a = sign * (0.92 + rank * 0.07 + 0.046 * cos(time * 2 + phase))
-      const b = 0.29 - rank * 0.29 + 0.035 * bob
+      const x = middle ? 7 * bob : sign * (604 + row * 12 + 7 * bob + 85 * burst)
+      const y = (middle ? -355 : row === 1 ? -198 : -63) + 7 * cos(time * 3 + phase) + 33 * burst
+      const z = -856 - 7 * row + 11 * cos(time * 2.8 + phase)
+      const a = middle ? 0.016 * bob : sign * (0.74 + row * 0.054 + 0.037 * cos(time * 2 + phase))
+      const b = (middle ? 0.25 : row === 1 ? 0.045 : -0.09) + 0.026 * bob
+      const bank = middle ? PI * 0.5 : sign * 0.42
+      const size = middle ? 0.85 : 0.68 + row * 0.016
       still.visible = i < count && ready > 0 && returned > 0
       still.position.set(
-        x * ready + sign * 98 * (1 - ready),
-        y - (1 - ready) * 214 + 120 * flare,
-        z - 48 * flare,
+        lerp(middle ? 221 : sign * 181, x, ready) + sign * (middle ? 83 : 112) * flare,
+        lerp(middle ? -219 : -324, y, ready) + (middle ? 151 : 202) * flare,
+        z + 83 * flare - 91 * (1 - returned),
       )
       still.rotation.set(
-        b + 0.6 * flare,
-        a + sign * 1.42 * flare,
-        sign * (0.26 + 0.112 * bob + tau * (1 - ready) + 1.9 * (1 - returned)),
+        b + 0.51 * flare,
+        a + sign * 1.52 * flare,
+        bank + 0.145 * bob + sign * (tau * (1 - ready) + 1.9 * (1 - returned)),
         'YXZ',
       )
-      still.scale.setScalar((0.79 + rank * 0.055) * ready * (1 + 0.27 * flare) * returned)
+      still.scale.setScalar(size * ease(ready, 0, 0.35) * (1 + 0.15 * flare) * returned)
       const u = firing ? ease(t, 0.015 + (m.volleyAll ? rank * 0.021 : 0), 0.75 + rank * 0.04) : 1
       shot.visible = firing && u < 1
       if (shot.visible) {
         const origin = still.position
         flight(shot.position, origin, u, sign, i, m.volleyAll)
-        shot.rotation.set(b * (1 - u), a * (1 - u), sign * (0.26 + tau * u), 'YXZ')
-        shot.scale.setScalar((0.79 + rank * 0.055) * (1 - ease(u, 0.35, 0.95)))
+        shot.rotation.set(b * (1 - u), a * (1 - u), bank + 0.145 * bob + sign * tau * u, 'YXZ')
+        shot.scale.setScalar(size * (1 - ease(u, 0.35, 0.95)))
       }
       trail(still.position, u, sign, i, m.volleyAll)
     }
@@ -758,11 +821,11 @@ function cloudSeed(sky, build) {
       )
   })
   return (p, time, cloud) => {
-    node.visible = cloud && p < 0.283
+    node.visible = cloud && p > 0.18 && p < cloudRelease
     if (!node.visible) return
-    const f = ease(p, 0.098, 0.274)
-    node.position.set(-302 + 137 * f, -390 + 312 * f, -647 - 81 * f)
-    node.scale.setScalar(ramp(p, 0.137, 0.213, 0.243, 0.283))
+    const f = ease(p, 0.18, cloudRelease)
+    node.position.set(-249 + 192 * f, -114 + 136 * f, -685 - 204 * f)
+    node.scale.setScalar(ramp(p, 0.18, 0.29, 0.337, cloudRelease))
     node.rotation.set(time * 14, p * 16, p * 18)
   }
 }
@@ -790,10 +853,12 @@ export function createSkyKit(sky, build, sweep, fabric) {
       lift = kind === 'lift',
       dash = kind === 'dash'
     const prime = kind === 'prime' ? Math.sin(PI * p) : 0
-    const burst = dash ? ramp(p, 0.03, 0.21, 0.59, 0.94) : 0
+    const burst = dash ? ramp(p, 0.014, 0.15, 0.28, 0.56) : 0
     const cast = cloud || lift || dash
-    const rise = cast ? ramp(p, 0, cloud ? 0.235 : 0.22, cloud ? 0.54 : 0.61, cloud ? 0.76 : 0.89) : 0
-    const amount = active || sending ? rise : 1
+    // An active fan can blend into and back out of a cast. For a normal
+    // equipment slot both wrists enter and leave below the camera crop.
+    const action = cloud ? ramp(p, 0, 0.21, 0.56, 0.93) : ramp(p, 0, 0.14, 0.32, 0.76)
+    const amount = active || sending ? action : 1
     const volley = sending ? m.volleyProgress : 1
     const show = skyHands(m)
     group.visible = show
@@ -804,52 +869,62 @@ export function createSkyKit(sky, build, sweep, fabric) {
       const side = i ? 1 : -1
       const bob = sin(time * 2.8 + side)
       const launch = sending && (m.volleyAll || m.volleySide === side)
-      const open = launch ? ramp(volley, 0.02, 0.28, 0.37, 1) : 0
-      const relax = launch ? sin(PI * ease(volley, 0.37, 1)) : 0
-      const call = ease(summon, 0.12, 0.58)
-      const gather = ramp(summon, 0.08, 0.26, 0.28, 0.58)
-      const release = sin(PI * ease(summon, 0.29, 0.8))
-      const fold = active ? 0 : ease(volley, 0.53, 1)
+      const open = launch ? ramp(volley, 0, 0.23, 0.29, 0.81) : 0
+      const pass = launch && !m.volleyAll ? ramp(volley, 0.16, 0.44, 0.45, 0.93) : 0
+      const relax = launch ? sin(PI * ease(volley, 0.43, 1)) : 0
+      const call = ease(summon, i ? 0.096 : 0.255, i ? 0.254 : 0.407)
+      const turn = ramp(summon, 0.11, 0.25, 0.29, 0.53)
+      const crossingDepth = ramp(summon, 0.33, 0.5, 0.76, 0.93)
+      const cross = ramp(summon, 0.399, 0.612, 0.664, 0.852)
+      const release = sin(PI * ease(summon, 0.65, 0.968))
+      const fold = active ? 0 : ease(volley, 0.51, 1)
+      // A relaxed pronated pose makes the hand silhouette legible at
+      // speed. Opposite wrists sweep at different depths on the crossover.
       let x =
         side *
-        (405 +
-          8 * bob +
-          moving * 13 * sin(phase) -
-          258 * gather +
-          84 * release -
-          156 * open -
-          27 * relax +
-          53 * glide)
+        (320 +
+          7 * bob +
+          moving * 14 * sin(phase) -
+          62 * turn -
+          362 * cross +
+          81 * release -
+          145 * open -
+          248 * pass +
+          32 * relax +
+          38 * glide)
       let y =
-        -279 +
-        6 * cos(3.2 * time + side) +
-        8 * moving * cos(phase * 2) -
-        302 * (1 - call) +
-        254 * gather +
-        103 * release +
-        147 * open -
-        21 * relax -
-        310 * fold -
-        20 * land
-      let z = -723 - 118 * open - 74 * gather + 13 * bob
-      let pitch = 0.21 + 0.043 * bob + 0.68 * gather + 0.31 * release - 0.08 * open - 0.11 * relax
-      let yaw = 0.52 + 0.14 * gather - 0.24 * open + 0.19 * release
-      let roll = 1.54 - 1.87 * open + 0.16 * relax + 0.51 * gather - 0.4 * release
-      let curl = 0.32 + gather * 0.39 - 0.22 * release - 0.21 * open + 0.18 * relax
-      let spread = 0.47 - 0.33 * gather + 0.5 * release + 0.38 * open
-      let flick = open * 0.68
+        -215 +
+        5 * cos(3.2 * time + side) +
+        7 * moving * cos(phase * 2) -
+        366 * (1 - call) +
+        (i ? 76 : 33) * turn -
+        (32 + 43 * side) * cross -
+        17 * side * crossingDepth +
+        56 * release +
+        89 * open +
+        79 * pass -
+        27 * relax -
+        379 * fold -
+        18 * land
+      let z = -644 - 83 * open - 141 * pass - 33 * turn - 111 * side * crossingDepth + 11 * bob
+      let pitch =
+        0.313 + 0.022 * bob + 0.48 * turn - 0.17 * cross + 0.19 * release + 0.05 * open - 0.18 * relax
+      let yaw = 0.711 - 0.39 * turn + 0.62 * cross + 0.09 * release - 0.34 * open + 0.51 * pass
+      let roll = -0.6 + 2.19 * turn - 0.2 * cross + 0.24 * release + 0.59 * open - 0.78 * pass
+      let curl = -0.018 + 0.27 * turn + 0.21 * cross - 0.09 * release - 0.1 * open + 0.12 * relax
+      let spread = 0.36 + 0.42 * turn - 0.19 * cross + 0.31 * release + 0.37 * open
+      let flick = open * 0.21
       let glow =
-        0.27 +
-        prime * 0.73 +
-        (m.returnPulse || 0) * 0.61 +
-        gather * 0.6 +
-        release * 0.7 +
-        0.8 * open +
+        0.24 +
+        prime * 0.66 +
+        (m.returnPulse || 0) * 0.62 +
+        turn * 0.7 +
+        cross * 0.64 +
+        release * 0.54 +
+        open * 0.77 +
         glide * 0.2
+      let elbowY = -488 + 106 * cross + 83 * pass
       if (cast) {
-        const enter = ease(p, 0.075, cloud ? 0.25 : 0.244)
-        const retreat = ease(p, cloud ? 0.42 : 0.57, cloud ? 0.7 : 0.81)
-        const drop = (1 - enter + retreat) * (active || sending ? 0 : 1)
         let cx,
           cy,
           cz,
@@ -858,46 +933,74 @@ export function createSkyKit(sky, build, sweep, fabric) {
           cr,
           cc,
           cs,
-          cf = 0
+          cf = 0,
+          power,
+          elbow
         if (cloud) {
-          const toss = ramp(p, 0.135, 0.32, 0.34, 0.67)
-          cx = i ? 485 : -371 + 110 * toss
-          cy = i ? -405 : -219 + 70 * toss
-          cz = i ? -750 : -685 - 103 * toss
-          cp = i ? 0.26 : 0.26 + 0.03 * toss
-          ca = i ? 0.45 : 0.67 - 0.32 * toss
-          cr = i ? 0.34 : 1.66 - 1.7 * toss
-          cc = i ? 0.58 : 0.65 - 0.54 * toss
-          cs = i ? 0.22 : 0.23 + 0.68 * toss
-          cf = i ? 0 : 0.85 * toss
+          // Hold the left wrist forward during guidance. The opposite
+          // palm stays below the crop until the equipment is recovered.
+          const enter = ease(p, 0.082, 0.256)
+          const send = ease(p, 0.164, 0.343)
+          const pull = ease(p, 0.49, 0.745)
+          const steer = m.cloudSteering ? 1 : 0
+          cx = i ? 528 : -419 + 111 * send - 202 * pull + steer * 6 * bob
+          cy = i ? -780 : -107 - 426 * (1 - enter) - 523 * pull + 19 * send + 4 * bob * steer
+          cz = i ? -643 : -483 - 172 * send + 142 * pull
+          cp = 0.67 - 0.4 * send - 0.19 * pull
+          ca = 0.22 + 0.66 * send + 0.24 * pull
+          cr = -0.16 - 0.63 * send + 0.26 * pull
+          cc = 0.13 - 0.15 * send + 0.17 * pull
+          cs = 0.98 - 0.36 * send + 0.2 * pull
+          cf = 0.29 * send * (1 - pull)
+          power = i ? 0 : ramp(p, 0.06, 0.26, 0.41, 0.69) * (steer ? 0.49 : 1)
+          elbow = -472 + 154 * send - 147 * pull
         } else if (lift) {
-          const press = ease(p + side * 0.017, 0.24, 0.565)
-          const left = i ? 0.014 : -0.014
-          cx = side * (262 + 187 * press + 10 * side)
-          cy = -76 - 198 * press + 19 * side + 24 * sin(tau * p + left)
-          cz = -711 - 79 * press - 35 * side
-          cp = 0.33 - 0.69 * press
-          ca = 0.84 - 0.31 * press
-          cr = 1.11 - 1.26 * press + 0.165 * side
-          cc = 0.34 - 0.26 * press + side * 0.04
-          cs = 0.51 + 0.42 * press
+          // Scoop in with the nearer wrist first, separate vertically,
+          // then cut down. Both palms leave while the camera still rises.
+          const enter = ease(p, i ? 0.048 : 0.098, i ? 0.164 : 0.235)
+          const cross = ramp(p, 0.068, 0.231, 0.322, 0.523)
+          const sweep = ease(p, 0.286, 0.538)
+          cx = side * (342 - 516 * cross + 187 * sweep)
+          cy = -146 + 56 * side - 448 * (1 - enter) - 467 * sweep
+          cz = -652 + 109 * side - 66 * sweep
+          cp = 0.25 - 0.15 * side * cross + 0.15 * sweep
+          ca = 0.51 + 0.79 * cross + 0.31 * sweep
+          cr = -0.74 + 0.36 * cross - 0.17 * side
+          cc = 0.19 - 0.15 * cross
+          cs = 0.69 - 0.48 * sweep
+          power = ramp(p, 0.045, 0.14, 0.32, 0.54)
+          elbow = -456 + 121 * cross + 22 * side
         } else {
           const lateral = (m.dashX || 0) * (m.left ? -1 : 1)
-          const lead = side * lateral,
-            forward = m.dashZ ?? 1
-          const reach = burst * (0.48 + 0.46 * lead + 0.13 * forward)
-          cx = side * (390 - 142 * reach - 27 * cos(PI * p * 1.85)) + 61 * lateral
-          cy = -243 + 100 * reach + 55 * lead + 21 * sin(PI * p * 1.62)
-          cz = -705 - 183 * reach - 39 * sin(PI * p)
-          cp = 0.35 - 0.2 * reach
-          ca = 0.68 - 0.46 * reach + 0.16 * lead
-          cr = 0.51 + 0.52 * lead - 0.36 * reach + 0.35 * cos(p * PI)
-          cc = 0.4 - 0.32 * reach
-          cs = 0.48 + 0.35 * reach
-          cf = 0.68 * reach
+          const lead = lateral * side
+          const back = Math.max(0, -(m.dashZ ?? 1))
+          const enter = ease(p, 0.046, 0.129)
+          const sweep = ease(p, 0.21 + lead * 0.045, 0.437 + lead * 0.044)
+          const fold = ramp(p, 0.028, 0.113, 0.16, 0.327)
+          cx = side * (231 - 172 * fold + 344 * sweep + back * 81) + 81 * lateral
+          cy =
+            -188 -
+            (45 + 24 * fold) * side +
+            71 * lead * (1 - fold) -
+            360 * (1 - enter) -
+            375 * sweep -
+            178 * ease(p, 0.36, 0.57)
+          cz = -634 - side * 86 * (1 - Math.abs(lead)) - lead * 132 - 65 * sweep + back * 33
+          cp = 0.19 - 0.05 * fold - 0.13 * sweep
+          ca = 0.91 + 0.22 * fold - 0.24 * sweep - 0.12 * lead
+          cr = -0.74 + 0.19 * fold - 0.14 * lead
+          cc = 0.11 - 0.11 * sweep + 0.025 * fold
+          cs = 0.11 + 0.19 * fold
+          power = burst
+          elbow = -347 + 77 * fold
         }
+        if ((active || sending) && !cloud) {
+          // Return to the prepared palms without dipping the entire fan.
+          cy = Math.max(-330, cy)
+        }
+        elbowY = lerp(elbowY, elbow, amount)
         x = lerp(x, cx, amount)
-        y = lerp(y, cy - 408 * drop, amount)
+        y = lerp(y, cy, amount)
         z = lerp(z, cz, amount)
         pitch = lerp(pitch, cp, amount)
         yaw = lerp(yaw, ca, amount)
@@ -905,7 +1008,7 @@ export function createSkyKit(sky, build, sweep, fabric) {
         curl = lerp(curl, cc, amount)
         spread = lerp(spread, cs, amount)
         flick = lerp(flick, cf, amount)
-        glow = lerp(glow, rise, amount)
+        glow = lerp(glow, power, amount)
       }
       hands[i].pose(
         time,
@@ -919,6 +1022,7 @@ export function createSkyKit(sky, build, sweep, fabric) {
         spread,
         flick,
         glow,
+        elbowY,
       )
     }
   }

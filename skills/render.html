@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>RANGE 15 · 技能预览</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0e1923;
+      color: white;
+    }
+    #demo {
+      max-width: 100%;
+      display: block;
+    }
+    #source {
+      width: 1280px;
+      height: 720px;
+      position: absolute;
+      left: -4000px;
+    }
+    p {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      background: #102029ac;
+      padding: 6px;
+      font: 13px sans-serif;
+    }
+  </style>
+  <canvas id="source" width="1280" height="720"></canvas>
+  <canvas id="demo" width="1280" height="720"></canvas>
+  <p>初始化</p>
+  <script type="module">
+    import '../src/style.css'
+    import { MathUtils } from 'three'
+    import { createScene } from '../src/scene.js'
+    import { createField } from '../src/field.js'
+    import { defaults, session, devices, registerHit } from '../src/training.js'
+    import { skillState, expend, onBreak } from '../src/controller.js'
+    import { resetCasting } from '../src/actionTrack.js'
+    import { projectEquip } from '../src/equipMotion.js'
+    import { createClouds } from '../src/wind.js'
+    import { locomotion, movePlayer } from '../src/locomotion.js'
+    import { beginSkill, advanceSkills, startVolley } from '../src/skillSequence.js'
+    import { sections, total, events } from './plan.js'
+    const selected = new Set([
+      10, 29, 33, 34, 39, 45, 52, 56, 63, 70, 74, 80, 85, 95, 117, 148, 164, 191, 218, 227, 266, 283, 286,
+      289, 292, 297, 303, 310, 315, 320, 345, 377, 409, 461, 478, 498, 513, 520, 531, 545, 548, 551, 554, 557,
+      560, 566, 574, 583, 682, 701, 715, 718, 722, 726, 730, 738, 746, 755, 765, 778, 810, 841, 846, 850, 855,
+      862, 869, 878, 889, 901, 913, 929, 933, 936, 939, 951, 964, 998, 1006, 1013, 1022, 1029, 1050, 1090,
+    ])
+    const stills = location.search.includes('stills')
+    const status = document.querySelector('p')
+    const source = document.querySelector('#source'),
+      out = document.querySelector('#demo'),
+      c = out.getContext('2d', { alpha: false })
+    const ease = (v, a, b) => MathUtils.smoothstep(v, a, b)
+    try {
+      if (!location.hash.startsWith('#/render-')) throw Error('请先运行 node skills/render.mjs')
+      await document.fonts.load('700 20px "Barlow Condensed"')
+      const view = createScene(source),
+        { scene, camera } = view
+      view.resize(1)
+      view.renderer.setPixelRatio(1)
+      const field = createField(scene, camera, view.worldMesh)
+      const s = session('free')
+      s.slot = 2
+      let frame = 0,
+        act = 0,
+        m,
+        skill,
+        body,
+        yaw,
+        pitch,
+        remaining = 0
+      const dt = 1 / 60,
+        queue = [],
+        cues = []
+      const cue = (name) => cues.push(frame + ' ' + name)
+      const clouds = createClouds(scene, camera, field.trace, () => cue('cloudBloom'))
+      function cut() {
+        m = {
+          slot: 2,
+          charge: 1,
+          shotAge: Infinity,
+          equipAge: Infinity,
+          ads: 0,
+          focus: 0,
+          wind: 0,
+          sprint: 0,
+          airborne: 0,
+          land: 0,
+          storm: 0,
+          blades: 0,
+          swap: 0,
+        }
+        resetCasting(m)
+        skill = skillState()
+        body = locomotion()
+        clouds.clear()
+        field.reset('free', { count: 5 })
+        view.renderer.shadowMap.needsUpdate = true
+        camera.position.set(
+          ...[
+            [-3, 1.66, 11.2],
+            [-4.1, 1.66, 11.6],
+            [5.5, 1.66, 11.8],
+            [-3.8, 1.66, 11.8],
+            [0, 1.66, 10.75],
+          ][act],
+        )
+        remaining = 0
+      }
+      function look() {
+        yaw = [
+          0.15 - 0.52 * ease(frame, 33, 61) + 0.15 * ease(frame, 65, 99),
+          -0.16,
+          0.1,
+          -0.02,
+          0.106 * (1 - ease(frame, 933, 956)) - 0.182 * ease(frame, 965, 999),
+        ][act]
+        pitch = [
+          0.095 - 0.193 * ease(frame, 37, 64),
+          -0.05 - 0.27 * ease(frame, 286, 331) + 0.27 * ease(frame, 365, 397),
+          -0.022,
+          -0.035 - 0.4 * ease(frame, 694, 742) + 0.39 * ease(frame, 746, 807),
+          -0.003,
+        ][act]
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
+        camera.updateMatrixWorld()
+        view.project(m)
+      }
+      function event([, name, r = 0, f = 0, all = false]) {
+        if (name === 'blade') {
+          startVolley(skill, m, all)
+          const hit = field.cast(0, 0, 49)
+          const result = registerHit(s, hit?.object.userData.bot, hit?.object.userData.zone, 'storm')
+          if (result.hit) field.impact(hit, result.down, 'storm', m.volleySide)
+          else field.miss('storm', m.volleySide)
+          if (result.down) onBreak(skill)
+          expend(skill, all, result.down)
+          if (result.down && !all) {
+            cue('stormReturn')
+            m.returnPulse = 1
+          }
+          return
+        }
+        const slot = { cloud: 0, lift: 1, gust: 2, wind: 2, storm: 3 }[name]
+        if (!beginSkill(skill, m, clouds, slot, r, f, yaw)) throw Error('技能未就绪 ' + frame)
+      }
+      function step() {
+        const hold = frame < 62
+        const dash = skill.dash > 0
+        const result = movePlayer(
+          body,
+          camera.position,
+          skill,
+          {
+            right: 0,
+            forward: 0,
+            yaw,
+            maxSpeed: 5.4,
+            ducking: false,
+            glide: frame >= 307 && frame < 369,
+            roam: true,
+            obstacles: field.obstacles(),
+          },
+          dt,
+        )
+        if (result.dashStopped) m.dashStopped = true
+        skill.drift = result.drifting
+        if (result.landed) cue('land')
+        camera.position.y = 1.66 + body.height
+        m.wind = MathUtils.damp(m.wind, dash ? 1 : 0, dash ? 30 : 22, dt)
+        m.sprint = MathUtils.damp(m.sprint, dash ? 1 : 0, 11, dt)
+        m.airborne = MathUtils.damp(m.airborne, body.grounded ? 0 : 1, 15, dt)
+        m.land = result.landed ? 1 : Math.max(0, m.land - dt / 0.17)
+        if (remaining > 0) {
+          remaining = Math.max(0, remaining - dt)
+          projectEquip(m, remaining, () => {})
+        }
+        const returning = m.volleyCount && !skill.armed
+        advanceSkills(skill, m, clouds, dt, hold, false, dash, cue)
+        if (returning && !m.volleyCount) {
+          remaining = devices[1].equip
+          m.equipAge = 0
+        }
+      }
+      function label() {
+        const [start, key, name, sub] = sections[act]
+        c.fillStyle = 'rgba(7,23,32,.85)'
+        c.fillRect(31, 29, 326, 79)
+        c.fillStyle = '#73f7dc'
+        c.fillRect(31, 29, 3, 79)
+        c.font = 'bold 20px "Barlow Condensed",sans-serif'
+        c.fillText(key, 52, 61)
+        const w = c.measureText(key).width
+        c.fillStyle = '#fff'
+        c.font = '600 22px "PingFang SC",sans-serif'
+        c.fillText(name, 70 + w, 62)
+        c.font = '15px "PingFang SC",sans-serif'
+        c.fillStyle = '#deecf1'
+        c.fillText(sub, 52, 90)
+        c.fillStyle = '#63f7d1'
+        for (const [x, y, w, h] of [
+          [634, 359, 4, 2],
+          [642, 359, 4, 2],
+          [639, 354, 2, 4],
+          [639, 362, 2, 4],
+        ])
+          c.fillRect(x, y, w, h)
+        c.font = 'bold 16px "Barlow Condensed"'
+        c.textAlign = 'right'
+        c.fillStyle = '#f2fbff'
+        c.shadowColor = '#0d1e30'
+        c.shadowBlur = 4
+        c.fillText('RANGE   15      /      0' + (act + 1) + '   OF   05', 1245, 55)
+        c.textAlign = 'left'
+        c.shadowBlur = 0
+        const line = skill.guiding
+          ? '瞬云引导中'
+          : skill.drift
+            ? '漂移'
+            : skill.wind > 7.5
+              ? '逐风准备中'
+              : skill.wind
+                ? '再按 E 冲刺'
+                : skill.armed && m.summon >= 0.99
+                  ? '飓刃　' + skill.blades + ' / 5'
+                  : ''
+        if (line) {
+          c.fillStyle = 'rgba(8,26,35,.76)'
+          c.fillRect(556, 518, 168, 31)
+          c.fillStyle = '#efffff'
+          c.font = '600 15px "PingFang SC",sans-serif'
+          c.textAlign = 'center'
+          c.fillText(line, 640, 539)
+          c.textAlign = 'left'
+          if (skill.wind) {
+            c.fillStyle = '#7df3d6'
+            c.fillRect(556, 549, 168 * (skill.wind > 7.5 ? 8.5 - skill.wind : skill.wind / 7.5), 3)
+          }
+        }
+        for (const [i, [a]] of sections.entries()) {
+          const b = sections[i + 1]?.[0] ?? total,
+            x = (1280 * a) / total,
+            w = (1280 * (b - a)) / total - 3
+          c.fillStyle = 'rgba(12,24,38,.6)'
+          c.fillRect(x, 716, w, 4)
+          c.fillStyle = '#70efdc'
+          c.fillRect(x, 716, w * MathUtils.clamp((frame - a) / (b - a), 0, 1), 4)
+        }
+        const edge = Math.min((sections[act + 1]?.[0] ?? total) - frame, frame - start)
+        if (edge < 5) {
+          c.fillStyle = 'rgba(8,20,29,' + (1 - edge / 5) + ')'
+          c.fillRect(0, 0, 1280, 720)
+        }
+      }
+      for (frame = 0; frame < total; frame++) {
+        if (frame === sections[act + 1]?.[0]) act++
+        if (frame === sections[act][0]) cut()
+        look()
+        step()
+        look()
+        const eventNow = events.find((e) => e[0] === frame)
+        if (eventNow) event(eventNow)
+        m.storm = MathUtils.damp(m.storm, skill.armed ? 1 : 0, 13, dt)
+        m.blades = skill.blades
+        field.update(dt, frame / 60, frame / 60)
+        if (stills && !selected.has(frame)) {
+          view.prop.update(dt, frame / 60, m)
+          continue
+        }
+        view.refresh(s, defaults, 'playing')
+        view.render(dt, frame / 60, m)
+        c.drawImage(source, 0, 0, 1280, 720)
+        label()
+        const bytes = atob(out.toDataURL('image/jpeg', 0.95).split(',')[1])
+        const jpeg = new Uint8Array(bytes.length)
+        for (let k = 0; k < bytes.length; k++) jpeg[k] = bytes.charCodeAt(k)
+        queue.push(
+          fetch(location.hash.slice(1) + (stills ? 'still/' : 'demo-frame/') + frame, {
+            method: 'POST',
+            body: jpeg,
+            headers: { 'Content-Type': 'image/jpeg' },
+          }).then((r) => {
+            if (!r.ok) throw Error('保存帧失败 ' + r.status)
+          }),
+        )
+        if (queue.length >= 10) await Promise.all(queue.splice(0))
+        if (stills || frame % 30 === 0) status.textContent = frame + ' / ' + total
+      }
+      await Promise.all(queue)
+      status.textContent = '渲染完成 · ' + cues.join('  ')
+    } catch (e) {
+      status.textContent = e.stack
+    }
+  </script>
+</html>

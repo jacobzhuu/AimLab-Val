@@ -1,9 +1,16 @@
 import * as T from 'three'
 
-const speed = 22
+// Times include deployment. World distances here are metres.
+// https://wiki.playvalorant.com/en-us/Cloudburst
+// https://valorant.gs/agents/jett/
+const speed = 29
+const gravity = 20 * 0.45
 const flightLimit = 2
 const duration = 2.5
+const deployment = 0.6
+const warning = 0.75
 const radius = 3.35
+const turnRate = 16
 const { clamp, smoothstep } = T.MathUtils
 
 // Trilinear filtering turns this small repeating density field into smooth
@@ -34,48 +41,57 @@ const shell = {
       n=normalMatrix*normal;
       float w=sin(dot(position,vec3(7.,4.,2.))+clock*3.6);
       w+=cos(dot(position,vec3(1.,7.,-5.))-clock*2.8);
-      vec4 p=modelViewMatrix*vec4(position*(1.+w*(.008+.044*fade)*(1.-flight)),1.);
+      vec4 p=modelViewMatrix*vec4(position*(1.+w*(.004+.036*fade)*(1.-flight)),1.);
       eye=-p.xyz;
       gl_Position=projectionMatrix*p;
     }`,
   fragmentShader: `
     varying vec3 local,eye,n;
-    uniform float clock,flight,fade,bloom;
+    uniform float clock,flight,fade,bloom,warning;
     uniform sampler3D field;
     float density(vec3 p){ return texture(field,p/32.).r-.5; }
     void main(){
       vec3 p=normalize(local);
-      float t=clock*(1.+flight*3.);
-      float a=t*1.97+p.y*2.4;
+      // Tilt the vortex and advect the density in long, almost horizontal
+      // bands. The core remains darker than either pole.
+      float t=clock*(1.+flight*2.2);
+      float a=t*(1.91+.87*bloom)+p.y*1.6;
+      p.xy=mat2(.989,-.148,.148,.989)*p.xy;
       p.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xz;
-      float billow=density(2.3*p+vec3(.53,t*.34,1.1));
-      float curl=density(5.5*p+vec3(t*.27,billow*1.8,2.1));
-      float grain=density(14.*p+vec3(curl,t*.2,0.));
-      float m=billow*.67+curl*.29+grain*.095;
-      float h=p.y+.125*p.x+.28*m+.07*p.z;
-      float edge=smoothstep(.08,.94,1.-abs(dot(normalize(n),normalize(eye))));
-      // At the end, shear the surface into curling shreds rather than
-      // shrinking the entire sphere down to the impact point.
-      if(fade>0. && fade>.54+.68*m-.16*p.y-.08*edge) discard;
+      float billow=density(p*vec3(2.,5.,2.)+vec3(.53,t*.27,1.1));
+      float curl=density(p*vec3(3.,19.,3.)+vec3(t*.17,billow*.8,2.1));
+      float grain=density(p*vec3(7.,53.,7.)+vec3(curl,t*.35,0.));
+      float m=.61*billow+.32*curl+.12*grain;
+      float h=p.y+.075*m+.026*p.z;
+      float edge=1.-abs(dot(normalize(n),normalize(eye)));
+      float wave=sin(19.*h+.69*t+1.2*p.x+1.7*m);
+      // Telegraph expiry with flecks and a pearl flash, keeping the wall
+      // opaque until the final tear. The interior can't fill the tears.
+      float tear=.55+.26*wave+.64*curl+.34*grain+.36*billow;
+      if(fade>.24 && (!gl_FrontFacing || fade>tear)) discard;
       vec3 col;
       if(!gl_FrontFacing){
         // Low contrast on the inside, with an opaque boundary behind the
         // visible interior. No screen-space overlay or camera tint.
-        col=mix(vec3(.103,.213,.30),vec3(.46,.64,.69),smoothstep(-1.4,1.6,h+.45*m));
-        col+=vec3(.035,.049,.05)*(m+sin(7.*h+clock)*.22);
+        col=mix(vec3(.125,.168,.227),vec3(.274,.37,.49),smoothstep(-1.4,1.6,h+.45*m));
+        col+=.036*(m+sin(7.*h+clock)*.22)+.24*fade;
       }else{
-        float wave=h*8.7-.75*t+.74*m;
-        float band=smoothstep(-.6,.72,sin(wave)+.55*m);
-        float crease=smoothstep(.81,.98,cos(wave+.24))*(.5+.46*p.z);
-        float light=smoothstep(-.96,1.14,h+.53*m+.25*band);
-        col=mix(vec3(.034,.078,.154),vec3(.275,.51,.657),light);
-        col=mix(col,vec3(.815,.933,.986),smoothstep(.19,1.07,h+.36*band+.43*m));
-        col+=vec3(.155,.249,.238)*(edge*.71+crease*.65+.29*band+.58*m+bloom*.48);
-        // The small airborne seed has a deep blue centre and a fast pearl
-        // spiral. Keep the seed distinct against either plaster or sky.
-        vec3 orb=mix(vec3(.014,.145,.31),vec3(.32,.92,.95),band*.71+edge*.29);
-        orb+=vec3(.53,.86,.84)*(crease+.34*edge);
-        col=mix(col,orb,flight);
+        float rim=smoothstep(.26,.85,edge+.19*curl+.074*grain);
+        float polar=smoothstep(.15,1.13,abs(h)+.07*wave+.17*m);
+        float band=smoothstep(.79,.99,wave+curl*.3)*smoothstep(-.15,.65,p.z+billow);
+        float streak=smoothstep(.15,.44,curl+.19*grain+.1*wave);
+        vec3 silver=vec3(.50,.69,.89);
+        col=mix(vec3(.072,.116,.171),vec3(.169,.227,.301),.45+.28*h+.81*m);
+        col=mix(col,silver,clamp(.86*rim+.41*polar+.075*band+.14*streak+.4*bloom,0.,1.));
+        col=mix(col,silver+.13,fade*.88);
+        if(warning>0.){
+          float dots=density(p*57.+vec3(0.,clock*2.,0.));
+          col*=1.-.81*warning*smoothstep(.326,.45,dots);
+        }
+        if(flight>0.){
+          float frost=smoothstep(.03,.45,edge+.16*curl+.09*wave);
+          col=mix(vec3(.19,.26,.32)+.19*m+.24*streak,vec3(.64,.82,.97),frost);
+        }
       }
       gl_FragColor=vec4(max(col,vec3(0.)),1.);
       #include <colorspace_fragment>
@@ -115,39 +131,50 @@ const gusts = {
       side=position.y;
       float i=position.z;
       float k=fract(.618034*i+.15);
-      float t=clock*(1.+flight*3.7);
+      float t=clock*(1.+flight*2.7)+.48*(1.-bloom);
       float taper=sin(u*3.14159);
-      float a=i*2.4+(1.36+.77*k)*t+u*(1.05+2.78*fract(.327*i));
-      float wide=step(.51,k);
-      float lat=-1.02+.129*i+.23*(u-.5)+.057*sin(a*2.+i)+.095*sin(a);
-      lat+=side*taper*(.013+.032*wide+.023*flight+.024*bloom);
+      float a=i*2.4+(1.46+.77*k)*t+u*(1.05+3.1*fract(.327*i));
+      float wide=step(.65,k);
+      float lat=-1.18+.157*i+.33*(u-.5)+.058*sin(a+i)+.14*cos(a);
+      lat+=side*taper*(.009+.013*wide+.022*flight+.18*bloom*wide+.076*fade);
+      // Two broad overlapping sweeps carry the fast deployment and
+      // unspool last when the density field breaks apart.
+      float wrap=0.;
+      if(i==6. || i==9.){
+        wrap=1.;
+        wide=1.;
+        a=(u-.5)*5.84+8.9*clock+i*2.63;
+        lat=(i-7.5)*.21+.48*(u-.5)+.19*cos(a)+.12*sin(a+clock*8.);
+        lat+=side*taper*(.009+.31*bloom+.145*fade);
+      }
       vec3 p=vec3(cos(a)*cos(lat),sin(lat),sin(a)*cos(lat));
-      float r=1.026+.064*k+.087*bloom+.098*flight+.25*fade;
-      p*=r+.014*sin(a*2.+t);
+      float r=1.007+.012*k+bloom*(.42-.33*wide)+.02*flight+.095*fade;
+      p*=r+.008*sin(a*2.+t);
       hot=1.-wide;
-      opacity=taper*(.58+.18*hot+.32*flight+.18*bloom)*(.72+.28*sin(t*2.1+i))*(1.-fade);
+      opacity=taper*(.22+.13*wide+.23*flight+.94*bloom+.7*fade)*(.7+.3*sin(t*2.1+i))*(1.-fade*fade);
+      opacity=min(1.,opacity+taper*wrap*(1.5*bloom+fade)*(1.-fade*fade));
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     }`,
   fragmentShader: `
     varying float opacity,side,hot;
     void main(){
       float thickness=1.-smoothstep(.32,1.,abs(side));
-      vec3 color=mix(vec3(.30,.86,1.),vec3(.95,1.,1.),hot+.21*side);
+      vec3 color=mix(vec3(.47,.69,.88),vec3(.89,.95,1.),hot+.10*side);
       gl_FragColor=vec4(color,thickness*opacity);
       #include <colorspace_fragment>
     }`,
 }
 
-// Fixed-time samples capture bends in the flight path. Each braid winds
-// around the path with a different phase. World-space history allows the
-// tail to continue unspooling for a moment when the seed meets a wall.
-const interval = 0.01
-const knots = 18
-const strands = 3
+// Two broad vapour spirals twist around a fixed-time history of the
+// actual path. They keep unspooling briefly as the sphere expands.
+const interval = 0.008
+const knots = 24
+const strands = 2
+const coilTime = 0.12
 function createWake() {
   const geo = new T.BufferGeometry()
   const pos = new T.BufferAttribute(new Float32Array(knots * strands * 2 * 3), 3)
-  const color = new T.BufferAttribute(new Float32Array(knots * strands * 2 * 4), 4)
+  const style = new T.BufferAttribute(new Float32Array(knots * strands * 2 * 3), 3)
   const ids = []
   for (let i = 0; i < strands; i++) {
     for (let j = 1; j < knots; j++) {
@@ -156,15 +183,29 @@ function createWake() {
     }
   }
   geo.setAttribute('position', pos.setUsage(T.DynamicDrawUsage))
-  geo.setAttribute('color', color.setUsage(T.DynamicDrawUsage))
+  geo.setAttribute('vapor', style.setUsage(T.DynamicDrawUsage))
   geo.setIndex(ids)
-  const material = new T.MeshBasicMaterial({
-    vertexColors: true,
+  const material = new T.ShaderMaterial({
     side: T.DoubleSide,
     depthWrite: false,
     transparent: true,
     forceSinglePass: true,
-    fog: false,
+    vertexShader: `
+      attribute vec3 vapor;
+      varying vec3 st;
+      void main(){
+        st=vapor;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 st;
+      void main(){
+        float w=st.x+.093*sin(5.*st.y+st.x*2.);
+        float streak=.74+.16*sin(w*13.+.7*st.y)+.10*cos(w*24.-.6*st.y);
+        float mask=(1.-smoothstep(.12,1.,abs(w)))*streak;
+        gl_FragColor=vec4(.675,.833,.97,st.z*mask);
+        #include <colorspace_fragment>
+      }`,
   })
   const wake = new T.Mesh(geo, material)
   wake.name = 'Cloud wake'
@@ -178,12 +219,16 @@ function createWake() {
     side = new T.Vector3(),
     tip = new T.Vector3()
   let index, time, next
-  function start(p) {
-    wake.visible = false
+  function start(p, velocity) {
     index = time = 0
     next = interval
-    for (const point of path) point.copy(p)
+    // Wind already coils around the casting point on the release frame.
+    // Initialise a short history along the outgoing axis, in front of the
+    // camera even for a near-vertical throw.
+    for (let j = 0; j < knots; j++)
+      path[(knots - j) % knots].copy(p).addScaledVector(velocity, -j * interval * 0.19)
     last.copy(p)
+    draw(0)
   }
   function move(p, dt) {
     if (dt <= 0) return
@@ -197,7 +242,7 @@ function createWake() {
     time = end
   }
   function draw(age) {
-    wake.visible = time > 0 && age < interval * (knots - 1)
+    wake.visible = age < interval * (knots - 1)
     if (!wake.visible) return
     const point = (j) => (j === 0 ? last : path[(index + knots + 1 - j) % knots])
     dir.set(0, 0, -1)
@@ -212,22 +257,23 @@ function createWake() {
       right.crossVectors(up, dir).normalize()
       const lag = j ? time - next + interval * j : 0
       const strength = clamp(1 - (lag + age) / ((knots - 1) * interval), 0, 1)
-      const a = (time - lag) * 42 + age * 16
+      const a = 1.93 - lag * 36 + time * 12 - age * 12
+      const tail = smoothstep(time - lag, -coilTime, -0.012)
+      const reach = 0.15 + 0.69 * smoothstep(lag, 0, 0.116)
+      const width = (0.14 + 0.157 * Math.sin(strength * Math.PI)) * tail
+      const opacity = 0.92 * strength * tail
       for (let i = 0; i < strands; i++) {
-        const phase = a + i * 2.0944
-        const reach = (0.044 + 0.085 * strength) * (1 + 2 * lag) * smoothstep(time - lag, 0, 0.044)
-        const width = (i ? 0.021 : 0.038) * strength
+        const phase = a + i * Math.PI
         side.copy(right).multiplyScalar(Math.cos(phase)).addScaledVector(up, Math.sin(phase))
         tip.copy(center).addScaledVector(side, reach)
         const k = 2 * (i * knots + j)
         pos.setXYZ(k, tip.x - side.x * width, tip.y - side.y * width, tip.z - side.z * width)
         pos.setXYZ(k + 1, tip.x + side.x * width, tip.y + side.y * width, tip.z + side.z * width)
-        const opacity = strength * smoothstep(time - lag, 0, 0.036)
-        color.setXYZW(k, 0.11, 0.88, 1, opacity * 0.42)
-        color.setXYZW(k + 1, 0.74, 1, 0.96, opacity * 0.98)
+        style.setXYZ(k, -1, phase, opacity)
+        style.setXYZ(k + 1, 1, phase, opacity)
       }
     }
-    pos.needsUpdate = color.needsUpdate = true
+    pos.needsUpdate = style.needsUpdate = true
   }
   return { wake, start, move, draw }
 }
@@ -242,6 +288,7 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
       flight: { value: 0 },
       bloom: { value: 0 },
       fade: { value: 0 },
+      warning: { value: 0 },
       field: { value: field },
     }
     const root = new T.Group()
@@ -270,17 +317,22 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
   const direction = new T.Vector3(),
     delta = new T.Vector3(),
     step = new T.Vector3(),
+    axis = new T.Vector3(),
+    mid = new T.Vector3(),
     shown = new T.Vector3()
   let index = 0
   function release() {
     for (const b of pool) b.steer = false
   }
+  function steering() {
+    return pool.some((b) => b.flying && b.steer)
+  }
   function seedPose(b) {
-    const size = 0.078 + 0.095 * smoothstep(b.age, 0, 0.085)
+    const size = 0.292
     b.root.scale.setScalar(size)
-    // Keep collision on the camera ray. A separate presentation offset
-    // brings the seed up from the casting hand without covering the eye.
-    b.skin.position.copy(b.offset).multiplyScalar((1 - smoothstep(b.age, 0, 0.138)) / size)
+    // The first two cloud frames cover roughly 80 and 50 pixels of radius
+    // at 720p. Keep the visual lead separate from the collision origin.
+    b.skin.position.copy(b.offset).multiplyScalar((1 - smoothstep(b.age, 0, 0.25)) / size)
     b.wisps.position.copy(b.skin.position)
     shown.copy(b.root.position).addScaledVector(b.skin.position, size)
   }
@@ -288,34 +340,58 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
     release()
     const b = pool[index++ % pool.length]
     camera.getWorldDirection(b.v).multiplyScalar(speed)
-    b.offset.set(left ? 0.22 : -0.22, -0.1, -0.8).applyQuaternion(camera.quaternion)
+    b.offset.set(left ? 0.071 : -0.071, 0.09, -1.83).applyQuaternion(camera.quaternion)
     b.root.position.copy(camera.position)
     b.root.visible = true
     b.age = 0
     b.flying = b.steer = true
-    b.uniforms.clock.value = b.uniforms.fade.value = b.uniforms.bloom.value = 0
+    b.uniforms.clock.value = b.uniforms.fade.value = b.uniforms.bloom.value = b.uniforms.warning.value = 0
     b.uniforms.flight.value = 1
     seedPose(b)
-    b.trail.start(shown)
+    b.trail.start(shown, b.v)
+  }
+  function steer(v, h) {
+    // Damp the remaining angle instead of interpolating the velocity:
+    // a sharp turn should never stall the cloud or reduce its release speed.
+    camera.getWorldDirection(direction)
+    const angle = Math.acos(clamp(v.dot(direction) / speed, -1, 1))
+    if (angle < 1e-6) {
+      v.copy(direction).multiplyScalar(speed)
+      delta.copy(v).multiplyScalar(h)
+      return
+    }
+    axis.crossVectors(v, direction)
+    if (axis.lengthSq() < 1e-12) {
+      // A 180-degree turn has no unique axis. Prefer the camera's up.
+      axis.set(0, 1, 0).applyQuaternion(camera.quaternion)
+    }
+    axis.normalize()
+    const half = Math.exp((-turnRate * h) / 2)
+    mid.copy(v).applyAxisAngle(axis, angle * (1 - half))
+    delta.copy(v)
+    v.applyAxisAngle(axis, angle * (1 - half * half))
+    // Simpson integration follows the arc rather than cutting the corner.
+    delta
+      .addScaledVector(mid, 4)
+      .add(v)
+      .multiplyScalar(h / 6)
   }
   function fly(b, dt, held) {
-    const h = Math.min(dt, flightLimit - b.age)
+    let h = Math.min(dt, flightLimit - b.age)
+    const p = b.root.position
     b.steer = b.steer && held
     if (b.steer) {
-      // Exact integral of a damped turn toward the current view direction.
-      camera.getWorldDirection(direction).multiplyScalar(speed)
-      const ratio = 1 - Math.exp(-13 * h)
-      delta
-        .subVectors(b.v, direction)
-        .multiplyScalar(ratio / 13)
-        .addScaledVector(direction, h)
-      b.v.lerp(direction, ratio)
+      steer(b.v, h)
     } else {
+      // Split exactly at the fallback floor, even on a long frame.
+      const y = p.y - 0.04
+      if (y > 0 && y + (b.v.y - 0.5 * gravity * h) * h <= 0) {
+        h = (2 * y) / (Math.sqrt(b.v.y ** 2 + 2 * gravity * y) - b.v.y)
+      }
       delta.copy(b.v).multiplyScalar(h)
-      delta.y -= 6 * h * h
-      b.v.y -= 12 * h
+      delta.y -= 0.5 * gravity * h * h
+      b.v.y -= gravity * h
     }
-    const p = b.root.position
     const distance = delta.length()
     const hit = distance > 0 && trace(p, step.copy(delta).normalize(), distance)
     let elapsed = h
@@ -347,16 +423,19 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
     if (!(dt > 0)) return
     for (const b of pool) {
       if (!b.root.visible) continue
-      b.uniforms.clock.value += dt
       const elapsed = b.flying ? fly(b, dt, held) : dt
-      if (b.flying) continue
       b.age += elapsed
+      b.uniforms.clock.value = b.age
+      if (b.flying) continue
+      // The sphere initially coils in place. It opens rapidly in the
+      // middle of deployment, then the outer strokes settle against it.
       const fade = smoothstep(b.age, duration - 0.235, duration)
-      const rise = 1 - (1 - Math.min(1, b.age / 0.295)) ** 3
-      const overshoot = smoothstep(b.age, 0.085, 0.215) * (1 - smoothstep(b.age, 0.215, 0.42))
+      const rise = smoothstep(b.age, 0.11, deployment)
+      const overshoot = smoothstep(b.age, 0.28, 0.47) * (1 - rise)
       b.uniforms.fade.value = fade
-      b.uniforms.bloom.value = 1 - smoothstep(b.age, 0, 0.37)
-      b.root.scale.setScalar((0.17 + (radius - 0.17) * rise + 0.08 * overshoot) * (1 + 0.067 * fade))
+      b.uniforms.warning.value = smoothstep(b.age, duration - warning, duration - 0.3)
+      b.uniforms.bloom.value = 1 - smoothstep(b.age, 0.19, deployment)
+      b.root.scale.setScalar((0.292 + (radius - 0.292) * rise + 0.55 * overshoot) * (1 + 0.034 * fade))
       b.trail.draw(b.age)
       b.root.visible = b.age < duration - 1e-9
     }
@@ -365,6 +444,7 @@ export function createClouds(scene, camera, trace, onBloom = () => {}) {
     launch,
     update,
     release,
+    steering,
     clear() {
       for (const b of pool) b.root.visible = b.trail.wake.visible = b.flying = b.steer = false
     },

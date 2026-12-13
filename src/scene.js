@@ -108,7 +108,7 @@ export function createScene(canvas) {
   resize()
   window.addEventListener('resize', () => resize())
   function project(motion) {
-    const fov = verticalFov(camera.aspect, motion.ads, motion.focus) + 6 * (motion.wind || 0)
+    const fov = verticalFov(camera.aspect, motion.ads, motion.focus) + 2.4 * (motion.wind || 0)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
@@ -119,7 +119,7 @@ export function createScene(canvas) {
     handed.scale.x = motion.left ? -1 : 1
     // Keep the actual last rendered pose (even mid-inspect or mid-swing)
     // while it clears the bottom edge. A second switch cannot revive it.
-    if (motion.equipAge < stowDuration) {
+    if (motion.equipAge < stowDuration && !motion.volleyCount && !motion.castKind) {
       exit = Math.max(exit, T.MathUtils.smoothstep(motion.equipAge, 0, stowDuration))
     } else {
       exit = 0
@@ -130,6 +130,7 @@ export function createScene(canvas) {
     gust.update(time, motion)
     renderer.clear()
     renderer.render(scene, camera)
+    gust.blur(renderer, motion, quality)
     renderer.clearDepth()
     renderer.render(hands, handsCamera)
   }

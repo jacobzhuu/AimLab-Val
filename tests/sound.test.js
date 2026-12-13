@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSound } from '../src/sound.js'
+import { createSound, renderGlide, renderSkillCue } from '../src/sound.js'
 import { tideTimings } from '../src/actionTrack.js'
 
 // A graph-only audio context keeps tests independent of the user's audio device.
@@ -260,20 +260,141 @@ test('hover brightens the looping ambience once and releases it on landing or pa
   sound.ambience(true)
   const filter = sources[0].outputs[0]
   const level = filter.outputs[0].gain
+  const whisper = sources[0].outputs[1].outputs[0].gain
+  assert.equal(whisper.value, 0)
   const baseHz = filter.frequency.value
   const baseGain = level.value
   for (let frame = 0; frame < 120; frame++) sound.ambience(true, false, true)
   assert.equal(sources.length, 1)
   assert.equal(level.changes.length, 2)
+  assert.equal(whisper.changes.length, 2)
+  assert.ok(whisper.value > 0)
   assert.ok(level.value > baseGain)
   assert.ok(filter.frequency.value > baseHz)
   sound.ambience(true, false, false)
+  assert.equal(whisper.value, 0)
   assert.equal(level.value, baseGain)
   assert.equal(filter.frequency.value, baseHz)
   sound.ambience(true, false, true)
   sound.ambience(false)
+  assert.equal(whisper.value, 0)
   assert.equal(level.value, 0)
   assert.equal(filter.frequency.value, baseHz)
+})
+
+test('cloud, lift and dash states have separate, time-aligned cues', (t) => {
+  const { sound, sources } = fixture(t)
+  function play(event, options) {
+    sound.play(event, options)
+    const source = sources.at(-1)
+    assert.equal(source.playbackRate.value, 1)
+    return source.buffer
+  }
+  const hand = play('cloud')
+  const release = play('cloudRelease')
+  const bloom = play('cloudBloom')
+  assert.ok(power(hand, 80, 125) > power(hand, 155, 195) * 5)
+  assert.ok(power(release, 0, 37) > power(hand, 0, 37) * 3)
+  assert.ok(power(bloom, 220, 275) > power(release, 220, 275) * 6)
+  const lift = play('lift')
+  assert.ok(power(lift, 100, 150) > power(lift, 0, 95) * 5)
+  assert.ok(power(lift, 265, 305) > power(lift, 530, 585) * 4)
+  const prime = play('gust')
+  assert.ok(power(prime, 830, 890) > power(prime, 405, 470) * 3)
+  const ready = play('gustReady')
+  assert.ok(edgePower(ready, 0, 30) > edgePower(prime, 960, 1000) * 5)
+  const dash = play('wind')
+  const brake = play('windStop')
+  assert.ok(power(dash, 0, 75) > power(dash, 235, 265) * 6)
+  assert.ok(power(brake, 0, 45) > power(brake, 175, 220) * 5)
+})
+
+test('interrupted dash, summon and pause release only the corresponding voices', (t) => {
+  const { sound, context, sources } = fixture(t)
+  sound.ambience(true)
+  for (const event of ['gust', 'storm', 'wind', 'down']) sound.play(event)
+  const [, prime, summon, dash, contact] = sources
+  context.currentTime = 0.07
+  sound.play('windStop')
+  const brake = sources.at(-1)
+  assert.equal(dash.stopAt, 0.07 + 0.018)
+  assert.ok([prime, summon, contact, brake].every((s) => !s.stopped))
+  context.currentTime = 0.13
+  sound.stopAction()
+  assert.equal(summon.stopAt, 0.13 + 0.018)
+  assert.ok([prime, contact, brake].every((s) => !s.stopped))
+  context.currentTime = 0.2
+  sound.ambience(false)
+  assert.equal(dash.stopAt, 0.07 + 0.018)
+  assert.equal(summon.stopAt, 0.13 + 0.018)
+  assert.ok(prime.stopped && brake.stopped)
+  assert.ok(!contact.stopped)
+})
+
+test('summoning, returning and short releases use different cached envelopes', (t) => {
+  const { sound, sources } = fixture(t)
+  sound.play('storm')
+  sound.play('storm', { resume: true })
+  sound.play('blade')
+  for (const count of [1, 2, 5]) sound.play('blade', { burst: true, count })
+  sound.play('stormReturn')
+  assert.equal(sources.length, 7)
+  const [whole, partial, single, last, pair, fan, refill] = sources.map((s) => s.buffer)
+  assert.ok(power(whole, 855, 890) > power(whole, 790, 820) * 3)
+  assert.ok(power(partial, 415, 460) > power(partial, 565, 600) * 6)
+  assert.equal(single, last)
+  assert.equal(pair, fan)
+  assert.notEqual(single, fan)
+  assert.ok(power(fan, 0, 50) > power(single, 0, 50) * 2)
+  assert.ok(power(single, 0, 32) > power(single, 150, 167) * 50)
+  assert.equal(power(refill, 0, 45), 0)
+  assert.ok(power(refill, 100, 150) > power(refill, 230, 260) * 10)
+})
+
+test('cloud and throw converge from either hand, lateral dash follows its travel', (t) => {
+  const { sound, sources } = fixture(t)
+  for (const pan of [-0.5, 0.5]) {
+    for (const event of ['cloudRelease', 'blade', 'windStop']) {
+      sound.play(event, { pan })
+      const points = sources.at(-1).outputs[0].pan.changes
+      assert.ok(points[0][0] * pan > 0)
+      assert.equal(points.at(-1)[0], 0)
+    }
+    sound.play('wind', { pan })
+    const points = sources.at(-1).outputs[0].pan.changes
+    assert.equal(points[1][0], pan)
+    assert.ok(points.every(([v]) => v * pan > 0))
+    assert.equal(points.at(-1)[1], 0.25)
+  }
+})
+
+test('dry preview stems match live cue selection, amplitude and nominal timing', (t) => {
+  const { sound, sources } = fixture(t)
+  for (const [event, options] of [
+    ['cloudRelease'],
+    ['windStop'],
+    ['storm'],
+    ['storm', { resume: true }],
+    ['blade', { burst: true, count: 2, level: 0.81 }],
+    ['land', { surface: 'wood', quiet: true }],
+  ]) {
+    sound.play(event, options)
+    const source = sources.at(-1)
+    const { samples, rate } = renderSkillCue(event, options)
+    const gain = source.outputs[0].gain.value ?? 1
+    assert.equal(rate, source.buffer.sampleRate)
+    assert.deepEqual(
+      samples,
+      source.buffer.getChannelData(0).map((x) => x * gain),
+    )
+  }
+  const { samples, rate } = renderGlide(3.4)
+  assert.equal(samples.length, rate * 3.4)
+  assert.ok(samples.every((x) => Math.abs(x) < 0.3))
+  assert.equal(samples[0], 0)
+  assert.equal(samples.at(-1), 0)
+  assert.ok(samples.slice(3 * rate).some((x) => Math.abs(x) > 0.05))
+  assert.throws(() => renderGlide(-1), RangeError)
 })
 
 test('interrupted gestures fade once and preserve shot and break tails', (t) => {

@@ -20,15 +20,21 @@ export const skills = [
     key: 'C',
     name: '瞬云',
     icon: 'cloud',
-    detail: '两次机会。按住 C 引导轨迹，碰到场景后形成短暂烟幕。',
+    detail: '轻按抛出，按住随准星转向。松开后下落，烟幕持续 2.5 秒。',
     sound: 'cloud',
   },
-  { key: 'Q', name: '凌空', icon: 'lift', detail: '向上跃起。空中按住空格可以缓降。', sound: 'lift' },
+  {
+    key: 'Q',
+    name: '凌空',
+    icon: 'lift',
+    detail: '快速升空。下落时按住空格滑翔，松开恢复下落。',
+    sound: 'lift',
+  },
   {
     key: 'E',
     name: '逐风',
     icon: 'gust',
-    detail: '按一次准备，1 秒后再按冲刺。窗口 7.5 秒，击破两靶刷新。',
+    detail: '准备 1 秒。7.5 秒内再按 E，沿移动方向冲刺。击破两靶刷新。',
     sound: 'gust',
   },
   {
@@ -39,7 +45,20 @@ export const skills = [
     sound: 'storm',
   },
 ]
-export const dashDuration = 0.45
+// Durations are in seconds. Displacement ends before the hands recover.
+export const castTimes = Object.freeze({
+  cloudCommit: 0.15,
+  cloudReturn: 0.25,
+  liftDelay: 0.1,
+  lift: 0.6,
+  prime: 1,
+  dash: 0.6,
+  storm: 1.02,
+  resume: 0.5,
+  single: 0.167,
+  burst: 0.45,
+})
+export const dashDuration = 0.25
 export const dashDistance = 11
 export const dashWindow = 7.5
 export const skillState = () => ({
@@ -55,9 +74,10 @@ export const skillState = () => ({
   lock: 0,
   lift: 0,
   drift: false,
+  guiding: false,
 })
 export const active = (state, i) =>
-  [state.timers[0] > 3.5, state.lift > 0, state.wind > 0 || state.dash > 0, state.armed][i]
+  [state.guiding || state.timers[0] > 3.6, state.lift > 0, state.wind > 0 || state.dash > 0, state.armed][i]
 export function trigger(s, i, x = 0, z = 0, yaw = 0) {
   if (i === 2 && s.wind > 0) {
     if (s.wind > dashWindow) return false
@@ -67,13 +87,13 @@ export function trigger(s, i, x = 0, z = 0, yaw = 0) {
     s.dash = dashDuration
     s.wind = 0
     s.timers[2] = s.charges[2] ? 0 : 4
-    s.lock = Math.max(s.lock, dashDuration + 0.2)
+    s.lock = Math.max(s.lock, castTimes.dash)
     return 'dash'
   }
   if (!skills[i] || s.dash > 0 || (s.armed && i === 3)) return false
   if (i === 3) {
     if (!s.blades && s.charges[3] < 8) return false
-    s.lock = Math.max(s.lock, s.blades ? 0.5 : 1.02)
+    s.lock = Math.max(s.lock, s.blades ? castTimes.resume : castTimes.storm)
     s.armed = true
     if (!s.blades) {
       s.charges[3] = 0
@@ -82,16 +102,17 @@ export function trigger(s, i, x = 0, z = 0, yaw = 0) {
     }
     return 'storm'
   }
-  if (!s.charges[i] || (i === 0 && s.timers[0] > 3.6) || (i === 1 && s.lift > 0)) return false
+  if (!s.charges[i] || (i === 0 && (s.guiding || s.timers[0] > 3.6 + 1e-9)) || (i === 1 && s.lift > 0))
+    return false
   s.charges[i]--
   if (i === 2) {
-    s.wind = dashWindow + 1
+    s.wind = dashWindow + castTimes.prime
     s.kills = 0
     return 'prime'
   }
   s.timers[i] = 4
-  if (i === 1) s.lift = 0.6
-  s.lock = Math.max(s.lock, i === 1 ? 0.6 : 0.25)
+  if (i === 1) s.lift = castTimes.lift
+  s.lock = Math.max(s.lock, i === 1 ? castTimes.lift : castTimes.cloudCommit + castTimes.cloudReturn)
   return i === 1 ? 'lift' : 'cloud'
 }
 export function onBreak(s) {
@@ -116,6 +137,11 @@ export function expend(s, burst, down) {
 export function recover(s, dt, auto = false) {
   const charging = s.wind > 0
   for (const k of ['wind', 'lock', 'lift']) s[k] = Math.max(0, s[k] - dt)
+  if (s.guiding) s.lock = Math.max(s.lock, castTimes.cloudReturn)
+  if (Math.abs(s.wind - dashWindow) < 1e-9) s.wind = dashWindow
+  if (s.wind < 1e-9) s.wind = 0
+  if (s.lock < 1e-9) s.lock = 0
+  if (s.lift < 1e-9) s.lift = 0
   if (charging && !s.wind && !s.charges[2]) s.timers[2] = 4
   for (let i = 0; i < 4; i++) {
     if (!s.timers[i]) continue
@@ -127,13 +153,16 @@ export function recover(s, dt, auto = false) {
     }
   }
 }
-// Integrate the entire dash even on the last fractional frame. Each collision
-// substep is shorter than the narrowest obstacle.
+// Cruise until the last 15%, then brake. Integrating the velocity curve
+// analytically keeps both the onset and the endpoint independent of FPS.
+const brakeAt = 0.85
+function dashTravel(p) {
+  const tail = Math.max(0, (p - brakeAt) / (1 - brakeAt))
+  return (dashDistance * (p - ((1 - brakeAt) * tail ** 5) / 5)) / (1 - (1 - brakeAt) / 5)
+}
 export function dashStep(s, dt) {
-  const t = Math.min(dt, s.dash)
-  s.dash -= t
-  // Distance is the integral of a front-loaded velocity curve. The last
-  // fraction eases out without slowing the turn or changing travel distance.
-  const tail = s.dash / dashDuration
-  return ((t * dashDistance) / dashDuration) * (0.4 + 1.2 * (tail + (0.5 * t) / dashDuration))
+  if (dt <= 0 || s.dash <= 0) return 0
+  const start = 1 - s.dash / dashDuration
+  s.dash = Math.max(0, s.dash - dt)
+  return dashTravel(1 - s.dash / dashDuration) - dashTravel(start)
 }

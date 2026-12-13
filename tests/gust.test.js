@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from 'three'
+import { advanceCasting, resetCasting, startCasting } from '../src/actionTrack.js'
+import { castTimes, dashDuration, dashWindow, recover, skillState, trigger } from '../src/controller.js'
 import { createGust } from '../src/gust.js'
 
 test('wind uses one recycled transparent batch and releases its draw when the ability ends', () => {
@@ -63,5 +65,161 @@ test('dash flow tracks camera-relative direction while the single release follow
   assert.ok(x > 0)
   assert.deepEqual(sample({ ...toss, left: true }).slice(0, 2), [-x, y])
   assert.deepEqual(sample({ ...toss, volleySide: -1 }).slice(0, 2), [-x, y])
+  gust.dispose()
+})
+
+test('wind-up continues when the hands change casts and fades after the ready window', () => {
+  const scene = new Scene()
+  const gust = createGust(scene)
+  const [batch] = scene.children
+  const { position, style } = batch.geometry.attributes
+  const skill = skillState()
+  const m = {}
+  resetCasting(m)
+  startCasting(m, trigger(skill, 2))
+  let time = 0
+  const draw = (dt) => {
+    recover(skill, dt)
+    advanceCasting(m, dt, skill, dashWindow)
+    time += dt
+    gust.update(time, m)
+    const n = position.data.updateRanges[0].count / position.data.stride
+    let innerX = 1
+    let peak = 0
+    for (let i = 0; i < n; i++) {
+      innerX = Math.min(innerX, Math.abs(position.getX(i)))
+      peak = Math.max(peak, style.getY(i))
+    }
+    return { innerX, peak }
+  }
+  const opening = draw(0.16)
+  assert.ok(opening.innerX < 0.82)
+  startCasting(m, trigger(skill, 0))
+  const waiting = draw(0.22)
+  assert.equal(m.castKind, 'cloud')
+  assert.ok(batch.visible && waiting.peak < opening.peak)
+  const edge = draw(0.4)
+  assert.equal(m.castKind, '')
+  assert.equal(m.primed, 0)
+  assert.ok(batch.visible && edge.innerX > 0.85)
+  const ready = draw(castTimes.prime - time + 0.045)
+  assert.ok(ready.peak > edge.peak)
+  draw(dashWindow + 0.5)
+  assert.ok(!batch.visible)
+  gust.dispose()
+})
+
+test('lift crosses the lower screen, releases before recovery and glide flows upward at the edges', () => {
+  const scene = new Scene()
+  const gust = createGust(scene)
+  const [batch] = scene.children
+  const { position, heading } = batch.geometry.attributes
+  gust.update(0.24, { castKind: 'lift', castTime: 0.24 })
+  const n = position.data.updateRanges[0].count / position.data.stride
+  assert.ok(batch.visible)
+  let left = false,
+    right = false
+  for (let i = 0; i < n; i++) {
+    assert.ok(position.getY(i) < 0.05)
+    left ||= position.getX(i) < -0.5
+    right ||= position.getX(i) > 0.5
+  }
+  assert.ok(left && right)
+  gust.update(0.51, { castKind: 'lift', castTime: 0.51 })
+  assert.ok(!batch.visible)
+  gust.update(0.8, { glide: 1 })
+  const samples = position.data.updateRanges[0].count / position.data.stride
+  for (let i = 0; i < samples; i++) {
+    assert.ok(Math.abs(position.getX(i)) > 0.71)
+    assert.ok(heading.getY(i) > 0)
+  }
+  gust.dispose()
+})
+
+test('dash ribbons yield to a wall stop and never persist through the hand recovery', () => {
+  const scene = new Scene()
+  const gust = createGust(scene)
+  const [batch] = scene.children
+  const { style } = batch.geometry.attributes
+  const m = { castKind: 'dash', castTime: dashDuration * 0.48, surge: 1 }
+  gust.update(1, m)
+  const power = style.getY(0)
+  assert.ok(batch.visible && power > 0.3)
+  gust.update(1, { ...m, dashStopped: true })
+  assert.ok(style.getY(0) < power * 0.2)
+  gust.update(1, { ...m, castTime: dashDuration + 0.05 })
+  assert.equal(batch.visible, false)
+  gust.dispose()
+})
+
+test('world blur only runs during travel, reuses the texture and restores the renderer', () => {
+  const gust = createGust(new Scene())
+  const m = { castKind: 'dash', castTime: dashDuration * 0.5, dashX: 1, dashZ: 0 }
+  const frames = []
+  const flows = []
+  let width = 1280
+  const renderer = {
+    autoClear: true,
+    capabilities: { maxTextureSize: 4096 },
+    getDrawingBufferSize: (size) => size.set(width, 720),
+    copyFramebufferToTexture: (frame) => frames.push(frame),
+    render(mesh) {
+      assert.equal(this.autoClear, false)
+      assert.equal(mesh.material.depthWrite, false)
+      assert.equal(mesh.material.uniforms.sourceMap.value, frames.at(-1))
+      flows.push(mesh.material.uniforms.flow.value.clone())
+    },
+  }
+  gust.blur(renderer, m, 0)
+  gust.blur(renderer, { ...m, castKind: 'lift' }, 1)
+  gust.blur(renderer, { ...m, dashStopped: true }, 2)
+  gust.blur(renderer, { ...m, castTime: dashDuration }, 2)
+  assert.equal(frames.length, 0)
+  gust.blur(renderer, m, 1)
+  assert.equal(renderer.autoClear, true)
+  assert.ok(flows[0].x < 0 && flows[0].y === 0)
+  gust.blur(renderer, { ...m, dashX: 0, dashZ: 1 }, 2)
+  assert.ok(flows[1].y > 0 && flows[1].x === 0)
+  assert.equal(frames[0], frames[1])
+  let freed = 0
+  frames[0].addEventListener('dispose', () => freed++)
+  width = 1440
+  gust.blur(renderer, m, 2)
+  assert.equal(freed, 1)
+  assert.equal(frames[2].image.width, width)
+  frames[2].addEventListener('dispose', () => freed++)
+  gust.blur(renderer, m, 0)
+  assert.equal(freed, 2)
+  renderer.render = () => {
+    throw new Error('simulated draw failure')
+  }
+  assert.throws(() => gust.blur(renderer, m, 1), /simulated draw failure/)
+  assert.equal(renderer.autoClear, true)
+  frames[3].addEventListener('dispose', () => freed++)
+  gust.dispose()
+  assert.equal(freed, 3)
+})
+
+test('single releases follow the remaining fan rows, a burst only flashes occupied sockets', () => {
+  const scene = new Scene()
+  const gust = createGust(scene)
+  const [batch] = scene.children
+  const position = batch.geometry.attributes.position
+  function draw(volleyCount, volleyAll = false) {
+    gust.update(0.8, { volley: 1, volleyCount, volleyAll, volleyProgress: 0.4 })
+    const n = position.data.updateRanges[0].count / position.data.stride
+    let x = 0,
+      y = 0
+    for (let i = 0; i < n; i++) {
+      x += position.getX(i)
+      y += position.getY(i)
+    }
+    return { x: x / n, y: y / n, n }
+  }
+  const [middle, lowerLeft, lowerRight, upperLeft, upperRight] = [1, 2, 3, 4, 5].map((n) => draw(n))
+  assert.ok(Math.abs(middle.x) < 0.01)
+  assert.ok(lowerLeft.x < 0 && lowerRight.x > 0 && upperLeft.x < 0 && upperRight.x > 0)
+  assert.ok(upperRight.y > lowerRight.y && lowerLeft.y > middle.y)
+  for (let n = 1; n <= 5; n++) assert.equal(draw(n, true).n, n * middle.n)
   gust.dispose()
 })

@@ -1,9 +1,17 @@
-import { dashStep } from './controller.js'
+import { castTimes, dashStep } from './controller.js'
 import { floorStep, surfaceAt } from './walk.js'
 
-// World units are metres and seconds. A substep covers at most 21.8 cm
+// World units are metres and seconds. A substep covers at most 19 cm
 // even at full dash speed. Never round a short input interval to a full tick.
-const maxStep = 1 / 180
+const maxStep = 1 / 240
+const minimumDashProgress = Math.cos((50 * Math.PI) / 180)
+const liftSpan = castTimes.lift - castTimes.liftDelay
+// Initial wrist sweep, then a short acceleration and an eased apex.
+// Sample the cumulative height so a long frame can straddle either phase.
+function liftHeight(left) {
+  const u = Math.max(0, Math.min(1, 1 - left / liftSpan))
+  return 5 * (1 - (1 - u) ** 3 * (1 + 3 * u))
+}
 const gravity = 20
 const jumpSpeed = 6.8
 const glideSpeed = 2.35
@@ -64,6 +72,7 @@ export function movePlayer(body, p, skill, input, dt) {
     sinceLanding = 0,
     distance = 0,
     dashSpeed = 0,
+    dashStopped = false,
     remaining = dt
   let lift = skill.lift
   while (remaining > 1e-12) {
@@ -72,6 +81,7 @@ export function movePlayer(body, p, skill, input, dt) {
     if (lift > 0) {
       h = Math.min(h, lift)
       body.grounded = false
+      body.dy = 0
       body.coyote = body.jumpBuffer = 0
     } else if (body.jumpBuffer > 1e-12 && (body.grounded || body.coyote > 1e-12) && !ducking && !dash) {
       body.grounded = false
@@ -89,9 +99,11 @@ export function movePlayer(body, p, skill, input, dt) {
     h = Math.min(h, untilLanding(body, glide))
     let x = p.x,
       z = p.z
+    let intended = 0
     if (dash) {
       h = Math.min(h, skill.dash)
       const d = dashStep(skill, h)
+      intended = d
       if (skill.dash < 1e-12) skill.dash = 0
       x += skill.dx * d
       z += skill.dz * d
@@ -122,8 +134,15 @@ export function movePlayer(body, p, skill, input, dt) {
     if (!body.grounded && body.dy <= 0 && next.floor > body.height + 0.08 && next.floor > body.floor)
       next = floorStep(x, z, p.x, p.z, body.floor, roam, obstacles)
     const travelled = Math.hypot(next.x - p.x, next.z - p.z)
-    if (dash) dashSpeed = travelled / h
-    else clipVelocity(body, x - next.x, z - next.z)
+    if (dash) {
+      dashSpeed = travelled / h
+      // Consume the remaining movement on a head-on hit. A shallow graze
+      // can slide along a wall, but it cannot bank distance for later.
+      if (travelled < minimumDashProgress * intended) {
+        skill.dash = 0
+        dashStopped = true
+      }
+    } else clipVelocity(body, x - next.x, z - next.z)
     distance += travelled
     p.x = next.x
     p.z = next.z
@@ -135,7 +154,7 @@ export function movePlayer(body, p, skill, input, dt) {
     }
     if (body.grounded) body.height = next.floor
     else if (lift > 0) {
-      body.height += (5 * h * (2 * lift - h)) / 0.36
+      body.height += liftHeight(lift - h) - liftHeight(lift)
       lift -= h
       body.dy = 0
       if (body.height > 6.4 && !customMap && !surfaceAt(p.x, p.z).outdoor) {
@@ -165,6 +184,7 @@ export function movePlayer(body, p, skill, input, dt) {
     jumped,
     landed,
     sinceLanding,
+    dashStopped,
     drifting: !body.grounded && glide && body.dy < 0,
   }
 }

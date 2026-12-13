@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>技能回放 · RANGE 15</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#80efd7;--fg:#edf6fa;--muted:#a8bcc9;--line:#304658}
+body{background:#0b151e;color:var(--fg);max-width:1460px;margin:auto;padding:clamp(15px,3vw,44px);font:15px/1.55 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,2.2vw,34px);font-weight:650}h2{font-size:20px}small,.label{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.08em;color:var(--mint)}
+header,nav,.strip,footer,.source,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer,.row,.source{justify-content:space-between}
+header{padding:0 0 20px;border-bottom:1px solid var(--line);margin-bottom:24px}
+main{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(290px,1fr);gap:24px}
+video{width:100%;display:block;aspect-ratio:16/9;background:#142735;border-radius:9px;cursor:pointer;outline-offset:3px}
+button,select,a{font:inherit;color:inherit;background:#172737;cursor:pointer;padding:8px 15px;border:1px solid var(--line);border-radius:6px;white-space:nowrap;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:var(--mint)}button:focus-visible,select:focus-visible,a:focus-visible{outline-color:var(--mint)}
+nav button{font-weight:600}button[aria-pressed=true],#play{color:#09242a;background:var(--mint);border-color:var(--mint)}
+.strip{margin:12px 0}.strip button,.strip select{padding:6px 12px;font-size:14px}input{min-width:80px;flex:1;accent-color:var(--mint);cursor:pointer}
+output,.stamp{font:14px ui-monospace,monospace;color:var(--mint)}
+article{padding:18px 19px;background:#122230;border:1px solid #263a48;border-radius:10px}
+#marks{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:15px 0}
+#marks button{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:8px 10px;font-size:13px}
+#marks button.active{color:var(--mint);border-color:#519a94;background:#153938}
+#marks span{font:12px ui-monospace,monospace;color:var(--muted)}
+#description{color:#cadce6;font-size:14px;line-height:1.8;margin-top:12px}
+.source{padding:11px 0 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}.source a{color:var(--mint);border:0;padding:4px 0;background:none}
+footer{margin-top:21px;padding-top:15px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+footer a{padding:0 7px;border:none;background:none}footer a:hover,.source a:hover{text-decoration:underline}
+.help{font-size:13px;color:var(--muted)}
+@media(max-width:990px){main{grid-template-columns:1fr}nav button{padding:6px 11px}header{gap:13px}#marks{grid-template-columns:repeat(auto-fit,minmax(127px,1fr))}}
+@media(max-width:560px){.strip input{order:-1;flex-basis:100%}.strip button,.strip select{padding:6px 9px}.strip{gap:6px}article{padding:14px}main{gap:15px}nav{gap:6px}nav button{font-size:13px;padding:6px 8px}}
+</style>
+</head><body>
+<header><div><small>RANGE 15　 /　 60 FPS</small><h1>技能回放</h1></div><nav id="tabs" aria-label="技能片段"></nav></header>
+<main><section>
+<video id="clip" playsinline preload="auto" tabindex="0" aria-label="项目技能预览，点击播放或暂停" src="data:video/mp4;base64,__VIDEO__"></video>
+<div class="strip"><button id="play">播放</button><button id="prev" aria-label="上一帧">− 1</button><button id="next" aria-label="下一帧">+ 1</button><input id="scrub" type="range" min="0" step="1" aria-label="预览帧"><output id="count"></output><select id="speed" aria-label="播放速度"><option value=".25">0.25 ×</option><option value=".5">0.5 ×</option><option selected value="1">1 ×</option></select></div>
+<div class="help" id="help">空格播放或暂停，左右方向键逐帧移动。帧号从 0 开始，时间为整段预览的时间。</div>
+</section>
+<article>
+<div class="row"><h2 id="title"></h2><span class="stamp" id="range"></span></div>
+<p id="description"></p><div id="marks"></div><div id="sources"></div>
+</article></main>
+<footer><p>画面与声音均来自本项目。官方演示链接需联网，标记帧仅对应本版预览。</p>
+<div><a href="https://playvalorant.com/en-us/agents/jett/" rel="noreferrer" target="_blank">官方技能页 ↗</a><a href="https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-7-04/" rel="noreferrer" target="_blank">版本说明 ↗</a></div></footer>
+<script>
+const {cuts,refs}=__DATA__
+const $=id=>document.getElementById(id), clip=$('clip'), slider=$('scrub')
+let selected=0, frame=0, raf=0
+function refresh(n) {
+ const cut=cuts[selected]
+ frame=Math.min(cut.end,Math.max(cut.section[0],n))
+ slider.value=frame
+ $('count').value='#'+String(frame).padStart(4,'0')+'  '+(frame/60).toFixed(2)+' s'
+ const active=cut.stops.findLastIndex(([t])=>t<=frame)
+ Array.from($('marks').children).forEach((button,i)=>button.classList.toggle('active',active===i))
+}
+function pause(){cancelAnimationFrame(raf);clip.pause();$('play').textContent='播放'}
+function seek(n){pause(); refresh(n); if(clip.readyState>=1)clip.currentTime=(frame+.33)/60}
+function show(i){
+ selected=i
+ const {focus,ref,desc,stops,section:[start,key,title],end}=cuts[i]
+ Array.from($('tabs').children).forEach((btn,j)=>btn.setAttribute('aria-pressed',i===j))
+ slider.min=start;slider.max=end
+ $('title').textContent=key+'　'+title
+ $('range').textContent='#'+start+' – '+end
+ $('description').textContent=desc
+ $('marks').replaceChildren(...stops.map(([n,label])=>{
+  const btn=document.createElement('button')
+  const time=document.createElement('span');time.textContent='#'+n
+  btn.append(label,time);btn.onclick=()=>seek(n);return btn
+ }))
+ $('sources').replaceChildren(...ref.map(k=>{
+  const {title,url,frames,fps}=refs[k], link=document.createElement('a'),row=document.createElement('div')
+  row.className='source';link.href=url;link.rel='noreferrer';link.target='_blank';link.textContent=title+'官方演示 ↗'
+  row.append(link,frames+' 帧　'+fps+' fps');return row
+ }))
+ seek(focus)
+}
+function tick(){
+ const n=Math.floor(clip.currentTime*60+.0001)
+ if(n>cuts[selected].end||clip.ended){seek(cuts[selected].end);return}
+ refresh(n)
+ if(!clip.paused)raf=requestAnimationFrame(tick)
+}
+async function toggle(){
+ if(!clip.paused){pause();return}
+ if(frame>=cuts[selected].end)seek(cuts[selected].section[0])
+ try{await clip.play();$('play').textContent='暂停';tick()}
+ catch(e){if(e.name!=='AbortError')$('help').textContent='当前浏览器无法播放内嵌视频，请使用独立 MP4 预览。'}
+}
+$('tabs').replaceChildren(...cuts.map(({section},i)=>{
+ const b=document.createElement('button');b.textContent=section[2];b.onclick=()=>show(i);return b
+}))
+$('play').onclick=clip.onclick=toggle
+$('prev').onclick=()=>seek(frame-1);$('next').onclick=()=>seek(frame+1)
+slider.oninput=()=>seek(+slider.value)
+$('speed').onchange=()=>clip.playbackRate=+$('speed').value
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT'||e.metaKey||e.altKey||e.ctrlKey)return
+ if(e.code==='Space')toggle()
+ else if(e.code==='ArrowLeft'||e.code==='ArrowRight')seek(frame+(e.code==='ArrowLeft'?-1:1))
+ else return
+ e.preventDefault()
+})
+clip.onloadedmetadata=()=>seek(frame)
+clip.onended=()=>seek(cuts[selected].end)
+show(0)
+</script>
+</body></html>

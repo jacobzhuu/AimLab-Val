@@ -210,10 +210,10 @@ test('summon, last release and stow leave no stray flight states, and re-equippi
   m.volleyCount = 5
   m.volleyProgress = 0
   m.volleyAll = true
-  advanceCasting(m, 0.11, s, dashWindow)
+  advanceCasting(m, 0.225, s, dashWindow)
   assert.equal(m.volleyCount, 5)
   assert.equal(m.volley, 1)
-  advanceCasting(m, 0.12, s, dashWindow)
+  advanceCasting(m, 0.23, s, dashWindow)
   assert.equal(m.volleyCount, 0)
   startCasting(m, 'storm', 0, 0, true)
   assert.equal(m.castDuration, 0.5)
@@ -224,12 +224,12 @@ test('summon, last release and stow leave no stray flight states, and re-equippi
   assert.equal(m.castKind, '')
   assert.equal(m.surge, 0)
 })
-test('dash is front-loaded but retains the same total distance on uneven frame times', () => {
+test('dash cruises and then brakes, retaining the same total distance on uneven frame times', () => {
   const s = skillState()
   s.wind = 3
   trigger(s, 2, 1, 0)
   const first = dashStep(s, dashDuration * 0.5)
-  assert.ok(first > dashDistance * 0.6 && first < dashDistance * 0.7)
+  assert.ok(first > dashDistance * 0.5 && first < dashDistance * 0.53)
   const last = dashStep(s, 0.1) + dashStep(s, 0.071) + dashStep(s, 0.333)
   assert.ok(Math.abs(first + last - dashDistance) < 1e-9)
 })

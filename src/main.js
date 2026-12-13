@@ -5,10 +5,9 @@ import {
   advanceTrack,
   projectTrack,
   resetCasting,
-  startCasting,
-  advanceCasting,
   tideTimings,
 } from './actionTrack.js'
+import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkill } from './skillSequence.js'
 import './style.css'
 import { reloadCues, inspectCues } from './gestureCues.js'
 import { projectEquip, inspectDuration } from './equipMotion.js'
@@ -35,17 +34,7 @@ import {
 import { createBoard } from './board.js'
 import { drawMap } from './map.js'
 import { createMarker } from './marker.js'
-import {
-  turnScale,
-  speed,
-  trigger,
-  skills,
-  recover,
-  onBreak,
-  expend,
-  dashWindow,
-  skillState,
-} from './controller.js'
+import { turnScale, speed, skills, onBreak, expend, dashWindow, skillState } from './controller.js'
 import { MathUtils as math } from 'three'
 import { createScene } from './scene.js'
 import { createHUD } from './hud.js'
@@ -72,6 +61,7 @@ const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
     const current =
+      localStorage.getItem('indoor.v15.' + key) ??
       localStorage.getItem('indoor.v14.' + key) ??
       localStorage.getItem('indoor.v13.' + key) ??
       localStorage.getItem('indoor.v12.' + key) ??
@@ -93,7 +83,7 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v14.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v15.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
@@ -129,8 +119,6 @@ async function boot() {
     report = null
   let swapTime = 0,
     queuedTap = '',
-    cloudDelay = 0,
-    queuedDash = false,
     heavyHeld = false,
     hover = ''
   let windowed = false,
@@ -199,7 +187,9 @@ async function boot() {
     },
     denied: (reason) => {
       lockReason = reason
+      const pendingSkill = resumeSkill
       suspend('mouse')
+      resumeSkill = pendingSkill
     },
   })
   const activeInput = () => phase === 'playing' && (touch || windowed || mouse.held)
@@ -211,7 +201,7 @@ async function boot() {
     dirty = true
     hud.screen(phase, panel, s, record, newRecord, report, lockReason)
     hud.sync()
-    hud.update(s, skillsNow)
+    hud.update(s, skillsNow, motion)
     if (panel === 'loadout') {
       view.preview?.(document.querySelectorAll('[data-preview]'))
       for (const b of $('dialog').querySelectorAll('[data-slot]')) {
@@ -224,10 +214,12 @@ async function boot() {
     sound.stopAction()
     queuedTap = tide.queue = ''
     pressed.clear()
-    queuedDash = heavyHeld = false
+    motion.queuedSkill = null
+    heavyHeld = false
     measuring = false
     body.jumpBuffer = 0
     clouds.release()
+    skillsNow.guiding = motion.cloudSteering = false
     fireHeld = aim = false
     drag = null
     stickX = stickY = 0
@@ -251,10 +243,12 @@ async function boot() {
     sound.stopAction()
     queuedTap = ''
     if (tide.clip !== 'draw') cancelTrack(tide)
-    resetCasting(motion)
-    heavyHeld = queuedDash = false
-    cloudDelay = 0
-    skillsNow.drift = false
+    if (!motion.volleyCount && (!skillsNow.armed || motion.summon >= 1)) resetCasting(motion)
+    motion.queuedSkill = null
+    heavyHeld = false
+    clouds.release()
+    skillsNow.guiding = skillsNow.drift = false
+    motion.sprint = motion.wind = 0
     step = yaw = pitch = 0
     aim = false
     $('aim').classList.remove('active')
@@ -307,8 +301,9 @@ async function boot() {
     sound.stopAction()
     motion.equipAge = Infinity
     queuedTap = ''
-    swapTime = cloudDelay = 0
-    queuedDash = heavyHeld = false
+    swapTime = 0
+    motion.queuedSkill = null
+    heavyHeld = false
     cancelTrack(tide)
     resetCasting(motion)
     Object.assign(motion, { slot: s.slot, storm: 0, blades: 0, swing: 0, wind: 0, volley: 0 })
@@ -366,11 +361,11 @@ async function boot() {
       field.reset(s.mode, { count: settings.count, strafe: !!settings.strafe })
     }
     hud.sync()
-    hud.update(s, skillsNow)
+    hud.update(s, skillsNow, motion)
   }
   // Do not hide a free desktop pointer, advance the timer or consume a shot
   // until the browser actually grants the same input mode on every entry.
-  function start(skill = null) {
+  function start(skill = panel === 'mouse' ? resumeSkill : null) {
     if (phase === 'playing' || mouse.pending) return
     sound.unlock()
     resumeSkill = skill
@@ -549,6 +544,11 @@ async function boot() {
     } else equipCue('swap', 0.15)
   }
   function equip(id, keyPress = false) {
+    motion.queuedSkill = null
+    if (skillsNow.guiding) {
+      clouds.release()
+      skillsNow.guiding = motion.cloudSteering = false
+    }
     if (marker.missing(id)) {
       if (panel === 'loadout') marker.collect(id)
       else {
@@ -585,27 +585,21 @@ async function boot() {
     $('aim').classList.remove('active')
     hud.showSlot(id)
     dirty = true
-    hud.update(s, skillsNow)
+    hud.update(s, skillsNow, motion)
   }
-  function cast(i) {
+  function cast(i, buffered) {
     if (phase !== 'playing') return
     syncCamera()
-    const r = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) + stickX
-    const f = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) + stickY
+    const r = buffered?.right ?? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) + stickX
+    const f = buffered?.forward ?? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) + stickY
+    const direction = buffered?.yaw ?? yaw
+    if (buffered?.dash && !skillsNow.wind) return
+    if (deferSkill(skillsNow, motion, i, r, f, direction)) return
     const resume = skillsNow.blades > 0
-    const kind = trigger(
-      skillsNow,
-      i,
-      r * Math.cos(yaw) - f * Math.sin(yaw),
-      -f * Math.cos(yaw) - r * Math.sin(yaw),
-      yaw,
-    )
+    const kind = beginSkill(skillsNow, motion, clouds, i, r, f, direction)
     if (!kind) {
-      if (i === 2 && skillsNow.wind > dashWindow) {
-        if (skillsNow.wind - dashWindow <= 0.105) queuedDash = true
-        return
-      }
-      if (i === 3 && skillsNow.armed) return
+      if (i === 2 && skillsNow.wind > dashWindow) return
+      if ((i === 3 && skillsNow.armed) || skillsNow.dash || (i === 0 && skillsNow.charges[0])) return
       if (!settings.autoSkills)
         hud.toast(
           [
@@ -622,11 +616,15 @@ async function boot() {
       queuedTap = ''
       motion.equipAge = Infinity
     }
-    startCasting(motion, kind, r, f, resume)
     sound.play(kind === 'dash' ? 'wind' : skills[i].sound, {
+      resume,
       pan: kind === 'dash' ? motion.dashX * 0.52 : kind === 'cloud' ? -0.3 * mirror() : 0,
     })
     if (kind === 'prime') return
+    // A quick cast interrupts the previous equip/reload pose. The
+    // activation and return clocks now control when input is available.
+    swapTime = motion.swap = s.reload = motion.reload = 0
+    s.cooldown = 0
     motion.inspect = 0
     fireHeld = aim = false
     $('aim').classList.remove('active')
@@ -637,15 +635,13 @@ async function boot() {
       body.grounded = false
       body.dy = 0
     }
-    if (kind === 'cloud') cloudDelay = 0.085
     if (kind === 'dash') {
-      queuedDash = false
+      motion.queuedSkill = null
       body.vx = body.vz = 0
     }
     if (kind === 'storm') {
       resetAim()
-      s.reload = motion.reload = motion.recoil = 0
-      swapTime = motion.swap = s.cooldown = 0
+      motion.recoil = 0
     }
   }
   function interact() {
@@ -776,6 +772,7 @@ async function boot() {
       equip(Number(el.dataset.slot))
       back()
     } else if (el.dataset.ability) {
+      if (phase === 'playing' && el.dataset.ability === '0' && e.detail > 0) return
       if (phase === 'lobby') start(Number(el.dataset.ability))
       else cast(Number(el.dataset.ability))
     } else if (setting) {
@@ -942,7 +939,10 @@ async function boot() {
     if (phase === 'playing' && (e.code === 'AltLeft' || e.code === 'AltRight')) {
       mouseInside = false
     }
-    if (e.code === 'KeyC') clouds.release()
+    if (e.code === 'KeyC') {
+      clouds.release()
+      skillsNow.guiding = motion.cloudSteering = false
+    }
     if (e.code === 'Tab') $('app').classList.remove('stats-open')
   })
   canvas.addEventListener(
@@ -1058,7 +1058,7 @@ async function boot() {
     const target = hit?.object?.userData.bot
     const result = registerHit(s, target, hit?.object?.userData.zone, type)
     if (result) feedback(result, hit, type, pan)
-    hud.update(s, skillsNow)
+    hud.update(s, skillsNow, motion)
   }
   function feedback(result, hit, fx, side) {
     if (!result.hit) {
@@ -1107,15 +1107,10 @@ async function boot() {
     const special = storm || burst
     const error = currentError()
     if (special) {
-      s.cooldown = storm ? (alt ? 0.5 : 0.19) : 0.44
+      s.cooldown = storm ? startVolley(skillsNow, motion, alt) : 0.44
       if (burst && !settings.unlimited) s.ammo -= count
     }
-    if (storm) {
-      motion.volleyProgress = 0
-      motion.volleyCount = skillsNow.blades
-      motion.volleySide = skillsNow.blades % 2 ? 1 : -1
-      motion.volleyAll = alt
-    } else {
+    if (!storm) {
       motion.recoil = 1
       view.prop.fire()
     }
@@ -1123,7 +1118,8 @@ async function boot() {
     if (motion.inspect || motion.reload) sound.stopAction()
     motion.inspect = motion.reload = 0
     sound.play(storm ? 'blade' : 'pulse', {
-      burst,
+      burst: storm ? alt : burst,
+      count,
       slot: s.slot,
       outdoor: surface.outdoor,
       pan: storm ? motion.volleySide * 0.28 * mirror() : 0,
@@ -1176,12 +1172,10 @@ async function boot() {
         motion.returnPulse = 1
         sound.play('stormReturn')
       }
-      if (!skillsNow.armed) {
-        beginEquip(s.slot)
-        fireHeld = false
-      }
+      // Let the final throw play out before bringing the old loadout back.
+      if (!skillsNow.armed) fireHeld = false
     }
-    hud.update(s, skillsNow)
+    hud.update(s, skillsNow, motion)
   }
   document.addEventListener('mousemove', (e) => {
     if (phase !== 'playing' || touch) return
@@ -1257,6 +1251,19 @@ async function boot() {
   canvas.addEventListener('pointercancel', (e) => {
     if (drag?.id === e.pointerId) drag = null
   })
+  // Touch steering uses the same press/release edges as the C key.
+  const cloudButton = document.querySelector('[data-ability="0"]')
+  cloudButton.addEventListener('pointerdown', (event) => {
+    if (!activeInput() || event.button !== 0) return
+    cloudButton.setPointerCapture(event.pointerId)
+    pressed.add('KeyC')
+    cast(0)
+  })
+  cloudButton.addEventListener('lostpointercapture', () => {
+    pressed.delete('KeyC')
+    clouds.release()
+    skillsNow.guiding = motion.cloudSteering = false
+  })
   for (const action of ['aim', 'fire', 'reload', 'jump', 'stick']) {
     const el = $(action)
     el.addEventListener('pointerdown', (e) => {
@@ -1273,7 +1280,10 @@ async function boot() {
         pressAction()
       }
       if (action === 'reload') reload()
-      if (action === 'jump') jump()
+      if (action === 'jump') {
+        pressed.add('Space')
+        jump()
+      }
       if (action === 'stick') moveStick(e)
     })
     function moveStick(e) {
@@ -1291,6 +1301,7 @@ async function boot() {
       })
     el.addEventListener('lostpointercapture', () => {
       if (action === 'aim') heavyHeld = false
+      if (action === 'jump') pressed.delete('Space')
       if (action === 'fire') fireHeld = false
       if (action === 'stick') {
         stickX = stickY = 0
@@ -1316,7 +1327,7 @@ async function boot() {
     control.crouchProgress = transition(control.crouchProgress, ducking, dt, ducking ? 0.16 : 0.19)
     motion.ads = smooth(control.adsProgress)
     motion.crouch = smooth(control.crouchProgress)
-    motion.wind = math.damp(motion.wind, boost ? 1 : 0, 18, dt)
+    motion.wind = math.damp(motion.wind, boost ? 1 : 0, boost ? 30 : 22, dt)
     motion.sprint = math.damp(motion.sprint, boost && !aim ? 1 : 0, 11, dt)
 
     const slot = skillsNow.armed ? 3 : s.slot
@@ -1339,6 +1350,10 @@ async function boot() {
       },
       dt,
     )
+    if (result.dashStopped) {
+      motion.dashStopped = true
+      motion.wind = 0
+    }
     // Never use the low-pass filtered hand animation for accuracy.
     const runningSpeed = speed(slot)
     motion.velocity = control.velocity = result.speed
@@ -1412,26 +1427,24 @@ async function boot() {
     control.time += dt
     swapTime = Math.min(s.cooldown, Math.max(0, swapTime - dt))
     projectEquip(motion, swapTime, equipCue)
+    const wasDashing = skillsNow.dash > 0
+    const finishing = motion.volleyCount && !skillsNow.armed
     move(dt)
-    recover(skillsNow, dt, settings.autoSkills)
-    if (queuedDash && skillsNow.wind <= dashWindow + 1e-9) {
-      queuedDash = false
-      if (skillsNow.wind > 0) {
-        skillsNow.wind = Math.min(skillsNow.wind, dashWindow)
-        cast(2)
-      }
-    }
-    advanceCasting(motion, dt, skillsNow, dashWindow)
     syncCamera()
-    clouds.update(dt, pressed.has('KeyC'))
-    if (cloudDelay > 0) {
-      cloudDelay -= dt
-      if (cloudDelay <= 1e-9) {
-        cloudDelay = 0
-        clouds.launch(motion.left)
-        if (!pressed.has('KeyC')) clouds.release()
-      }
-    }
+    advanceSkills(
+      skillsNow,
+      motion,
+      clouds,
+      dt,
+      pressed.has('KeyC'),
+      settings.autoSkills,
+      wasDashing,
+      sound.play,
+    )
+    if (finishing && !motion.volleyCount) beginEquip(s.slot)
+    // Trigger at the boundary, without charging this frame to the new dash.
+    const buffered = takeSkill(motion, dt)
+    if (buffered) cast(buffered.index, buffered)
     if (s.slot !== 3 && motion.inspect && !aim && !s.reload) {
       const prev = motion.inspect
       motion.inspect += dt / inspectDuration[s.slot]
@@ -1455,12 +1468,20 @@ async function boot() {
   function untilReady() {
     const event = tideTimings[tide.clip]?.cues[tide.index]
     const next = event ? event[0] - tide.time : Infinity
-    const dashWait = queuedDash ? Math.max(0, skillsNow.wind - dashWindow) : Infinity
+    const buffered = motion.queuedSkill?.delay ?? Infinity
     const remaining =
       fireHeld || heavyHeld || queuedTap || tide.queue
         ? Math.max(s.cooldown, s.reload, skillsNow.lock)
         : Infinity
-    return Math.min(next, dashWait, cloudDelay || Infinity, remaining)
+    const stow = motion.volleyCount && !skillsNow.armed ? s.cooldown : Infinity
+    return Math.min(
+      next,
+      buffered,
+      motion.cloudDelay || Infinity,
+      skillsNow.dash || Infinity,
+      stow || Infinity,
+      remaining,
+    )
   }
   function repeatAction() {
     if (queuedTap) {
@@ -1518,7 +1539,7 @@ async function boot() {
     if (phase === 'playing') {
       playTo(performance.now())
       motion.charge = s.capacity ? s.ammo / s.capacity : 1
-      hud.update(s, skillsNow)
+      hud.update(s, skillsNow, motion)
     } else if (phase === 'lobby') {
       clock += sim
       field.update(sim, clock, 0)
@@ -1568,6 +1589,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>14</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>15</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

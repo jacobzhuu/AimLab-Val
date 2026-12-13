@@ -1,6 +1,6 @@
 import { portrait } from './portraits.js'
 import { icon } from './icons.js'
-import { skills, active, dashWindow } from './controller.js'
+import { skills, active, dashWindow, castTimes } from './controller.js'
 import {
   devices,
   practice,
@@ -170,8 +170,7 @@ export function createHUD(settings) {
     }
     bars.append(bar)
   }
-  const loadoutName = (i) =>
-    imported[['prop', 'side', 'melee'][i]] ? '自定义' : devices[i].name
+  const loadoutName = (i) => (imported[['prop', 'side', 'melee'][i]] ? '自定义' : devices[i].name)
   function sync() {
     $('errorGraph').hidden = !settings.graph
     if (!settings.graph) clearSamples()
@@ -414,25 +413,30 @@ export function createHUD(settings) {
     const priming = wind > dashWindow
     const dash = state.dash > 0
     const label = $('windHint')
-    label.hidden = !(wind || state.drift || dash)
+    const loading = state.armed && motion.summon < 1
+    const channel = state.guiding || state.drift
+    label.hidden = !(wind || channel || dash || loading)
     if (!label.hidden) {
-      label.classList.toggle('charged', wind > 0 && !priming)
-      label.classList.toggle('moving', dash || !wind)
-      setText(
-        label,
-        dash
-          ? '逐风'
-          : wind
-            ? (priming ? '逐风准备中' : '再按 E 冲刺') +
-              '　' +
-              (priming ? wind - dashWindow : wind).toFixed(1) +
-              ' s'
-            : '漂移',
-      )
-      label.style.setProperty(
-        '--time',
-        (priming ? 1 - (wind - dashWindow) : wind ? wind / dashWindow : 1) * 100 + '%',
-      )
+      const ready = wind > 0 && !priming
+      label.classList.toggle('charged', ready)
+      label.classList.toggle('moving', !wind && !loading)
+      let text = state.guiding ? '瞬云引导中' : '漂移'
+      let progress = 1
+      if (wind > 0) {
+        const seconds = priming ? wind - dashWindow : wind
+        progress = priming ? 1 - seconds / castTimes.prime : seconds / dashWindow
+        text =
+          (priming ? '逐风准备中' : '再按 E 冲刺') +
+          '　' +
+          (Math.ceil(seconds * 10 - 1e-8) / 10).toFixed(1) +
+          ' s'
+      } else if (dash) text = '逐风'
+      else if (loading) {
+        text = '飓刃'
+        progress = motion.summon
+      }
+      setText(label, text)
+      label.style.setProperty('--time', 100 * progress + '%')
     }
     const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
     $('crosshair').style.setProperty('--bloom', gap + 'px')
@@ -483,8 +487,8 @@ export function createHUD(settings) {
     setText($('bestCombo'), score.bestCombo)
     setText($('clock'), formatTime(score.elapsed))
   }
-  function update(s, state) {
-    const storm = state?.armed && app.dataset.phase !== 'lobby'
+  function update(s, state, motion) {
+    const storm = (state?.armed || motion?.volleyCount > 0) && app.dataset.phase !== 'lobby'
     const challenge = practice(s.mode) ? settings.challenge : s.mode
     setText(
       $('modeName'),
@@ -525,5 +529,18 @@ export function createHUD(settings) {
   document.addEventListener('fullscreenchange', fullscreen)
   document.addEventListener('webkitfullscreenchange', fullscreen)
   sync()
-  return { screen, imported, loadoutName, toast, feedback, update, sync, showSlot, live, ring, sample, clearSamples }
+  return {
+    screen,
+    imported,
+    loadoutName,
+    toast,
+    feedback,
+    update,
+    sync,
+    showSlot,
+    live,
+    ring,
+    sample,
+    clearSamples,
+  }
 }

@@ -1,3 +1,5 @@
+import { castTimes, dashDuration } from './controller.js'
+
 // Air sounds brightest at maximum speed. The last two values scale both
 // cutoff frequencies at the beginning and end of the pass.
 function air(at, rise, decay, gain, bass, treble, start = 0.32, end = 0.26) {
@@ -39,7 +41,7 @@ function brush(at, level, pitch = 1, duration = 0.075) {
       centre,
       0.34 * centre,
       level * (0.024 + grain() * 0.017),
-      0.004 + grain() * 0.002
+      0.004 + grain() * 0.002,
     )
   })
   return [
@@ -101,6 +103,35 @@ function orbit(pitch) {
     band(0.041, 5670 * pitch, 450, 0.014, 0.021),
     band(0.089, 2950 * pitch, 1250, 0.022, 0.024, 0.013),
     band(0.107, 7920 * pitch, 1290, 0.019, 0.027),
+  ]
+}
+
+// The two wrist arcs, tuck and settle occur at the same fractions of both
+// casts. Shortening the spaces (not speeding up the sample) keeps the air
+// and glints in the same register when returning to a partial set.
+function summon(resume) {
+  const scale = resume ? castTimes.resume / castTimes.storm : 1
+  const opening = 0.18 * scale
+  const fold = 0.66 * scale
+  const settle = 0.86 * scale
+  return [
+    air(0, opening, 0.107 * scale, 0.44, 96, 1930, 0.16, 0.72),
+    bend(0, 93, 173, 0.134 * scale, 0.087, opening, 0.099 * scale),
+    ...[0.34, 0.48].flatMap((when, i) => {
+      const t = when * scale
+      const pitch = i ? 1.19 : 1
+      return [
+        air(t - 0.091 * scale, 0.091 * scale, 0.073 * scale, 0.25, 591, 5240, 0.14, 0.84),
+        band(t, 7130 * pitch, 2560, 0.048, 0.032),
+        bend(t, 1283 * pitch, 1351 * pitch, 0.047, 0.024, 0.008, 0.081),
+        band(t + 0.014, 3230 * pitch, 87, 0.026, 0.057, 0.012),
+      ]
+    }),
+    air(fold - 0.108 * scale, 0.108 * scale, 0.065 * scale, 0.29, 210, 3280),
+    ...brush(fold, 0.46, 1.05, 0.048 * scale),
+    band(settle, 1150, 438, 0.051, 0.037),
+    band(settle + 0.008, 4790, 250, 0.027, 0.072),
+    bend(settle, 184, 88, 0.024, 0.078, 0.012, 0.047),
   ]
 }
 
@@ -332,64 +363,98 @@ const cues = {
     [0, 588, 0.089, 0.047],
     [0.052, 881, 0.078, 0.066],
   ],
+  // C has separate press, release and bloom events. The delay to the
+  // last two depends on simulation time and the path of this particular cast.
   cloud: [
-    air(0, 0.027, 0.074, 0.36, 220, 2300),
-    [0.014, 249, 0.097, 0.056, 91, 0.021],
-    air(0.022, 0.041, 0.131, 0.18, 1050, 5920, 0.23, 0.93),
-    [0.032, 540, 0.026, 0.086, 1640, 0.124],
-    air(0.091, 0.068, 0.094, 0.13, 420, 3900, 0.6, 0.9),
+    ...brush(0, 0.56, 1.27, 0.043),
+    air(0, 0.027, 0.029, 0.23, 331, 2510),
+    air(0.013, 0.107, 0.03, 0.19, 155, 3200, 0.13, 0.7),
+    bend(0.019, 324, 769, 0.094, 0.021, 0.094, 0.026),
+  ],
+  cloudRelease: [
+    band(0, 4160, 2170, 0.068, 0.014),
+    air(0, 0.013, 0.054, 0.35, 154, 3320, 0.62, 0.18),
+    bend(0, 253, 88, 0.035, 0.124, 0.009, 0.051),
+    air(0.003, 0.042, 0.106, 0.19, 920, 6290, 0.36, 0.17),
+    band(0.035, 1630, 180, 0.038, 0.058, 0.024),
+    air(0.077, 0.061, 0.068, 0.103, 250, 3160),
   ],
   cloudBloom: [
-    [0, 157, 0.088, 0.118, 51, 0.069],
-    air(0, 0.057, 0.18, 0.56, 67, 1180),
+    bend(0, 167, 54, 0.058, 0.118, 0.023, 0.107),
+    band(0, 472, 317, 0.061, 0.053, 0.014),
+    air(0, 0.057, 0.18, 0.52, 67, 1180),
     air(0.02, 0.101, 0.137, 0.24, 710, 4100),
     air(0.14, 0.145, 0.201, 0.23, 140, 1950, 0.75, 0.15),
     air(0.19, 0.065, 0.188, 0.085, 1760, 6100),
   ],
   lift: [
-    [0, 179, 0.17, 0.074, 64, 0.034],
-    air(0, 0.021, 0.116, 0.54, 78, 1930),
-    air(0.034, 0.103, 0.169, 0.24, 430, 3650, 0.14, 0.86),
-    [0.055, 265, 0.033, 0.17, 908, 0.24],
-    air(0.111, 0.144, 0.13, 0.125, 1620, 7260, 0.17, 0.68),
-    air(0.267, 0.091, 0.095, 0.096, 330, 4200),
+    // A quick intake under the hands, then pressure at the start of ascent.
+    ...brush(0, 0.5, 0.96, 0.043),
+    air(0, 0.079, 0.032, 0.22, 170, 2460, 0.1, 0.57),
+    band(castTimes.liftDelay, 412, 377, 0.074, 0.056, 0.004),
+    bend(castTimes.liftDelay, 217, 61, 0.029, 0.18, 0.01, 0.084),
+    air(castTimes.liftDelay, 0.022, 0.121, 0.55, 78, 1930),
+    air(castTimes.liftDelay + 0.009, 0.095, 0.155, 0.24, 430, 3650, 0.14, 0.86),
+    bend(castTimes.liftDelay + 0.017, 255, 1041, 0.22, 0.022, 0.134, 0.126),
+    air(castTimes.liftDelay + 0.055, 0.15, 0.111, 0.148, 1520, 7260, 0.17, 0.81),
+    air(castTimes.liftDelay + 0.18, 0.145, 0.093, 0.125, 330, 4200),
   ],
   gust: [
     air(0, 0.03, 0.075, 0.26, 200, 3300),
     [0, 313, 0.073, 0.098, 138, 0.044],
     air(0.078, 0.174, 0.118, 0.21, 100, 1750, 0.11, 0.85),
-    air(0.257, 0.42, 0.132, 0.103, 570, 2480, 0.19, 0.94),
-    [0.135, 321, 0.022, 0.315, 633, 0.47],
+    air(0.257, 0.625, 0.086, 0.152, 570, 3350, 0.16, 0.94),
+    bend(0.362, 321, 721, 0.45, 0.013, 0.522, 0.083),
   ],
-  storm: [
-    [0, 94, 0.114, 0.158, 192, 0.16],
-    air(0, 0.106, 0.143, 0.49, 97, 1440, 0.22, 0.72),
-    air(0.064, 0.334, 0.161, 0.204, 750, 4170, 0.18, 0.52),
-    ...[1050, 1572, 1874, 2094, 2620].flatMap((note, i) => [
-      [0.15 + i * 0.074, note, 0.034, 0.116],
-      air(0.135 + i * 0.074, 0.015, 0.039, 0.096, 1300, 6800),
-    ]),
-    air(0.49, 0.066, 0.159, 0.27, 120, 1670),
+  gustReady: [
+    band(0, 3620, 1260, 0.075, 0.021),
+    bend(0, 779, 1153, 0.025, 0.057, 0.006, 0.056),
+    band(0.013, 2070, 135, 0.032, 0.049),
+    air(0, 0.029, 0.067, 0.24, 430, 4370),
   ],
+  storm: summon(false),
+  stormResume: summon(true),
   stormReturn: [
-    air(0, 0.055, 0.086, 0.21, 600, 4140, 0.16, 0.79),
-    [0.02, 1310, 0.025, 0.082],
-    [0.054, 1874, 0.033, 0.112],
-    [0.082, 2620, 0.021, 0.092],
+    // Leave the first 45 ms clear for the contact. The inward sweep
+    // resolves before the next single throw.
+    air(0.045, 0.074, 0.051, 0.215, 600, 4140, 0.16, 0.79),
+    bend(0.057, 936, 1859, 0.038, 0.043, 0.06, 0.052),
+    band(0.092, 3940, 473, 0.052, 0.042, 0.021),
+    bend(0.111, 2214, 2262, 0.016, 0.025, 0.012, 0.038),
   ],
   wind: [
-    [0, 194, 0.157, 0.11, 54, 0.05],
-    air(0, 0.02, 0.142, 0.61, 102, 1610, 0.4, 0.73),
-    air(0.006, 0.036, 0.093, 0.3, 510, 4900),
-    air(0.053, 0.081, 0.112, 0.123, 1250, 6800, 0.23, 0.72),
-    air(0.16, 0.158, 0.07, 0.31, 84, 1390),
+    band(0, 1800, 1250, 0.087, 0.025),
+    bend(0, 194, 54, 0.057, 0.167, 0.012, 0.097),
+    air(0, 0.017, 0.154, 0.61, 102, 1610, 0.4, 0.73),
+    air(0.003, 0.036, 0.101, 0.32, 510, 4900),
+    air(0.037, 0.081, 0.086, 0.155, 1250, 6800, 0.23, 0.72),
+    air(0.096, 0.086, 0.048, 0.31, 84, 1390),
+  ],
+  windStop: [
+    bend(0, 152, 69, 0.027, 0.125, 0.009, 0.042),
+    band(0, 689, 324, 0.056, 0.039, 0.011),
+    air(0, 0.017, 0.062, 0.328, 211, 2760, 0.74, 0.18),
+    air(0.042, 0.054, 0.089, 0.117, 721, 4610),
+    ...brush(0.098, 0.47, 0.81, 0.041),
   ],
   blade: [
     air(0, 0.013, 0.051, 0.31, 400, 5050),
     [0.004, 252, 0.072, 0.033, 98, 0.018],
     [0.009, 1650, 0.038, 0.059, 820, 0.047],
     air(0.012, 0.034, 0.052, 0.17, 1300, 7130, 0.77, 0.13),
-    [0.028, 2620, 0.026, 0.09],
+    band(0.018, 5270, 290, 0.038, 0.036),
+    [0.028, 2620, 0.021, 0.056],
+  ],
+  // A single bounded voice for the fan even with five simultaneous releases.
+  bladeVolley: [
+    band(0, 2790, 1930, 0.111, 0.017),
+    air(0, 0.014, 0.061, 0.44, 132, 3820, 0.4, 0.24),
+    bend(0.001, 274, 76, 0.022, 0.158, 0.012, 0.049),
+    ...[1924, 2854, 4231].flatMap((hz, i) => [
+      band(0.006 + i * 0.011, hz, 427, 0.057, 0.034),
+      air(0.009 + i * 0.011, 0.015, 0.047, 0.168, 880, 7070),
+    ]),
+    air(0.048, 0.053, 0.071, 0.166, 370, 5090),
   ],
   tideDraw: [
     ...links(0, 1.18, 1.07),
@@ -509,14 +574,19 @@ const cues = {
 const rate = 32000
 const cycle = (2 * Math.PI) / rate
 
-// Fixed-frequency bandpass driven by noise. Normalise for bandwidth so
-// widening a resonance changes its texture without changing its loudness.
-function renderBand(samples, offset, count, level, decay, hz, shape, noise) {
+function bandpass(hz, width) {
   const omega = cycle * hz
-  const alpha = (Math.sin(omega) * shape.width) / (2 * hz)
+  const alpha = (Math.sin(omega) * width) / (2 * hz)
   const b0 = alpha / (1 + alpha)
   const a1 = (2 * Math.cos(omega)) / (1 + alpha)
   const a2 = (alpha - 1) / (1 + alpha)
+  return { b0, a1, a2 }
+}
+
+// Fixed-frequency bandpass driven by noise. Normalise for bandwidth so
+// widening a resonance changes its texture without changing its loudness.
+function renderBand(samples, offset, count, level, decay, hz, shape, noise) {
+  const { b0, a1, a2 } = bandpass(hz, shape.width)
   const scale = level * Math.sqrt(3 * b0)
   const rise = Math.round(shape.rise * rate)
   const fall = Math.exp(-1 / (rate * decay))
@@ -624,11 +694,28 @@ function synth(context, layers, seed = layers.length) {
   return buffer
 }
 
+const glideHz = 989
+const whisperHz = 3420
+const whisperGain = 0.038
+
+// Modulate the two ears independently. Integer cycles across the noise
+// loop keep its envelope continuous; steering and gameplay random numbers
+// must be unaffected by creating or muting an audio device.
+function fillWind(data, ch) {
+  const noise = noiseGenerator(529 + ch)
+  // Update this slow envelope in 2 ms blocks on the first audio unlock.
+  for (let i = 0; i < data.length; i += 64) {
+    const phase = (i * cycle) / 3
+    const amp = 0.94 + 0.14 * Math.sin(phase * 4 + ch) + 0.08 * Math.sin(phase * 13 - ch)
+    const end = Math.min(data.length, i + 64)
+    for (let j = i; j < end; j++) data[j] = noise() * amp
+  }
+}
+
 function wind(context, output) {
   const buffer = context.createBuffer(2, rate * 3, rate)
   for (let ch = 0; ch < 2; ch++) {
-    const data = buffer.getChannelData(ch)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    fillWind(buffer.getChannelData(ch), ch)
   }
   const source = context.createBufferSource()
   source.buffer = buffer
@@ -645,9 +732,45 @@ function wind(context, output) {
   const level = context.createGain()
   level.gain.value = 0
   source.connect(filter).connect(level).connect(output)
+  // One noise source for both bands. The bright branch engages quickly as
+  // the player enters drift and leaves before the softer body of the wind.
+  const edge = context.createBiquadFilter()
+  edge.type = 'bandpass'
+  edge.frequency.value = whisperHz
+  edge.Q.value = 0.94
+  const whisper = context.createGain()
+  whisper.gain.value = 0
+  source.connect(edge).connect(whisper).connect(output)
   drift.start()
   source.start()
-  return { gain: level.gain, frequency: filter.frequency }
+  return { gain: level.gain, frequency: filter.frequency, whisper: whisper.gain }
+}
+
+// Nominal, mono drift bed for the offline mix. Omit the room, outdoor
+// background and slow oscillator, which depend on prior play time.
+export function renderGlide(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Invalid glide duration')
+  const samples = new Float32Array(Math.round(rate * seconds))
+  const data = new Float32Array(Math.min(samples.length, rate * 3))
+  fillWind(data, 0)
+  for (const [hz, q, gain, rise] of [
+    [glideHz, 0.7, 0.137, 0.068],
+    [whisperHz, 0.94, whisperGain, 0.03],
+  ]) {
+    const { b0, a1, a2 } = bandpass(hz, hz / q)
+    const level = gain * b0
+    let y1 = 0,
+      y2 = 0
+    for (let i = 0; i < samples.length; i++) {
+      const x = data[i % data.length] - (i < 2 ? 0 : data[(i - 2) % data.length])
+      const y = x + a1 * y1 + a2 * y2
+      y2 = y1
+      y1 = y
+      const attack = 1 - Math.exp(-i / (rate * rise))
+      samples[i] += y * level * attack * Math.min(1, (samples.length - 1 - i) / (rate * rise))
+    }
+  }
+  return { samples, rate }
 }
 
 // A small, fixed reflection bus keeps the direct signal immediate. No feedback,
@@ -735,7 +858,23 @@ const equipment = [
   'reloadReturn',
   'ready',
 ]
+const skills = [
+  'cloud',
+  'cloudRelease',
+  'cloudBloom',
+  'lift',
+  'gust',
+  'gustReady',
+  'wind',
+  'windStop',
+  'storm',
+  'stormResume',
+  'stormReturn',
+  'blade',
+  'bladeVolley',
+]
 const motions = [
+  ...skills,
   ...equipment,
   ...equipment.map((name) => name + '2').filter((key) => Object.hasOwn(cues, key)),
   'tideDrawReel',
@@ -753,22 +892,51 @@ const motions = [
   'tideBoost',
   'tideThrow',
   'tideReel',
-  'cloud',
-  'cloudBloom',
-  'lift',
-  'gust',
-  'wind',
-  'storm',
-  'stormReturn',
-  'blade',
 ]
 const maxVoices = 24
 const breakSteps = [1, 1.06, 1.12, 1.19, 1.26]
 const lightKeys = ['tideLight', 'tideLightBack', 'tideLightCross']
 const orbitKeys = ['tideOrbit', 'tideOrbitBack', 'tideOrbitLift']
 
+function cueKey(event, details) {
+  if (event === 'storm' && details.resume) return 'stormResume'
+  if (event === 'blade' && details.burst && details.count !== 1) return 'bladeVolley'
+  if (event === 'step' || event === 'land') {
+    if (details.surface === 'wood') return event + 'Wood'
+    if (details.surface === 'tile') return event + 'Tile'
+  }
+  return event
+}
+
+function cueLevel(key, details) {
+  const level = Number.isFinite(details.level) ? Math.max(0, Math.min(1, details.level)) : 1
+  const count = Number.isInteger(details.count) ? Math.max(1, Math.min(5, details.count)) : 5
+  return level * (key === 'bladeVolley' ? 0.7 + count * 0.06 : 1) * (details.quiet ? 0.26 : 1)
+}
+
+// Mono dry stems for an offline preview. They share the live synthesis
+// code and use nominal pitch, independent of Web Audio or the device rate.
+export function renderSkillCue(event, details = {}) {
+  const key = cueKey(event, details)
+  if (!Object.hasOwn(cues, key)) throw new RangeError('Unknown cue ' + event)
+  const buffer = synth(
+    {
+      createBuffer(_, length) {
+        const samples = new Float32Array(length)
+        return { getChannelData: () => samples }
+      },
+    },
+    cues[key],
+  )
+  const samples = buffer.getChannelData(0)
+  const gain = cueLevel(key, details)
+  if (gain !== 1) for (let i = 0; i < samples.length; i++) samples[i] *= gain
+  return { samples, rate }
+}
+
 export function createSound() {
   let context, output, mix, room, breeze
+  const inflection = noiseGenerator(54371)
   let pulses,
     nextPulse = 0
   const feedbackTime = new Map()
@@ -786,12 +954,14 @@ export function createSound() {
     active = !!value
     outside = !!outdoor
     drifting = glide
+    if (!active) fadeVoices((v) => v.skill)
     if (!context || (!active && !breeze) || (!changed && breeze)) return
     breeze ??= wind(context, mix)
     const intensity = (outside ? 0.074 : 0.033) + (drifting ? 0.137 : 0)
     const fade = !active ? 0.065 : drifting ? 0.068 : 0.14
-    breeze.frequency.setTargetAtTime(drifting ? 989 : 340, context.currentTime, fade)
+    breeze.frequency.setTargetAtTime(drifting ? glideHz : 340, context.currentTime, fade)
     breeze.gain.setTargetAtTime(active ? intensity : 0, context.currentTime, fade)
+    breeze.whisper.setTargetAtTime(drifting ? whisperGain : 0, context.currentTime, drifting ? 0.03 : 0.046)
   }
 
   function cached(key) {
@@ -812,26 +982,32 @@ export function createSound() {
     else window.setTimeout?.(render, 24)
   }
 
-  // Fade only gesture voices. A quick reversal must cancel the old clink
-  // without cutting off a target break or leaving a click at the edit.
-  function stopAction() {
+  // Local gesture interruptions, collisions and pausing have independent
+  // lifetimes. Preserve target feedback and allow each voice to fade once.
+  function fadeVoices(matches) {
     if (!context) return
     const now = context.currentTime
     for (const [source, voice] of voices) {
-      if (!voice.envelope) continue
+      if (!voice.envelope || !matches(voice)) continue
       voice.envelope.setTargetAtTime(0, now, 0.003)
       source.stop(now + 0.018)
       voice.envelope = null
     }
   }
 
+  function stopAction() {
+    fadeVoices((v) => v.action)
+  }
+
   function play(event, details = {}) {
     if (!context || !volume || !Object.hasOwn(cues, event)) return
-    const level = Number.isFinite(details.level) ? Math.max(0, Math.min(1, details.level)) : 1
+    let key = cueKey(event, details)
+    const level = cueLevel(key, details)
     if (!level) return
+    const skill = skills.includes(event)
+    if (event === 'windStop') fadeVoices((v) => v.event === 'wind')
     const slot = details.slot === 2 || details.slot === 3 ? details.slot : 1
     const contact = event === 'step' || event === 'land'
-    let key = event
     if (event === 'pulse' && slot !== 1) key += slot
     if (event === 'pulse' && slot === 2 && details.burst) key = 'pulseBurst'
     if ((event === 'hit' || event === 'head') && (details.fx === 'slash' || details.fx === 'heavy'))
@@ -847,8 +1023,6 @@ export function createSound() {
       if (context.currentTime - feedbackTime.get(event) < 0.008) return
       feedbackTime.set(event, context.currentTime)
     }
-    if (contact && details.surface === 'wood') key += 'Wood'
-    if (contact && details.surface === 'tile') key += 'Tile'
     // Cap concurrent voices even if audio is suspended or a key auto-repeats.
     if (voices.size >= maxVoices) {
       const [oldest, { release }] = voices.entries().next().value
@@ -879,23 +1053,28 @@ export function createSound() {
       // Preserve the placement of the softer secondary accents within
       // the animation, even when a slot uses a different source buffer.
       source.playbackRate.value = 1 + (Math.random() - 0.5) * 0.024
+    } else if (skill) {
+      // Only the short releases vary in pitch. Cast timings must not
+      // drift relative to the hand poses or the end of movement.
+      source.playbackRate.value = event === 'blade' ? 1 + inflection() * 0.037 : 1
     } else if (motions.includes(event)) {
-      const spread = event === 'tideSpin' || event === 'blade' ? 0.052 : 0.023
+      const spread = event === 'tideSpin' ? 0.052 : 0.023
       source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
     }
 
     if (event === 'step') foot *= -1
     const naturalPan = event === 'step' ? foot * 0.085 : 0
-    const pan = Number.isFinite(details.pan) ? Math.max(-1, Math.min(1, details.pan)) : naturalPan
+    const requested = Number.isFinite(details.pan) ? Math.max(-1, Math.min(1, details.pan)) : naturalPan
+    const pan = key === 'bladeVolley' ? requested * 0.28 : requested
     const direct = interfaceCues.has(event) || (details.outdoor ?? outside)
     let tail = source,
       envelope
-    const action = equipment.includes(event) || event.startsWith('tide')
+    const action = equipment.includes(event) || event.startsWith('tide') || event === 'storm'
     const nodes = [source]
-    if (details.quiet || level < 1) {
+    if (level < 1) {
       const gain = context.createGain()
-      gain.gain.value = level * (details.quiet ? 0.26 : 1)
-      if (action) envelope = gain.gain
+      gain.gain.value = level
+      if (action || skill) envelope = gain.gain
       nodes.push(gain)
       tail = tail.connect(gain)
     }
@@ -904,7 +1083,21 @@ export function createSound() {
       panner.pan.value = pan
       // The starting side reaches the centre with the pressure peak, then
       // crosses the listener. A mirrored grip only needs the opposite pan.
-      if (event === 'tideLight' || event === 'tideHeavy') {
+      if (event === 'cloudRelease' || event === 'blade') {
+        const when = context.currentTime
+        panner.pan.setValueAtTime(pan, when)
+        panner.pan.linearRampToValueAtTime(0, when + (event === 'cloudRelease' ? 0.128 : 0.065))
+      } else if (event === 'wind' || event === 'windStop') {
+        const when = context.currentTime
+        if (event === 'wind') {
+          panner.pan.setValueAtTime(0.3 * pan, when)
+          panner.pan.linearRampToValueAtTime(pan, when + 0.054)
+          panner.pan.linearRampToValueAtTime(0.62 * pan, when + dashDuration)
+        } else {
+          panner.pan.setValueAtTime(0.8 * pan, when)
+          panner.pan.linearRampToValueAtTime(0, when + 0.136)
+        }
+      } else if (event === 'tideLight' || event === 'tideHeavy') {
         const when = context.currentTime
         panner.pan.setValueAtTime(pan, when)
         panner.pan.linearRampToValueAtTime(0, when + sweepCrest[event])
@@ -919,7 +1112,7 @@ export function createSound() {
       nodes.push(panner)
       tail = tail.connect(panner)
     }
-    if (action && !envelope) {
+    if ((action || skill) && !envelope) {
       const gate = context.createGain()
       envelope = gate.gain
       nodes.push(gate)
@@ -932,7 +1125,7 @@ export function createSound() {
       for (const node of nodes) node.disconnect()
     }
     source.onended = release
-    voices.set(source, { release, envelope })
+    voices.set(source, { release, envelope, action, skill, event })
     source.start()
   }
 

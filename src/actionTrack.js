@@ -1,3 +1,4 @@
+import { castTimes } from './controller.js'
 import { devices } from './training.js'
 
 // The clock advances with gameplay. Recovery can be interrupted after
@@ -116,7 +117,13 @@ export function projectTrack(track, m) {
   m.inspect = track.clip === 'inspect' ? m.tidePhase : 0
 }
 
-const durations = { cloud: 0.3, lift: 0.6, dash: 0.59, prime: 0.24, storm: 1.02 }
+const durations = {
+  cloud: castTimes.cloudCommit + castTimes.cloudReturn,
+  lift: castTimes.lift,
+  dash: castTimes.dash,
+  prime: 0.24,
+  storm: castTimes.storm,
+}
 export function resetCasting(m) {
   Object.assign(m, {
     castKind: '',
@@ -124,6 +131,12 @@ export function resetCasting(m) {
     castProgress: 0,
     castDuration: 0,
     summon: 0,
+    primeTime: -1,
+    cloudSteering: false,
+    cloudDelay: 0,
+    queuedSkill: null,
+    summonDuration: 0,
+    dashStopped: false,
     dashX: 0,
     dashZ: 1,
     glide: 0,
@@ -134,33 +147,59 @@ export function resetCasting(m) {
     volleyCount: 0,
     volleyAll: false,
     volleySide: 1,
+    fanSign: 1,
     returnPulse: 0,
     ability: 0,
   })
 }
 export function startCasting(m, kind, right, forward, resume) {
   if (kind === 'prime' && m.castKind) return
+  m.cloudSteering = false
   m.castKind = kind
   m.castTime = m.castProgress = 0
-  m.castDuration = kind === 'storm' && resume ? 0.5 : durations[kind]
-  if (kind === 'storm') m.summon = 0
+  m.castDuration = kind === 'storm' && resume ? castTimes.resume : durations[kind]
+  if (kind === 'storm') {
+    m.summon = 0
+    m.fanSign = 1
+    m.summonDuration = m.castDuration
+  }
   if (kind === 'dash') {
+    m.dashStopped = false
     const n = Math.hypot(right, forward)
     m.dashX = n > 0.01 ? right / n : 0
     m.dashZ = n > 0.01 ? forward / n : 1
   }
 }
 export function advanceCasting(m, dt, skill, readyWindow) {
+  m.primeTime = skill.wind > 0 ? castTimes.prime + readyWindow - skill.wind : -1
+  m.cloudSteering = !!skill.guiding && m.castKind === 'cloud'
   if (m.castKind) {
-    m.castTime += dt
+    if (m.cloudSteering) m.castTime = castTimes.cloudCommit
+    else m.castTime += dt
     m.castProgress = Math.min(1, m.castTime / m.castDuration)
-    if (m.castProgress >= 1) m.castKind = ''
+    if (m.castProgress >= 1 - 1e-9) {
+      m.castProgress = 1
+      m.castKind = ''
+    }
   }
-  m.summon = skill.armed ? (m.castKind === 'storm' ? m.castProgress : 1) : 0
+  // Updraft or a dash can take over the wrists during a summon. Keep
+  // the fan on its own clock instead of instantly finishing the call.
+  if (!skill.armed) m.summon = 0
+  else if (!m.summonDuration) m.summon = 1
+  else {
+    m.summon = Math.min(1, m.summon + dt / m.summonDuration)
+    if (m.summon >= 1 - 1e-9) m.summon = 1
+  }
   m.returnPulse = Math.max(0, m.returnPulse - dt / 0.27)
-  m.volleyProgress = Math.min(1, m.volleyProgress + dt / 0.22)
+  m.volleyProgress = Math.min(1, m.volleyProgress + dt / (m.volleyAll ? castTimes.burst : castTimes.single))
+  if (m.volleyProgress >= 1 - 1e-9) m.volleyProgress = 1
   m.volley = Math.sin(m.volleyProgress * Math.PI)
-  if (m.volleyProgress === 1) m.volleyCount = m.volley = 0
+  if (m.volleyProgress === 1) {
+    // A full fan is symmetric. After a refill, consume the opposite
+    // side first so the hand, departing mesh and flash remain aligned.
+    if (m.volleyCount && skill.blades === 5 && !m.volleyAll) m.fanSign = -m.volleySide
+    m.volleyCount = m.volley = 0
+  }
   const approach = (a, b, rate) => {
     const diff = (a - b) * Math.exp(-rate * dt)
     return Math.abs(diff) < 0.001 ? b : b + diff
