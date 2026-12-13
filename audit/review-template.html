@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第一人称动作对照 · RANGE 13</title>
+<title>第一人称动作对照 · RANGE 14</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--fg:#edf4fa;--line:#2f3e4d;--mute:#acbbc9;--signal:#7ae7ce;--ref:#eccc96;--level:#14222d}
@@ -23,6 +23,8 @@ figure:nth-child(2) figcaption{color:var(--signal)}
 #leftCap.live{color:var(--ref)}
 .view{position:relative;aspect-ratio:16/9;background:var(--level);overflow:hidden}
 video,img,.grid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#legacyTag{position:absolute;top:3.8%;left:2.2%;width:23.65%;height:10.4%;background:#0c1d28;border-left:.25cqw solid var(--signal);color:#fff;font-weight:650;font-size:1.74cqw;padding:0 1.2cqw;display:flex;align-items:center;gap:1.2cqw}
+#legacyTag:before{content:'V12';color:var(--signal);font:700 1.45cqw ui-monospace,monospace}
 .grid{background:linear-gradient(to bottom,transparent 49.84%,#ffffff88 50%,transparent 50.18%),linear-gradient(to right,transparent 49.9%,#fff8 50%,transparent 50.1%);border:1px solid #fff3;pointer-events:none}
 .view:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1px #ffffff14;pointer-events:none}
 .clock,output,.count{font:13px ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums}
@@ -40,16 +42,16 @@ footer{padding-top:14px}details{margin:12px 0;color:var(--mute);font-size:14px}s
 [hidden]{display:none!important}
 @media(max-width:780px){body{padding:14px}.screen{grid-template-columns:1fr;gap:10px}nav button{padding:6px 12px}.metric{grid-template-columns:repeat(3,1fr)}.metric>section{grid-column:1/-1}figcaption strong{font-size:15px}.tools input{order:9;flex-basis:100%}header{gap:15px}.clock{font-size:12px}}
 </style></head><body>
-<header><div><div class="brand">RANGE 13　 /　 FRAME REVIEW</div><h1>第一人称动作对照</h1></div>
+<header><div><div class="brand">RANGE 14　 /　 FRAME REVIEW</div><h1>第一人称动作对照</h1></div>
 <nav id="slots" aria-label="装备"></nav></header>
 <div class="sides"><div class="bar" id="scenes"></div>
-<div class="bar"><select id="mode" aria-label="对照来源"><option value="ref">演示与 V13</option><option value="old">V12 与 V13</option></select><button id="grid" aria-pressed="false">中心线</button></div></div>
+<div class="bar"><select id="mode" aria-label="对照来源"><option value="ref">演示与 V14</option><option value="old">V12 与 V14</option></select><button id="grid" aria-pressed="false">中心线</button></div></div>
 <main>
 <div class="screen">
 <figure><figcaption id="leftCap"><strong id="leftName"></strong><span class="clock" id="leftTime"></span></figcaption>
-<div class="view"><img id="a" alt="V12 同帧画面"><video muted playsinline hidden preload="auto" id="old"></video><video muted playsinline hidden preload="auto" id="ref"></video><div class="grid" hidden></div></div></figure>
-<figure><figcaption><strong id="rightName">V13</strong><span class="clock" id="rightTime"></span></figcaption>
-<div class="view"><img id="b" alt="V13 同帧画面"><video muted playsinline hidden preload="auto" id="now"></video><div class="grid" hidden></div></div></figure>
+<div class="view" style="container-type:inline-size"><img id="a" alt="V12 同帧画面"><video muted playsinline hidden preload="auto" id="old"></video><video muted playsinline hidden preload="auto" id="ref"></video><span id="legacyTag" aria-hidden="true"></span><div class="grid" hidden></div></div></figure>
+<figure><figcaption><strong id="rightName">V14</strong><span class="clock" id="rightTime"></span></figcaption>
+<div class="view"><img id="b" alt="V14 同帧画面"><video muted playsinline hidden preload="auto" id="now"></video><div class="grid" hidden></div></div></figure>
 </div>
 <div class="timeline">
 <div class="tools"><button id="play">播放</button><button id="prev" aria-label="上一个位置">− 1</button><button id="next" aria-label="下一个位置">+ 1</button>
@@ -61,19 +63,19 @@ footer{padding-top:14px}details{margin:12px 0;color:var(--mute);font-size:14px}s
 </div>
 <p id="text"></p>
 <div class="metric"><section><h2 id="metricName"></h2><small id="direction"></small></section>
-<div class="reading"><span>演示</span><b id="v0"></b></div><div class="reading"><span>V12</span><b id="v1"></b></div><div class="reading"><span>V13</span><b id="v2"></b></div></div>
+<div class="reading"><span>演示</span><b id="v0"></b></div><div class="reading"><span>V12</span><b id="v1"></b></div><div class="reading"><span>V14</span><b id="v2"></b></div></div>
 <p class="note" id="limits"></p>
 </main>
 <footer><span id="message" role="status"></span><label class="upload">选择本地视频<input type="file" multiple accept="video/mp4" id="files" hidden></label></footer>
 <details><summary>数据范围、对齐方法和离线说明</summary>
-<p>对三段演示按原始时间戳解码。主装备 912 帧，副装备 223 帧，双刃 1,254 帧。V12 和 V13 各 1,710 帧，动作开始时刻和场景一致。网页只选取可比较的动作段。帧号从 0 开始。</p>
+<p>对三段演示按原始时间戳解码。主装备 912 帧，副装备 223 帧，双刃 1,254 帧。V12 和 V14 各 1,710 帧，动作开始时刻和场景一致。网页只选取可比较的动作段。帧号从 0 开始。</p>
 <p>演示与新版按动作阶段的相对进度对齐。拖动滑块或按左右键逐帧查看。主装备和双刃演示为 60 帧/秒，副装备为 30 帧/秒，预览为 60 帧/秒。不同片长可能让相邻两步显示同一演示帧。以标注的目标帧为准，浏览器跳转时可能有解码延迟。</p>
 <p>曲线是整幅画面相邻两帧的平均绝对亮度差。光效、背景和镜头移动也会影响它。下方读数来自各装备固定检视片段，以 640 × 360 图像的红、紫或蓝色像素重心计算，再取逐帧中位数。读数只反映颜色分布，不能衡量整个模型的相似度。不同场景的手套和背景也可能进入色域。</p>
-<p>本页内置两个自制版本的无声小样、15 组关键帧和逐帧曲线。放在项目根目录可自动读取原有视频。单独下载时可用“选择本地视频”加载文件，所有处理都在当前页面内完成。支持的文件名为 Gaia-Vandal.mp4、Prime-Classic.mp4、Kuronami-No-Yaiba.mp4、IndoorRange-v12-Preview.mp4 和 IndoorRange-v13-Preview.mp4。</p>
+<p>本页内置两个自制版本的无声小样、15 组关键帧和逐帧曲线。放在项目根目录可自动读取原有视频。单独下载时可用“选择本地视频”加载文件，所有处理都在当前页面内完成。支持的文件名为 Gaia-Vandal.mp4、Prime-Classic.mp4、Kuronami-No-Yaiba.mp4、IndoorRange-v12-Preview.mp4 和 IndoorRange-v14-Preview.mp4。</p>
 </details>
 <script>
 const data=__RANGE_DATA__
-const $=id=>document.getElementById(id), titles=['绯林','曜金','潮汐'], sources=['主装备演示','副装备演示','双刃演示']
+const $=id=>document.getElementById(id), titles=data.titles, sources=['主装备演示','副装备演示','双刃演示']
 const refs=data.refs, [old,now]=data.versions, video={old:$('old'),ref:$('ref'),now:$('now')}, urls={}
 let slot=0, scene=0, sample=0, loop=0, active=false, refMode=false, userChoice='ref'
 const nameFor=id=>id==='ref'?refs[slot]:id==='old'?old:now
@@ -108,7 +110,7 @@ function choose(i,s){
  const [title,x1,x2,t1,t2,f,detail]=data.clips[slot][scene]
  $('time').max=t2-t1;sample=f-t1
  $('a').src=data.thumbs[old][f];$('b').src=data.thumbs[now][f]
- $('rightName').textContent='V13　'+titles[slot]
+ $('rightName').textContent='V14　'+titles[slot]
  $('text').textContent=detail
  const [label,direction,from,to,vals]=data.summary[slot]
  $('metricName').textContent=['翻面检视','侧面检视','旋转检视'][slot]+' · '+label
@@ -128,11 +130,14 @@ function sync(){
  $('mode').value=refMode?'ref':'old'
  $('ref').hidden=!refMode;$('old').hidden=refMode||!active;$('now').hidden=!active
  $('a').hidden=$('b').hidden=active
+ // The archived V12 render has a baked-in name badge.
+ $('legacyTag').hidden=refMode
+ $('legacyTag').textContent=titles[slot]
  $('leftCap').classList.toggle('live',refMode)
  $('leftName').textContent=refMode?sources[slot]:'V12　'+titles[slot]
- $('message').textContent=active?(refMode?'按片段进度对齐，方向键逐帧移动，空格播放。':'两版按相同帧号对齐。可选择本地演示视频与 V13 对照。'):'当前显示内置关键帧。视频解码完成后可逐帧回看。'
+ $('message').textContent=active?(refMode?'按片段进度对齐，方向键逐帧移动，空格播放。':'两版按相同帧号对齐。可选择本地演示视频与 V14 对照。'):'当前显示内置关键帧。视频解码完成后可逐帧回看。'
  for(const id of ['time','play','prev','next','reset','speed']) $(id).disabled=!active
- $('legend').innerHTML=(refMode?'<span class="ref">━　演示</span>':'━　V12')+'　<span class="now">━　V13</span>　相邻帧亮度变化'
+ $('legend').innerHTML=(refMode?'<span class="ref">━　演示</span>':'━　V12')+'　<span class="now">━　V14</span>　相邻帧亮度变化'
  update(sample)
 }
 const clock=(i,rate)=>'#'+String(i).padStart(4,'0')+'　'+(i/rate).toFixed(3)+' s'

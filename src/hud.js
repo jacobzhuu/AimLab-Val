@@ -171,11 +171,7 @@ export function createHUD(settings) {
     bars.append(bar)
   }
   const loadoutName = (i) =>
-    imported[['prop', 'side', 'melee'][i]]
-      ? '自定义'
-      : i === 0
-        ? ['绯林', '象牙白', '星晶'][settings.ivory]
-        : devices[i].name
+    imported[['prop', 'side', 'melee'][i]] ? '自定义' : devices[i].name
   function sync() {
     $('errorGraph').hidden = !settings.graph
     if (!settings.graph) clearSamples()
@@ -286,11 +282,10 @@ export function createHUD(settings) {
       body = `<div class="loadout">${devices
         .map(
           (d) =>
-            `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><canvas data-preview="${d.id}" aria-hidden="true"></canvas><div><strong>${d.name}</strong><small>${d.id === 1 ? '主武器' : d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '双持'}</b></button>`,
+            `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><canvas data-preview="${d.id}" aria-hidden="true"></canvas><div><strong>${loadoutName(d.id - 1)}</strong><small>${d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '双持'}</b></button>`,
         )
         .join('')}</div>
         ${row('持握方向', options('left', ['右手', '左手']))}
-        ${row('主装备外观', options('ivory', ['绯林', '象牙白', '星晶']))}
         ${row('机器人轮廓', options('outline', ['黄色', '红色', '紫色']))}
         <footer>${call('equipment', '自定义模型')}${call('back', '完成', true)}</footer>`
     } else if (panel === 'equipment') {
@@ -530,5 +525,5 @@ export function createHUD(settings) {
   document.addEventListener('fullscreenchange', fullscreen)
   document.addEventListener('webkitfullscreenchange', fullscreen)
   sync()
-  return { screen, imported, toast, feedback, update, sync, showSlot, live, ring, sample, clearSamples }
+  return { screen, imported, loadoutName, toast, feedback, update, sync, showSlot, live, ring, sample, clearSamples }
 }

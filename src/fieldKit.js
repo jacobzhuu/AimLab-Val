@@ -312,7 +312,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
   const cradle = new T.Quaternion(),
     handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
-  function update(time, m, examine, roll, reach, seat, phase, ivory) {
+  function update(time, m, examine, roll, reach, seat, phase) {
     const { slot = 1, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 } = m
     const blades = skyHands(m)
     const ability = m.castKind ? 0 : m.ability || 0
@@ -349,7 +349,6 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     closedPalm.flex(recoil, examine, seat, time, compact.visible && !m.reload ? m.inspect : 0)
     lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
 
-    const tuck = ivory && slot === 1 ? ads : 0
     const hand = support.wrist
     const scan = m.inspect || 0
     const free =
@@ -357,7 +356,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     hand.position.set(slot === 2 ? -87 : -108, slot === 2 ? -204 : -147, slot === 2 ? 100 : -342)
     const turn = sin(PI * T.MathUtils.smoothstep(scan, 0.4, 0.61))
     hand.position.z -= 54 * examine - 31 * turn
-    hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.19 * tuck + 0.08 * turn)
+    hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.08 * turn)
     const extension = applyEquip(hand, m, true, supportPose)
     const opening = poseJewel(hand, m)
     // The timber rolls in the open support palm. Counter-rotate both the

@@ -16,15 +16,32 @@ function rig() {
   }
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
   try {
-    const prop = createViewmodel()
-    prop.setIvory(true)
-    prop.setIvory(false)
-    return prop
+    return createViewmodel()
   } finally {
     if (!previous) delete globalThis.document
     else globalThis.document = previous
   }
 }
+
+test('the primary carrier has one built-in model and only displays the latest import', () => {
+  const prop = rig()
+  const [original] = prop.equipped()
+  const carrier = original.parent
+  const builtIns = carrier.children.filter((item) => item.isGroup)
+  assert.equal(builtIns.length, 1)
+  assert.equal(builtIns[0], original)
+  const first = new Group()
+  const second = new Group()
+  prop.setCustom(first)
+  prop.setCustom(second)
+  assert.equal(first.parent, null)
+  assert.equal(carrier.children.filter((item) => item.visible).length, 1)
+  assert.equal(carrier.children.find((item) => item.visible), second)
+  prop.setCustom(null)
+  assert.equal(second.parent, null)
+  assert.equal(prop.equipped()[0], original)
+  assert.ok(original.visible)
+})
 
 test('two devices can be recovered separately at the right floor height', () => {
   const scene = new Scene()

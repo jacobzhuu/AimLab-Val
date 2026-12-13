@@ -10,7 +10,7 @@
 | Prime-Classic | 223 | 30 | 掌心展开、两面展示和翻腕，原片缺完整切出 |
 | Kuronami-No-Yaiba | 1,254 | 60 | 交叉高度、静置姿态、旋转范围与链条 |
 | IndoorRange-v12-Preview | 1,710 | 60 | 调整前 |
-| IndoorRange-v13-Preview | 1,710 | 60 | 调整后，使用相同动作时刻和原有合成音轨 |
+| IndoorRange-v14-Preview | 1,710 | 60 | 调整后，使用相同动作时刻和原有合成音轨 |
 
 ## 读数
 
@@ -20,13 +20,13 @@
 - `pixels` 为满足色域条件的像素数，`cx` 和 `cy` 为重心，`x03`、`x97`、`y03`、`y97` 为对应轴上的第 3 与第 97 百分位。所有位置以画面左上角为原点，按全幅宽、高归一化。L_ 和 R_ 分别限定在左半屏、右半屏。
 - 下表每行先计算每帧的色域中心，再取指定帧段的中位数。坐标从左向右、从上向下递增。色域包含部分背景、手套或特效。三项只描述选定动作中的画面位置，不能作为逐像素相似率或三维模型精度。
 
-| 读数 | 演示帧（含首尾） | V12 和 V13 帧（含首尾） | 演示 | V12 | V13 |
+| 读数 | 演示帧（含首尾） | V12 和 V14 帧（含首尾） | 演示 | V12 | V14 |
 | --- | --- | --- | ---: | ---: | ---: |
-| 主装备第二面 cy | 770–808 | 1154–1193 | 50.1% | 68.2% | 55.3% |
+| 主装备第二面 cy | 770–808 | 1154–1193 | 50.1% | 68.2% | 55.6% |
 | 副装备第一面 cx | 129–146 | 1522–1556 | 76.4% | 63.6% | 78.6% |
 | 双刃旋转 L_cy | 890–1105 | 516–710 | 87.9% | 78.8% | 85.9% |
 
-另用 60° 垂直视场角和 16∶9 画幅投影模型端点，在双刃稳定检视的首档速度下等相位采样 240 次。V12 右侧尖端有 75 次超出画面，V13 为 0 次。测试只涵盖静止视角的一圈，不保证所有屏幕比例、切换或移动状态都不出框。主装备检视按 60 帧/秒检查 217 个时点的袖管中心线与模型纵轴间距。该检查用于防止先前的穿插回归，不能替代所有网格的精确碰撞检测。
+另用 60° 垂直视场角和 16∶9 画幅投影模型端点，在双刃稳定检视的首档速度下等相位采样 240 次。V12 右侧尖端有 75 次超出画面，V14 为 0 次。测试只涵盖静止视角的一圈，不保证所有屏幕比例、切换或移动状态都不出框。主装备检视按 60 帧/秒检查 217 个时点的袖管中心线与模型纵轴间距。该检查用于防止先前的穿插回归，不能替代所有网格的精确碰撞检测。
 
 ## 复查方法
 
@@ -36,7 +36,7 @@
 npm ci
 npm test
 npm run build
-python3 audit/measure.py ../Riot-References ../IndoorRange-v12-Preview.mp4 ../IndoorRange-v13-Preview.mp4
+python3 audit/measure.py ../Riot-References ../IndoorRange-v12-Preview.mp4 ../IndoorRange-v14-Preview.mp4
 python3 audit/report.py
 ```
 
@@ -46,5 +46,5 @@ python3 audit/report.py
 ffmpeg -framerate 60 -i "$FRAMES/%04d.jpg" -i ../IndoorRange-v12-Preview.mp4 -map 0:v -map 1:a \
   -vf 'scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p' \
   -c:v libx264 -preset fast -crf 16 -g 30 -color_range tv -colorspace bt709 -color_trc bt709 \
-  -color_primaries bt709 -c:a copy -movflags +faststart ../IndoorRange-v13-Preview.mp4
+  -color_primaries bt709 -c:a copy -movflags +faststart ../IndoorRange-v14-Preview.mp4
 ```

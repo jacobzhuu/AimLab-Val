@@ -60,6 +60,7 @@ import {
   devices,
   practice,
   defaults,
+  restoreSettings,
   goals,
   limits,
   session,
@@ -71,6 +72,7 @@ const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {
   try {
     const current =
+      localStorage.getItem('indoor.v14.' + key) ??
       localStorage.getItem('indoor.v13.' + key) ??
       localStorage.getItem('indoor.v12.' + key) ??
       localStorage.getItem('indoor.v11.' + key) ??
@@ -91,12 +93,12 @@ const read = (key, fallback) => {
 }
 const save = (key, value) => {
   try {
-    localStorage.setItem('indoor.v13.' + key, JSON.stringify(value))
+    localStorage.setItem('indoor.v14.' + key, JSON.stringify(value))
   } catch {
     /* Private browsing may disable storage. */
   }
 }
-const settings = { ...defaults, ...read('settings', {}) }
+const settings = restoreSettings(read('settings', {}))
 const canvas = $('world')
 
 async function boot() {
@@ -353,9 +355,7 @@ async function boot() {
     if (!settings.error) releaseKick(control)
     if (key === 'autoSkills' && phase === 'paused') s.unranked = true
     motion.left = settings.left
-    view.prop.setIvory(settings.ivory)
     if (key === 'rawMouse') windowed = false
-    if (key === 'ivory') view.preview(document.querySelectorAll('[data-preview]'))
     setBotColor(['yellow', 'red', 'violet'][settings.outline])
     sound.volume(settings.volume * 0.01)
     if (settings.volume) lastVolume = settings.volume
@@ -655,7 +655,7 @@ async function boot() {
     if (dropped) {
       marker.collect(dropped)
       equip(dropped)
-      hud.toast('已拾取 ' + devices[dropped - 1].name)
+      hud.toast('已拾取 ' + hud.loadoutName(dropped - 1))
     } else if (!hud.imported.map && board.near(camera)) {
       board.reset()
       hud.toast('环靶已清空')
@@ -1542,7 +1542,7 @@ async function boot() {
             : hover
               ? '左键 / F　操作控制台'
               : dropped
-                ? 'F　拾取 ' + devices[dropped - 1].name
+                ? 'F　拾取 ' + hud.loadoutName(dropped - 1)
                 : !hud.imported.map && board.near(camera)
                   ? 'F　清空环靶记录'
                   : '',
@@ -1568,6 +1568,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>13</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>14</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

@@ -6,19 +6,19 @@ from statistics import median
 here=Path(__file__).resolve().parent
 root=here.parent.parent
 refs=['Gaia-Vandal','Prime-Classic','Kuronami-No-Yaiba']
-versions=['IndoorRange-v12-Preview','IndoorRange-v13-Preview']
+versions=['IndoorRange-v12-Preview','IndoorRange-v14-Preview']
 # [title, reference first, last, rendered first, last, representative frame, note].
 clips=[
  [
-  ['侧面检视',675,742,1060,1119,1098,'对照前端留白和左手托住的位置。V13 拉近了第一面，木壳与红晶横贯下半屏。'],
+  ['侧面检视',675,742,1060,1119,1098,'对照前端留白和左手托住的位置。V14 拉近了第一面，木壳与红晶横贯下半屏。'],
   ['翻面检视',766,820,1150,1201,1170,'第二面抬高，左手绕托点转动。两版的袖口与木壳交界都可以在这一段检查。'],
   ['切出',0,65,720,785,743,'观察上升段的倾角、左手接近时的位置和最后的落稳。'],
-  ['持握',69,84,780,790,784,'白木与红晶之间增加明暗分界。靠近镜头的木壳仍保留绯林自己的分叉。'],
+  ['持握',69,84,780,790,784,'白木与红晶之间增加明暗分界。对照靠近镜头的木壳分叉。'],
   ['装填动画',256,418,860,1010,915,'对照手与红晶在画面中的相对位置。两段演示的道具外形与挂饰路径不同。'],
  ],
  [
   ['侧面检视',127,148,1521,1558,1535,'第一面向右移，四指依次展开，露出下方的紫晶。参考中亮紫区域比新版更靠下。'],
-  ['翻面检视',161,191,1589,1640,1610,'观察翻腕和食指。V13 保留珠白外壳、暗紫色侧面及金色包边。'],
+  ['翻面检视',161,191,1589,1640,1610,'观察翻腕和食指。V14 保留珠白外壳、暗紫色侧面及金色包边。'],
   ['持握',99,109,1304,1311,1307,'比较手背和顶面的位置。参考短片缺少完整的切出动作。'],
   ['装填动画',39,97,1373,1478,1430,'比较棱镜抬起与回落时的遮挡。该段按阶段对齐，两片帧率不同。'],
  ],
@@ -67,7 +67,9 @@ with tempfile.TemporaryDirectory() as temp:
   flt='select='+'+'.join(f'eq(n\\,{i})' for i in frames)+',scale=720:405:flags=lanczos'
   sp.run(['ffmpeg','-v','error','-y','-i',str(root/(v+'.mp4')),'-vf',flt,'-fps_mode','passthrough','-q:v','3',temp+'/%03d.jpg'],check=True)
   thumbs[v]={f:'data:image/jpeg;base64,'+base64.b64encode(Path(temp,f'{i+1:03}.jpg').read_bytes()).decode() for i,f in enumerate(frames)}
+titles=json.loads(sp.check_output(['node','--input-type=module','-e',
+    "import {devices} from './src/training.js'; console.log(JSON.stringify(devices.map(d=>d.name)))"],cwd=here.parent))
 doc=(here/'review-template.html').read_text()
-out=root/'IndoorRange-v13-Review.html'
-out.write_text(doc.replace('__RANGE_DATA__', json.dumps(dict(clips=clips,refs=refs,versions=versions,summary=summary,motion=motion,thumbs=thumbs,backup=backup), ensure_ascii=False,separators=(',',':'))))
+out=root/'IndoorRange-v14-Review.html'
+out.write_text(doc.replace('__RANGE_DATA__', json.dumps(dict(titles=titles,clips=clips,refs=refs,versions=versions,summary=summary,motion=motion,thumbs=thumbs,backup=backup), ensure_ascii=False,separators=(',',':'))))
 print(out,out.stat().st_size)

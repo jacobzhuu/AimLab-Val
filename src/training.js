@@ -75,27 +75,35 @@ export const defaults = {
   size: 100,
   toggleADS: 0,
   left: 0,
-  ivory: 0,
   outline: 0,
   armor: 0,
   unlimited: true,
   level: 2,
 }
+// Only carry forward preferences supported by the current version.
+export function restoreSettings(saved = {}) {
+  const settings = { ...defaults }
+  for (const key of Object.keys(defaults)) {
+    if (Object.hasOwn(saved, key)) settings[key] = saved[key]
+  }
+  return settings
+}
+
 export const difficulty = ['简单', '普通', '困难']
 export const capacity = 25,
   refill = 2.5
 export const devices = [
-  { id: 1, name: '绯林', title: '主武器 · 赤晶与白木', capacity: 25, delay: 1 / 9.75, equip: 1, refill },
+  { id: 1, name: '盖亚的复仇', title: '主武器', capacity: 25, delay: 1 / 9.75, equip: 1, refill },
   {
     id: 2,
-    name: '曜金',
-    title: '副武器 · 紫金棱镜',
+    name: '紫阙金琅',
+    title: '副武器',
     capacity: 12,
     delay: 1 / 6.75,
     equip: 0.75,
     refill: 1.75,
   },
-  { id: 3, name: '潮汐', title: '近战 · 玄银双刃', capacity: 0, delay: 0.49, equip: 0.6, refill: 0 },
+  { id: 3, name: '黑波之刃', title: '近战武器', capacity: 0, delay: 0.49, equip: 0.6, refill: 0 },
 ]
 export function switchSlot(s, id) {
   if (!devices[id - 1] || id === s.slot) return false

@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V13 · 动作与声音预览</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V14 · 动作与声音预览</title>
 <style>body{margin:0;background:#102029;color:white}#demo{max-width:100%;display:block;}#source{width:1280px;height:720px;position:absolute;left:-4000px}p{position:absolute;top:2px;right:18px;background:#102029ac;padding:6px 14px;font:16px sans-serif}</style>
 <canvas id="source" width="1280" height="720"></canvas>
 <canvas id="demo" width="1280" height="720"></canvas>
@@ -23,7 +23,7 @@ let pic=0
 
 const source=document.querySelector('#source'),out=document.querySelector('#demo'),ctx=out.getContext('2d',{alpha:false})
 const controls=[[.1,'equip',3],[1,'light'],[1.49,'light'],[3.21,'light'],[3.70,'light'],[4.19,'light'],[5.91,'heavy'],[8,'spin'],[9.55,'spin'],[10.82,'spin'],[12,'equip',1],[13.18,'pulse'],[13.60,'pulse'],[13.83,'pulse'],[14.33,'reload'],[17.09,'inspect'],[20.95,'equip',2],[21.86,'pulse'],[22.20,'burst'],[22.88,'reload'],[24.83,'inspect']]
-const labels=[[0,'03','潮汐','交叉切出'],[.984,'03','潮汐','两次轻击  /  左手接回'],[3.125,'03','潮汐','三次轻击  /  反向横扫'],[5.8,'03','潮汐','重击  /  停顿与回卷'],[7.92,'03','潮汐','检视  /  起转'],[9.55,'03','潮汐','检视  /  二档'],[10.82,'03','潮汐','检视  /  三档'],[12,'01','绯林','切出  /  点按'],[14.33,'01','绯林','装填'],[17.09,'01','绯林','检视  /  翻面'],[20.95,'02','曜金','切出  /  单点与连发'],[22.88,'02','曜金','装填'],[24.83,'02','曜金','检视  /  翻面']]
+const labels=[[0,'03',devices[2].name,'交叉切出'],[.984,'03',devices[2].name,'两次轻击  /  左手接回'],[3.125,'03',devices[2].name,'三次轻击  /  反向横扫'],[5.8,'03',devices[2].name,'重击  /  停顿与回卷'],[7.92,'03',devices[2].name,'检视  /  起转'],[9.55,'03',devices[2].name,'检视  /  二档'],[10.82,'03',devices[2].name,'检视  /  三档'],[12,'01',devices[0].name,'切出  /  点按'],[14.33,'01',devices[0].name,'装填'],[17.09,'01',devices[0].name,'检视  /  翻面'],[20.95,'02',devices[1].name,'切出  /  单点与连发'],[22.88,'02',devices[1].name,'装填'],[24.83,'02',devices[1].name,'检视  /  翻面']]
 import {inspectDuration} from '../src/equipMotion.js'
 try{
  if(!location.hash.startsWith('#/render-'))throw new Error('请使用 node audit/render.mjs 输出的本机地址。')
@@ -76,9 +76,10 @@ try{
   const [,n,title,detail]=labels.filter(a=>t>=a[0]).at(-1)
   ctx.fillStyle='rgba(7,20,30,.74)';ctx.fillRect(29,28,300,73)
   ctx.fillStyle='#7af2dc';ctx.fillRect(29,28,3,73)
-  ctx.font='700 17px "Barlow Condensed"';ctx.fillText('RANGE 13     /     '+n,48,53)
+  ctx.font='700 17px "Barlow Condensed"';ctx.fillText('RANGE 14     /     '+n,48,53)
   ctx.font='600 22px "PingFang SC", sans-serif';ctx.fillStyle='#fff';ctx.fillText(title,48,84)
-  ctx.fillStyle='#e1ecef';ctx.font='15px "PingFang SC", sans-serif';ctx.fillText(detail,110,83)
+  const detailX=48+ctx.measureText(title).width+16
+  ctx.fillStyle='#e1ecef';ctx.font='15px "PingFang SC", sans-serif';ctx.fillText(detail,detailX,83,266-(detailX-48))
   ctx.fillStyle='rgba(12,21,31,.68)'; ctx.fillRect(1079,28,169,31)
   ctx.fillStyle='#edf4f6';ctx.font='14px monospace';ctx.fillText('WEBGL   /   '+t.toFixed(2).padStart(5,'0')+' s',1092,49)
   ctx.fillStyle='#55eac5';ctx.fillRect(0,717,1280*t/28.5,3)

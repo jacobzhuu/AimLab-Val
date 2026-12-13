@@ -1,4 +1,4 @@
-"""Run from the version directory. python audit/measure.py ../Riot-References ../IndoorRange-v12-Preview.mp4 ../IndoorRange-v13-Preview.mp4
+"""Run from the version directory. python audit/measure.py ../Riot-References ../IndoorRange-v12-Preview.mp4 ../IndoorRange-v14-Preview.mp4
 Needs NumPy, ffmpeg and ffprobe. The videos are local inputs and are not bundled.
 Frame numbers start at 0. This measures colored accents, not the entire object.
 """

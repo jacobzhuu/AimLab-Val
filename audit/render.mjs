@@ -5,7 +5,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-const output = await mkdtemp(join(tmpdir(), 'range13-'))
+const output = await mkdtemp(join(tmpdir(), 'range14-'))
 const endpoint = '/render-' + randomUUID() + '/'
 let origin
 const server = await createServer({
