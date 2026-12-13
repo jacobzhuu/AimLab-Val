@@ -186,23 +186,30 @@ test('each decorative crystal stays in the glove throughout its own handoff', ()
       rig.group.updateMatrixWorld(true)
     }
     pose(0)
+    if (slot === 1) assert.equal(jewel.visible, false)
     const home = jewel.position.clone()
     const initial = hand.position.clone()
     let distance = 0
     for (let i = 0; i <= 48; i++) {
       pose(start + ((end - start) * i) / 48)
+      if (i === 24) {
+        assert.ok(jewel.visible)
+        assert.equal(jewel.scale.x, 1)
+      }
       const center = hand.localToWorld(new Vector3(79, 75, -81))
       const actual = jewel.getWorldPosition(new Vector3())
       assert.ok(center.distanceTo(actual) < 1e-8)
       distance = Math.max(distance, jewel.position.distanceTo(home))
     }
     assert.ok(distance > (slot === 1 ? 430 : 200))
+    if (slot === 1) assert.equal(jewel.visible, false)
     assert.ok(jewel.position.distanceTo(home) < 1e-8)
     assert.ok(jewel.quaternion.angleTo(new Object3D().quaternion) < 1e-7)
     pose(devices[slot - 1].refill)
     assert.ok(hand.position.distanceTo(initial) < 1e-8)
     pose((start + end) / 2)
     rig.update(0, 0, { slot: 3 })
+    if (slot === 1) assert.equal(jewel.visible, false)
     assert.ok(jewel.position.distanceTo(home) < 1e-8)
     rig.group.traverseVisible((obj) => assert.notEqual(obj, jewel))
   }

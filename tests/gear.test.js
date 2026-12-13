@@ -169,7 +169,8 @@ test('blade display follows remaining charges independently of stowed equipment'
 
 test('at 1280 by 720 the side slot stays compact, and both grips keep the sightline clear', () => {
   const prop = rig()
-  const focal = 640 / (Math.tan(Math.PI / 6) * 1.52)
+  // scene.resize uses a 60 degree vertical FOV at 16:9.
+  const focal = 360 / Math.tan(Math.PI / 6)
   const screen = (v) => ({ x: 640 + (v.x * focal) / -v.z, y: 360 - (v.y * focal) / -v.z })
   const tip = new Vector3(0, 0, -429)
   for (const slot of [1, 2, 3]) {
@@ -198,9 +199,11 @@ test('at 1280 by 720 the side slot stays compact, and both grips keep the sightl
         if (y < 568) xMax = Math.max(x, xMax)
       }
     })
-    assert.ok(xMin > 720 && xMin < 830)
-    assert.ok(yMin > 375 && yMin < 444)
-    if (slot === 2) assert.ok(xMax - xMin > 136 && xMax - xMin < 205)
+    // Top and left frame landmarks measured on the supplied views at 720p.
+    const [x, y] = slot === 1 ? [759, 382] : [803, 424]
+    assert.ok(Math.abs(xMin - x) < 12, 'slot ' + slot + ' left ' + xMin)
+    assert.ok(Math.abs(yMin - y) < 12, 'slot ' + slot + ' top ' + yMin)
+    if (slot === 2) assert.ok(Math.abs(xMax - xMin - 170) < 12)
   }
 })
 

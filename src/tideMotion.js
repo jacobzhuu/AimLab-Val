@@ -2,8 +2,8 @@ import { interpolate } from './curves.js'
 import { tideTimings } from './actionTrack.js'
 // Wrist keyframes in seconds, view-space mm and degrees. A separate
 // orientation for the loose prop lets the fist lead and the edge trail.
-const L = [-351, -233, -689, 18, 45, -33]
-const R = [353, -190, -698, -106, 43, -15]
+const L = [-313, -210, -690, 24, 32.5, -33]
+const R = [291, -174, -624, -102.4, 45.6, -15]
 const home = [L, R]
 // Clear the stage for the finishing hand. A second tap can skip the
 // return without forcing the other wrist through its resting position.

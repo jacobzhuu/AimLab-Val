@@ -1,3 +1,4 @@
+import { showCatalog } from './catalog.js'
 import {
   createTrack,
   cancelTrack,
@@ -204,7 +205,11 @@ async function boot() {
     hud.sync()
     hud.update(s, skillsNow, motion)
     if (panel === 'loadout') {
-      view.preview?.(document.querySelectorAll('[data-preview]'))
+      const previews = document.querySelectorAll('[data-preview]')
+      const catalog = $('catalog')
+      view.preview(previews).then((angle) => {
+        if (catalog.isConnected) showCatalog(catalog, s.slot, previews, angle)
+      })
       for (const b of $('dialog').querySelectorAll('[data-slot]')) {
         if (marker.missing(+b.dataset.slot)) b.lastElementChild.textContent = '取回'
       }

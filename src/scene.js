@@ -1,3 +1,5 @@
+import { createSurfacePrint } from './surfacePrint.js'
+import { renderCatalog } from './catalogArt.js'
 import * as T from 'three'
 import { createGust } from './gust.js'
 import { hallYaw, hallX, hallZ } from './walk.js'
@@ -83,6 +85,7 @@ export function createScene(canvas) {
   const rim = new T.DirectionalLight(0xb1daff, 1.05)
   rim.position.set(2, 1, -3)
   const prop = createViewmodel()
+  const prints = createSurfacePrint(prop)
   const handed = new T.Group()
   handed.add(prop.group)
   hands.add(handed, new T.HemisphereLight(0xeaf5ff, 0xd7ad98, 1.9), key, rim)
@@ -124,6 +127,7 @@ export function createScene(canvas) {
     } else {
       exit = 0
       prop.update(dt, time, motion, handFovScale)
+      prints.update(motion)
     }
     handed.position.y = -0.19 * (motion.desk || 0) - 0.79 * exit
     handed.rotation.x = -0.41 * exit
@@ -134,16 +138,19 @@ export function createScene(canvas) {
     renderer.clearDepth()
     renderer.render(hands, handsCamera)
   }
-  // Reuse the active geometry, including local replacements, for the menu.
-  // Draw into an offscreen target only when the loadout panel changes.
   function preview(canvases) {
+    return renderCatalog(canvases, customProp, renderModels)
+  }
+  // Imported models have no catalog sheet. Keep their menu image in sync
+  // with the actual replacement, without rendering all three on each open.
+  function renderModels(canvases, slots) {
     if (!canvases.length) return
     const showroom = new T.Scene()
     const eye = new T.OrthographicCamera(-2, 2, 0.7, -0.7, 0.1, 30)
     eye.position.set(0, 0, 8)
     showroom.add(key.clone(), rim.clone(), new T.HemisphereLight(0xeaf5ff, 0xd7ad98, 1.9))
-    const w = 440,
-      h = 154
+    const w = 880,
+      h = 308
     const rt = new T.WebGLRenderTarget(w, h, { samples: 0 })
     rt.texture.colorSpace = T.SRGBColorSpace
     const pixels = new Uint8Array(w * h * 4)
@@ -154,6 +161,7 @@ export function createScene(canvas) {
     renderer.setClearColor(0x000000, 0)
     try {
       prop.equipped().forEach((source, i) => {
+        if (!slots[i]) return
         const canvas = canvases[i]
         let asset = source.clone()
         if (i === 2 && asset.name === 'Tide') {
@@ -213,6 +221,7 @@ export function createScene(canvas) {
     target,
     refresh,
     preview,
+    artReady: prints.ready,
     worldMesh: hall,
   }
 }

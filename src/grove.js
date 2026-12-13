@@ -6,13 +6,13 @@ const { clamp, lerp, smoothstep } = T.MathUtils
 
 // Garnet. A carved ash shell interrupted by angular mineral windows.
 // A curved cross section makes the cut edges read differently from the bark.
-// Coordinates are local to the prop. Each knot gives [z, x, y, breadth, thickness].
+// The optional final angle on each knot twists the chisel about the stem.
 // Each section has a broad cut face, a recessed flute, a steep lip and a
 // dark undercut. Preserve the two opposing corners at indices 0 and 13.
 const profile = [
   [-1, -0.41, 0.34],
-  [-0.98, 0.12, 0.50],
-  [-0.84, 0.70, 0.69],
+  [-0.98, 0.12, 0.5],
+  [-0.84, 0.7, 0.69],
   [-0.72, 0.78, 0.96],
   [-0.65, 0.51, 0.44],
   [-0.53, 0.91, 1.13],
@@ -20,10 +20,10 @@ const profile = [
   [0.08, 1.02, 1.03],
   [0.43, 0.99, 0.92],
   [0.56, 0.97, 0.86],
-  [0.70, 0.51, 0.52],
+  [0.7, 0.51, 0.52],
   [0.74, 0.56, 0.72],
   [0.94, 0.06, 0.49],
-  [1, -0.30, 0.32],
+  [1, -0.3, 0.32],
   [0.83, -0.65, 0.24],
   [0.32, -0.72, 0.35],
   [-0.31, -0.77, 0.33],
@@ -31,7 +31,7 @@ const profile = [
 ]
 function ribbon(knots, sign, tint, seed, etched = false) {
   const path = new T.CatmullRomCurve3(knots.map(([z, x, y]) => new T.Vector3(x * sign, y, z)))
-  const steps = 4
+  const steps = 3
   const count = (knots.length - 1) * steps
   const pos = [],
     uv = [],
@@ -63,12 +63,12 @@ function ribbon(knots, sign, tint, seed, etched = false) {
       )
     }
     const width = read(3),
-      w = width * (1 + 0.19 * smoothstep(width, 9, 21)),
-      h = read(4) * 0.83
+      w = width * (1 + 0.06 * smoothstep(width, 9, 21)),
+      h = read(4)
     // Twist the chisel plane through the split. A fixed plane reads as a
     // bundle of parallel strips when looking down the length of the shell.
     const turn = sin(seed + length * 0.012)
-    const up = Math.atan2(p.y - 1, sign * p.x + 0.001) + 0.115 * turn
+    const up = lerp(knots[k][5] ?? 0, knots[k + 1][5] ?? 0, f) + 0.07 * turn
     n.set(cos(up) * sign, sin(up), 0)
     side.crossVectors(d, n).normalize()
     n.crossVectors(side, d).normalize()
@@ -84,7 +84,7 @@ function ribbon(knots, sign, tint, seed, etched = false) {
         .addScaledVector(n, h * (b + 0.044 * drift + ridge * cut))
         .addScaledVector(side, w * (a + warp + 0.067 * turn))
       pos.push(v.x, v.y, v.z)
-      const ao = clamp(0.87 + v.y * 0.0027 + 0.0011 * abs(v.x), 0.56, 1.15) * light
+      const ao = clamp(0.94 + v.y * 0.0011 + 0.001 * abs(v.x), 0.81, 1.15) * light
       const recess = j === 4 ? cut : 0
       const lip = j === 5 ? cut : 0
       // Etching follows the actual groove vertices so it cannot pass through
@@ -115,7 +115,9 @@ function ribbon(knots, sign, tint, seed, etched = false) {
     n.fromBufferAttribute(normals, i + 7)
     for (let j = 5; j <= 9; j++) {
       const k = i + j
-      v.fromBufferAttribute(normals, k).lerp(n, j === 5 || j === 9 ? 0.81 : 0.53).normalize()
+      v.fromBufferAttribute(normals, k)
+        .lerp(n, j === 5 || j === 9 ? 0.81 : 0.53)
+        .normalize()
       normals.setXYZ(k, v.x, v.y, v.z)
     }
   }
@@ -168,12 +170,16 @@ function grainMap() {
 // Sliced longitudinal crystal with alternating angles on adjacent facets.
 // Facet normals are intentionally flat. Surface and inner highlights have
 // different parallax so the mineral has apparent depth during inspection.
-function stone(rows, steps = 11) {
+function stone(rows, steps = 11, waviness = 1) {
   const rings = rows.map(([z, w, top, bottom], i) => {
     const row = []
     for (let j = 0; j < steps; j++) {
       const a = ((j + (i % 2) * 0.24 - 0.12) * 2 * PI) / steps
-      row.push([w * sin(a), lerp(bottom, top, (1 + cos(a)) / 2), z + Math.min(w * 0.48, 20) * sin(a * 3 + i)])
+      row.push([
+        w * sin(a),
+        lerp(bottom, top, (1 + cos(a)) / 2),
+        z + waviness * Math.min(w * 0.48, 20) * sin(a * 3 + i),
+      ])
     }
     return row
   })
@@ -291,15 +297,15 @@ function garnet(contact) {
         float cloud=.5+.26*sin(vein)+.18*cos(.11*p.y+.017*q.z+.21*time)+.06*sin(.18*q.z-.19*q.y);
         float facet=clamp(.53+.32*r.y-.19*r.x+.21*r.z,0.,1.);
         float fire=clamp(.10+.48*facet+.41*cloud+.066*ray.z,0.,1.);
-        vec3 body=mix(vec3(.13,.001,.022),vec3(.68,.006,.041),smoothstep(.11,.69,fire));
-        body=mix(body,vec3(.94,.021,.084),smoothstep(.63,.94,fire));
+        vec3 body=mix(vec3(.18,.001,.024),vec3(.94,.009,.088),smoothstep(.11,.69,fire));
+        body=mix(body,vec3(1.,.043,.14),smoothstep(.63,.94,fire));
         float scatter=dust(p,.081)+.42*dust(q,.125);
         body+=vec3(.94,.38,.44)*(scatter+.076*pow(max(0.,sin(vein)),8.)*facet);
         body+=vec3(.86,.049,.096)*flare;
         body*=1.-.87*cover;
         vec3 dist=edge/max(fwidth(edge),vec3(.00001));
         float polish=1.-smoothstep(.02,.79,min(dist.x,min(dist.y,dist.z)));
-        float lobe=pow(max(0.,dot(r,normalize(vec3(-.32,.87,.17)))),24.);
+        float lobe=pow(max(0.,dot(r,normalize(vec3(-.32,.87,.17)))),17.);
         float strip=crest(dot(r,vec3(.15,.81,-.31))-.45,.092);
         vec3 light=vec3(1.,.59,.73);
         body+=light*(.34*lobe+.06*strip+.11*fresnel+.035*facet*polish)*(1.-.8*cover);
@@ -309,518 +315,329 @@ function garnet(contact) {
   })
 }
 
-// The dark interior is deliberately recessed so the silhouette still reads in
-// the spaces between the outer forks. Tiny inlays pick up the cool rim light.
+// Low, softly cut planes form the unbroken silvery surface behind the filigree.
+// The diameters drop to zero at the base of the rear fork. Only its branches
+// extend beyond this point, with no solid extrusion behind them.
 function core(root, buildPart, paint) {
-  const ink = 0x1e2133,
-    indigo = 0x323e53,
-    burgundy = 0x8a1630,
-    silver = 0x9aa2b5
-  const body = buildPart(root, paint, ({ piece, panel, disc, box }) => {
-    panel(
-      ink,
-      0,
-      63,
-      [
-        [-877, 13],
-        [-620, 31],
-        [-370, 39],
-        [-268, 45],
-        [-108, 48],
-        [146, 43],
-        [428, 26],
-        [441, -44],
-        [403, -99],
-        [314, -78],
-        [132, -49],
-        [-30, -61],
-        [-141, -98],
-        [-275, -62],
-        [-543, -47],
-        [-870, -14],
-      ],
-      7,
-    )
-    panel(
-      burgundy,
-      0,
-      74,
-      [
-        [-277, -27],
-        [-148, -41],
-        [-85, -171],
-        [-109, -257],
-        [-184, -277],
-        [-185, -175],
-      ],
-      7,
-    )
-    panel(
-      ink,
-      0,
-      76,
-      [
-        [148, 20],
-        [351, 49],
-        [451, 24],
-        [451, -145],
-        [414, -143],
-        [344, -98],
-        [263, -56],
-      ],
-      7,
-    )
-    for (const s of [-1, 1]) {
-      panel(
-        0xa61c42,
-        44 * s,
-        7,
-        [
-          [-275, -49],
-          [-161, -65],
-          [-100, -169],
-          [-123, -248],
-          [-165, -258],
-          [-174, -164],
-        ],
-        2,
-      )
-      panel(
-        0xefa4b2,
-        50 * s,
-        4,
-        [
-          [-256, -68],
-          [-177, -100],
-          [-137, -166],
-          [-141, -246],
-          [-153, -204],
-          [-165, -146],
-        ],
-        1,
-      )
-      panel(
-        0x414764,
-        44 * s,
-        8,
-        [
-          [235, -18],
-          [350, 12],
-          [434, -7],
-          [440, -106],
-          [389, -68],
-          [343, -30],
-        ],
-        3,
-      )
-      panel(
-        0x778499,
-        48 * s,
-        3,
-        [
-          [270, -5],
-          [383, -14],
-          [428, -59],
-          [394, -43],
-          [343, -21],
-        ],
-        1,
-      )
-      panel(
-        indigo,
-        40 * s,
-        6,
-        [
-          [-564, -17],
-          [-414, -35],
-          [-325, -12],
-          [-278, -54],
-          [-412, -53],
-        ],
-        2,
-      )
-      for (let i = 0; i < 3; i++) box(0x99a1af, s * 47, -158 - 22 * i, -152 + 4 * i, 5, 3, 59, 1, -0.36)
-    }
-    disc(ink, 0, 0, -892, 23, 155, 10)
-    disc(silver, 0, 0, -930, 25, 5, 10)
-    disc(0x31364e, 0, 0, -943, 26, 16, 8)
-    disc(ink, 0, 0, -961, 22, 16, 12)
-    piece(new T.TorusGeometry(20, 3, 5, 12), silver, 0, 0, -970)
+  const body = buildPart(root, paint, ({ piece }) => {
+    const shape = (color, rows) => piece(stone(rows, 18, 0.15), color)
+    // prettier-ignore
+    shape(0x59647c, [
+      [-698,6,23,0],[-610,38,29,-26],[-460,49,42,-37],[-302,51,37,-48],
+      [-201,62,40,-58],[-125,58,44,-64],[-30,49,40,-49],[74,51,39,-32],
+      [141,48,42,-41],[234,42,52,-31],[309,34,53,-30],[367,26,49,-24],[410,6,32,5],
+    ])
+    // prettier-ignore
+    shape(0xbec6d2,[
+      [-559,8,34,14],[-445,40,61,14],[-307,52,71,24],[-198,52,77,36],
+      [-104,53,80,35],[16,54,81,27],[103,55,80,18],[153,54,84,21],
+      [202,59,80,15],[257,57,68,14],[319,55,67,11],[369,43,61,3],[419,9,48,19],
+    ])
+    // prettier-ignore
+    shape(0x333c57,[
+      [10,8,-17,-41],[52,27,-17,-74],[69,31,-21,-126],[81,30,-38,-154],
+      [99,29,-59,-132],[121,14,-104,-121],[129,6,-109,-114],
+    ])
   })
   body.name = 'heartwood'
 }
 
+// Open roots and fluted branches are traced in the side view. Each point is
+// [depth, lateral offset, elevation, half width, relief, optional roll].
+// The camera sees the same curves from above, so the top windows have real
+// depth. No background, hand or lighting from the reference is projected here.
 function carvings(root) {
-  const boughs = []
-  const ash = 0xd6d9df,
-    porcelain = 0xe5e5e8,
-    shale = 0x414c67,
-    fog = 0x9da7b4,
-    slate = 0x78869a
+  const boughs = [],
+    roots = []
+  const ash = 0xe5e5e8,
+    white = 0xefeeed,
+    pearl = 0xcfd4de,
+    fog = 0xa8b3c6
+  const slate = 0x738198,
+    shale = 0x46546b
   let seed = 0
+  function draw(sign, dest) {
+    return (color, knots, carve = false) => dest.push(ribbon(knots, sign, color, ++seed, carve))
+  }
+  // prettier-ignore
   for (const s of [-1, 1]) {
-    const branch = (color, ...knots) => boughs.push(ribbon(knots, s, color, ++seed))
-    const etched = (color, ...knots) => boughs.push(ribbon(knots, s, color, ++seed, true))
-    // Narrow buds, splitting from the same lower stem.
-    branch(
-      ash,
-      [-958, 17, 24, 0.3, 0.3],
-      [-900, 25, 15, 11, 5],
-      [-841, 33, 7, 13, 7],
-      [-759, 39, -14, 14, 6],
-      [-662, 31, -29, 0.8, 0.6],
-    )
-    branch(
-      fog,
-      [-947, 13, -13, 0.2, 0.2],
-      [-867, 23, -21, 10, 6],
-      [-790, 31, -17, 11, 7],
-      [-717, 46, 12, 0.3, 0.3],
-    )
-    etched(
-      porcelain,
-      [-826, 17, 7, 0.4, 0.4],
-      [-784, 23, 32, 12, 6],
-      [-705, 30, 45, 16, 8],
-      [-625, 39, 41, 18, 9],
-      [-550, 55, 14, 22, 10],
-      [-488, 56, 7, 14, 7],
-      [-423, 52, 32, 0.4, 0.3],
-    )
-    branch(
-      slate,
-      [-725, 24, -32, 0.2, 0.3],
-      [-589, 52, -28, 13, 9],
-      [-480, 56, -8, 19, 10],
-      [-388, 59, 16, 23, 13],
-      [-310, 48, 47, 17, 13],
-      [-277, 20, 71, 0.3, 0.2],
-    )
-    branch(
-      ash,
-      [-689, 23, -42, 0.3, 0.3],
-      [-605, 43, -34, 15, 8],
-      [-534, 55, -32, 11, 6],
-      [-472, 62, -11, 11, 8],
-      [-399, 57, 29, 17, 8],
-      [-317, 30, 58, 20, 9],
-      [-259, 6, 69, 0.3, 0.2],
-    )
-    branch(
-      porcelain,
-      [-737, 28, 42, 2, 1],
-      [-690, 29, 50, 8, 4],
-      [-655, 24, 79, 9, 6],
-      [-622, 15, 104, 0.2, 0.2],
-    )
-    // Recessed lower fins and their pale, chamfered edges.
-    branch(
-      shale,
-      [-518, 18, -39, 0.4, 0.1],
-      [-369, 47, -43, 19, 11],
-      [-232, 55, -49, 23, 11],
-      [-138, 57, -60, 25, 12],
-      [-55, 46, -46, 19, 8],
-      [30, 27, -60, 0.4, 0.2],
-    )
-    branch(
-      fog,
-      [-344, 29, -41, 0.2, 0.1],
-      [-259, 50, -52, 16, 10],
-      [-166, 60, -39, 15, 9],
-      [-72, 70, 2, 11, 6],
-      [-12, 64, 19, 0.4, 0.1],
-    )
-    branch(
-      ash,
-      [-289, 30, -55, 0.4, 0.1],
-      [-213, 37, -89, 18, 9],
-      [-164, 44, -132, 16, 7],
-      [-149, 44, -181, 13, 7],
-      [-152, 45, -226, 0.3, 0.2],
-    )
-    branch(
-      slate,
-      [-183, 47, -104, 0.3, 0.1],
-      [-150, 46, -144, 11, 5],
-      [-143, 48, -216, 9, 6],
-      [-165, 44, -272, 0.3, 0.3],
-    )
-    // The paired shoots share one root and split above the first window.
-    // Their empty centre keeps the raised stone visible from behind.
-    branch(
-      ash,
-      [-415, 45, 24, 0.3, 0.2],
-      [-358, 46, 44, 17, 8],
-      [-294, 40, 65, 29, 11],
-      [-228, 43, 64, 25, 12],
-      [-144, 65, 47, 18, 10],
-      [-65, 71, 27, 12, 7],
-      [-6, 63, 35, 0.3, 0.2],
-    )
-    branch(
-      porcelain,
-      [-330, 35, 52, 0.5, 0.3],
-      [-272, 30, 70, 14, 8],
-      [-216, 32, 88, 19, 10],
-      [-178, 37, 103, 14, 7],
-      [-140, 36, 111, 0.2, 0.2],
-    )
-    branch(
-      slate,
-      [-325, 29, 56, 0.3, 0.2],
-      [-238, 52, 30, 14, 8],
-      [-169, 63, 19, 21, 9],
-      [-111, 64, -4, 25, 9],
-      [-18, 61, -33, 21, 7],
-      [71, 52, -44, 0.3, 0.2],
-    )
-    etched(
-      porcelain,
-      [-347, 40, -47, 0.3, 0.2],
-      [-270, 59, -39, 13, 8],
-      [-186, 70, -11, 24, 11],
-      [-109, 70, 4, 25, 12],
-      [-48, 69, 23, 19, 9],
-      [-4, 58, 45, 11, 5],
-      [29, 47, 49, 0.2, 0.1],
-    )
-    // The outer arch dives under the near stone. The pale split is
-    // thinner than its base and tapers towards the lower face.
-    branch(
-      shale,
-      [-168, 55, -35, 0.3, 0.2],
-      [-64, 62, -31, 19, 9],
-      [24, 64, 2, 26, 10],
-      [84, 55, 48, 29, 10],
-      [179, 48, 53, 0.3, 0.2],
-    )
-    etched(
-      ash,
-      [-133, 61, -37, 0.3, 0.2],
-      [-50, 68, -32, 20, 9],
-      [10, 71, -7, 27, 12],
-      [76, 59, 44, 29, 14],
-      [133, 47, 65, 25, 11],
-      [198, 51, 60, 12, 7],
-      [248, 52, 39, 0.2, 0.2],
-    )
-    branch(
-      porcelain,
-      [-52, 61, -28, 0.2, 0.2],
-      [37, 69, -28, 11, 5],
-      [114, 66, -4, 18, 8],
-      [170, 68, 5, 24, 10],
-      [223, 62, 15, 20, 9],
-      [282, 54, 34, 0.2, 0.2],
-    )
-    branch(
-      fog,
-      [-35, 45, -47, 0.2, 0.2],
-      [53, 52, -48, 22, 12],
-      [132, 61, -32, 25, 11],
-      [182, 66, -11, 23, 8],
-      [255, 58, -14, 0.3, 0.2],
-    )
-    branch(
-      fog,
-      [-765, 27, -11, 0.2, 0.2],
-      [-704, 41, -19, 10, 7],
-      [-609, 48, -26, 13, 8],
-      [-545, 53, -18, 19, 8],
-      [-488, 50, 15, 0.2, 0.2],
-    )
-    branch(
-      ash,
-      [-631, 36, 15, 0.2, 0.1],
-      [-572, 49, 36, 11, 7],
-      [-517, 39, 53, 15, 9],
-      [-448, 30, 57, 14, 7],
-      [-399, 15, 66, 0.2, 0.2],
-    )
-    // Keep a single clean shoulder on each side. The ridges fan apart
-    // around the long back window before rejoining close to its tip.
-    branch(
-      porcelain,
-      [85, 23, 62, 0.4, 0.2],
-      [154, 47, 71, 19, 9],
-      [206, 53, 65, 28, 12],
-      [269, 53, 52, 29, 11],
-      [314, 55, 26, 16, 8],
-      [386, 46, 19, 11, 6],
-      [432, 36, 3, 0.3, 0.2],
-    )
-    branch(
-      slate,
-      [76, 46, -48, 0.3, 0.2],
-      [148, 53, -45, 20, 10],
-      [244, 51, -36, 28, 15],
-      [304, 52, -19, 25, 11],
-      [389, 46, 29, 0.2, 0.1],
-    )
-    etched(
-      ash,
-      [165, 43, -41, 0.2, 0.1],
-      [234, 56, -20, 17, 9],
-      [281, 61, 4, 26, 10],
-      [353, 55, 37, 27, 12],
-      [415, 42, 39, 12, 7],
-      [464, 27, 32, 0.2, 0.1],
-    )
-    branch(
-      fog,
-      [206, 42, -25, 0.3, 0.2],
-      [287, 58, -34, 17, 10],
-      [355, 51, -58, 26, 11],
-      [405, 49, -102, 20, 9],
-      [449, 44, -143, 0.3, 0.2],
-    )
-    branch(
-      ash,
-      [246, 59, 8, 0.2, 0.2],
-      [296, 51, 44, 10, 7],
-      [353, 31, 58, 18, 9],
-      [401, 25, 57, 24, 11],
-      [458, 15, 28, 0.2, 0.1],
-    )
+    const branch = draw(s, boughs)
+    // A red tip with long upward-curving ivory thorns, followed by an
+    // open arch. The paired fine points terminate at the same height.
+    branch(pearl, [
+      [-970, 9,-17,1,1],[-929,18,-15,6,4],[-897,24,-7,6,5],
+      [-865,24,10,4,4],[-846,18,23,0.2,0.2],
+    ])
+    branch(ash, [
+      [-931,8,-1,.3,.4],[-869,26,-5,6,5],[-775,24,6,6,5],
+      [-699,27,29,12,9],[-633,36,37,10,7],[-562,52,18,10,8],[-489,44,11,.2,.3],
+    ])
+    branch(fog, [
+      [-744,20,6,.2,.3],[-694,30,-1,7,6],[-621,44,-22,10,7],
+      [-533,44,-37,10,9],[-461,51,-25,7,6],[-396,40,-33,.2,.3],
+    ])
+    branch(ash, [
+      [-716,5,-63,.2,.2],[-704,20,-29,8,7],[-684,32,-12,10,9],
+      [-640,49,1,10,8],[-602,47,22,.3,.2],
+    ])
+    branch(pearl, [
+      [-661,9,-41,.2,.2],[-623,24,-19,8,7],[-575,51,18,10,8],
+      [-529,42,51,10,8],[-468,29,65,12,9],[-364,30,59,.2,.2],
+    ])
+    branch(ash, [
+      [-710,18,84,.2,.2],[-688,20,76,7,5],[-655,24,63,11,9],[-603,35,61,9,6],
+      [-532,53,28,13,10],[-456,50,14,16,10],[-363,52,20,15,8],[-298,42,9,.3,.2],
+    ])
+    branch(white, [
+      [-677,14,53,.4,.4],[-650,18,68,8,6],[-634,14,89,6,5],[-622,10,104,.2,.2],
+    ])
+    branch(fog, [
+      [-709,10,12,.2,.2],[-682,18,33,9,8],[-657,16,65,10,6],
+      [-593,22,71,8,7],[-511,32,62,7,5],[-438,36,36,.2,.3],
+    ])
+    // Recessed blue-grey underside behind the continuous projecting rim.
+    branch(slate, [
+      [-593,37,-20,.2,.2],[-474,46,-26,14,8],[-340,50,-34,17,11],
+      [-235,53,-49,20,14],[-121,55,-41,20,11],[1,59,-27,17,12],
+      [104,47,-10,.2,.2],
+    ])
+    branch(fog, [
+      [-552,41,-27,.2,.2],[-441,56,-16,13,11],[-351,56,-10,20,10],
+      [-272,53,-24,20,12],[-182,60,-23,16,12],[-76,56,-7,.2,.2],
+    ],true)
+    branch(shale, [
+      [-380,38,-47,.2,.2],[-335,41,-40,9,7],[-257,46,-38,15,11],
+      [-220,49,-55,11,10],[-216,43,-91,8,7],[-228,37,-123,.3,.2],
+    ])
+    // The two long arches cross just ahead of the red side slit. One
+    // reaches the raised bud, the second rolls over and wraps the shoulder.
+    branch(white, [
+      [-553,30,21,.2,.2],[-507,41,51,12,10],[-448,45,62,15,11,0.35],
+      [-342,43,62,17,12,0.5],[-262,51,57,20,14,0.54],[-215,63,35,15,11],
+      [-193,64,18,.2,.2],
+    ],true)
+    branch(ash, [
+      [-567,39,-26,.3,.2],[-517,54,-33,8,6],[-486,59,-22,10,8],[-436,69,10,20,11],
+      [-300,68,10,21,13],[-223,73,-11,18,12],[-153,73,-25,21,14],
+      [-57,71,-12,22,15],[40,65,2,23,15],[124,66,40,25,14],
+      [165,66,46,18,12],[203,46,24,.6,.4],
+    ],true)
+    branch(shale,[
+      [-303,38,-29,.3,.2],[-248,54,-41,13,12],[-112,56,-54,14,13],
+      [-24,60,-43,17,11],[91,54,-46,13,8],[191,31,-49,.2,.2],
+    ])
+    branch(white, [
+      [-304,27,57,.2,.3],[-235,32,75,14,9,0.61],[-164,48,72,19,13,0.52],
+      [-117,51,72,12,12,0.52],[-33,55,71,12,11,0.51],[51,47,67,14,11,0.53],
+      [117,51,62,13,10,0.5],[161,43,47,.2,.2],
+    ])
+    branch(ash,[
+      [-277,31,52,.2,.2],[-219,43,64,14,8],[-169,51,56,16,12],
+      [-111,56,55,12,8],[-9,58,64,9,10],[78,60,59,10,10],[144,58,38,.2,.2],
+    ])
+    // White sepals encircle the rounded pair of scarlet petals.
+    branch(pearl,[
+      [-215,3,65,.2,.2,1.57],[-148,18,84,12,9,0.89],[-111,34,89,10,10,0.48],
+      [-41,37,96,10,8,0.25],[-5,25,96,9,8,0.56],[49,4,80,.2,.2,1.57],
+    ])
+    branch(white,[
+      [-139,32,80,.2,.2],[-85,32,96,10,9,0.34],[-63,27,102,7,6,0.52],
+      [-50,24,120,5,4,1.1],[-47,2,128,.2,.2,1.57],
+    ])
+    // A single continuous main shoulder with a dark return lip. Leave
+    // open air below this shoulder so the curls are visible in profile.
+    branch(shale,[
+      [-314,47,-13,.3,.2],[-207,53,-33,25,13],[-124,65,-55,33,14],
+      [-26,65,-78,32,16],[58,65,-46,30,12],[124,56,-21,25,9],[165,44,4,.4,.3],
+    ])
+    branch(slate, [
+      [-261,27,-35,.2,.2],[-189,43,-52,13,12],[-125,53,-83,25,13],
+      [-31,56,-124,26,13],[42,51,-112,17,14],[86,43,-70,.4,.3],
+    ])
+    branch(ash,[
+      [-82,44,-127,.2,.2],[-38,52,-112,13,8],[6,61,-81,19,12],
+      [49,63,-60,18,11],[109,57,-29,20,10],[150,40,-17,.2,.3],
+    ])
+    branch(shale,[
+      [-4,44,-211,.2,.2],[23,68,-184,22,14],[61,70,-142,26,16],
+      [106,68,-96,29,16],[153,65,-59,27,15],[198,60,-27,25,14],
+      [276,51,-7,25,11],[326,48,-18,15,10],[362,32,-44,.2,.3],
+    ])
+    branch(pearl,[
+      [-19,45,-198,.2,.2],[31,63,-146,16,12],[81,68,-92,25,15],
+      [147,64,-37,29,16],[209,63,0,26,15],[286,54,14,22,14],
+      [334,42,-7,11,8],[358,24,-33,.2,.2],
+    ],true)
+    branch(ash,[
+      [-19,45,-187,.3,.2],[14,65,-131,13,9],[73,68,-84,18,14],
+      [122,69,-52,21,16],[178,64,-15,18,12],[238,54,7,.2,.3],
+    ])
+    branch(ash, [
+      [1,48,-91,.3,.2],[61,59,-54,18,14],[115,62,-24,19,15],
+      [156,67,1,24,15],[205,65,26,26,14],[249,59,29,27,14],
+      [295,43,22,23,13],[321,24,15,.2,.2],
+    ])
+    branch(white, [
+      [48,38,22,.3,.2,0.64],[97,49,58,17,14,0.52],[152,54,64,22,18,0.48],
+      [210,54,50,26,16,0.45],[267,49,38,31,18,0.6],[343,42,40,30,16,0.82],
+      [420,33,34,19,17,0.86],[457,18,4,.2,.2],
+    ])
+    branch(ash,[
+      [87,4,74,.2,.2,1.57],[134,15,86,15,10,1.39],[167,34,90,15,10,1.06],
+      [204,40,83,14,9,0.91],[251,33,72,19,9,1.03],[286,17,62,17,9,1.13],
+      [312,9,59,21,11,1.37],[362,8,58,24,11,1.57],[429,2,47,.2,.2,1.57],
+    ])
+    branch(fog, [
+      [68,51,-26,.2,.2],[161,45,-13,24,10],[215,43,-14,26,12],
+      [304,34,-9,25,10],[369,36,-15,13,9],[401,17,-3,.2,.2],
+    ])
+    branch(ash,[
+      [285,39,10,.2,.3],[346,45,17,10,8],[376,44,30,12,9],
+      [408,30,50,11,8],[427,21,68,.2,.3],
+    ])
+    // Spiral around the lower crimson plume. This sits behind the glove
+    // at rest and gives the far side of the ornament a sweeping contour.
+    branch(ash,[
+      [-253,33,-132,.2,.3],[-221,46,-121,8,6],[-202,50,-103,10,6],
+      [-216,53,-70,9,6],[-236,42,-53,.2,.3],
+    ])
+    branch(ash,[
+      [-225,38,-66,.2,.2],[-192,48,-74,7,6],[-182,52,-96,8,7],
+      [-187,52,-136,7,7],[-194,48,-151,.2,.3],
+    ])
+    branch(pearl,[
+      [-250,24,-160,.4,.3],[-226,43,-157,9,8],[-170,47,-151,9,8],
+      [-118,48,-143,7,6],[-103,24,-134,.3,.3],
+    ])
+    branch(ash,[
+      [-319,27,-236,.2,.2],[-291,39,-230,6,6],[-243,45,-217,8,6],
+      [-198,47,-188,9,7],[-154,44,-165,8,6],[-117,31,-163,.3,.3],
+    ])
+    branch(pearl,[
+      [-314,20,-238,.2,.2],[-287,31,-234,7,6],[-278,34,-265,5,4],
+      [-268,24,-278,4,4],[-246,9,-281,.3,.2],
+    ])
+    branch(ash,[
+      [-169,42,-162,.3,.3],[-172,51,-198,6,5],[-182,51,-214,6,4],[-210,39,-222,.2,.2],
+    ])
   }
-  boughs.push(
-    ribbon(
-      [
-        [56, 46, 39, 0.2, 0.1],
-        [117, 55, 61, 10, 7],
-        [165, 50, 75, 15, 9],
-        [218, 51, 73, 19, 9],
-        [256, 38, 81, 20, 8],
-        [316, 4, 80, 0.2, 0.2],
-      ],
-      -1,
-      porcelain,
-      4.5,
-      true,
-    ),
-    ribbon(
-      [
-        [145, 49, 8, 0.2, 0.1],
-        [186, 60, 30, 14, 9],
-        [228, 52, 54, 20, 8],
-        [259, 34, 76, 21, 8],
-        [299, 13, 76, 18, 6],
-        [335, 2, 74, 0.2, 0.2],
-      ],
-      1,
-      ash,
-      7.1,
-    ),
-    ribbon(
-      [
-        [-298, 37, 53, 0.2, 0.1],
-        [-263, 35, 73, 10, 5],
-        [-229, 20, 85, 15, 8],
-        [-182, -10, 87, 10, 6],
-        [-124, -39, 66, 0.2, 0.1],
-      ],
-      -1,
-      ash,
-      5.6,
-    ),
-  )
-  // Asymmetric split at the heart. The thinner leaf emerges from the
-  // fork below the crown without closing the opening over the stone.
-  boughs.push(
-    ribbon(
-      [
-        [-178, 49, 50, 0.3, 0.2],
-        [-116, 39, 72, 10, 6],
-        [-44, 27, 86, 16, 8],
-        [24, 32, 83, 25, 11],
-        [77, 40, 74, 23, 9],
-        [149, 27, 82, 0.2, 0.1],
-      ],
-      1,
-      ash,
-      4.3,
-    ),
-    ribbon(
-      [
-        [-65, 53, 25, 0.3, 0.2],
-        [-19, 59, 52, 10, 6],
-        [31, 47, 70, 22, 10],
-        [68, 22, 85, 23, 10],
-        [104, -7, 90, 19, 10],
-        [144, -32, 81, 14, 8],
-        [205, -46, 65, 0.2, 0.1],
-      ],
-      -1,
-      porcelain,
-      6.2,
-      true,
-    ),
-    ribbon(
-      [
-        [191, 53, 52, 0.2, 0.2],
-        [234, 53, 60, 9, 6],
-        [282, 40, 71, 18, 9],
-        [326, 13, 73, 26, 11],
-        [365, -16, 62, 17, 9],
-        [443, -42, 28, 0.2, 0.2],
-      ],
-      -1,
-      ash,
-      7.1,
-    ),
-  )
-  // The broad raised crown has a pair of smooth shoulders. Join the
-  // stems before they reach its tip to preserve one continuous opening.
+  // Cream bands passing across the raised twin stones.
+  const top = draw(1, boughs)
+  // prettier-ignore
+  top(white,[
+    [-137,40,78,.2,.2],[-106,34,100,7,6,.5],[-88,9,109,8,5,1.4],
+    [-72,-14,126,7,5,1.87],[-79,-30,116,7,6,2.53],[-93,-36,85,.2,.3,2.87],
+  ])
+  // prettier-ignore
+  top(ash,[
+    [-177,-15,76,.2,.2],[-152,-3,86,13,6,1.56],[-117,8,91,8,7,1.56],
+    [-98,38,86,.3,.3],
+  ])
+  // The trim behind the palm carries through the opening below.
+  const inside = draw(1, roots)
+  // prettier-ignore
+  inside(ash,[
+    [-120,0,-89,.2,.2],[-73,0,-53,9,17],[-36,0,-40,12,17],
+    [9,0,-42,10,17],[37,0,-54,10,19],[37,0,-101,8,18],
+    [3,0,-118,7,17],[-37,0,-111,7,17],[-67,0,-91,7,16],
+    [-64,0,-58,10,15],[-34,0,-42,.4,.4],
+  ])
+  // prettier-ignore
+  inside(fog,[
+    [-39,0,-44,.3,.3],[-15,0,-58,9,9],[-10,0,-72,7,8],
+    [-14,0,-89,5,6],[-25,0,-96,.4,.4],
+  ])
+  // prettier-ignore
+  inside(pearl,[
+    [34,7,-58,.2,.2],[36,0,-109,9,13],[67,0,-121,8,13],[99,0,-128,7,12],
+    [131,0,-184,9,13],[144,0,-214,9,13],[171,0,-208,8,12],[154,0,-168,10,11],
+    [114,0,-153,10,12],[78,0,-110,7,13],[39,0,-89,.2,.3],
+  ])
+  // prettier-ignore
+  inside(fog,[
+    [71,0,-124,.2,.2],[96,0,-145,7,11],[113,0,-166,9,10],[103,0,-195,7,12],
+    [114,0,-221,7,13],[132,0,-232,6,10],[106,0,-236,.3,.3],
+  ])
+  // prettier-ignore
   for (const side of [-1, 1]) {
-    boughs.push(
-      ribbon(
-        [
-          [58, 5, 86, 0.2, 0.2],
-          [108, 20, 88, 15, 7],
-          [161, 36, 91, 16, 9],
-          [205, 42, 88, 16, 10],
-          [259, 35, 83, 22, 9],
-          [292, 15, 79, 16, 8],
-          [356, 2, 70, 0.2, 0.2],
-        ],
-        side,
-        ash,
-        ++seed,
-      ),
-    )
+    const branch = draw(side, roots)
+    branch(fog, [
+      [-62,16,-61,.2,.3],[-8,22,-40,10,8],[38,26,-45,8,7],[63,27,-62,9,7],
+      [84,29,-103,8,9],[110,30,-122,10,8],[88,27,-152,9,8],
+      [80,18,-181,7,6],[92,0,-207,.2,.2],
+    ])
+    branch(ash, [
+      [20,28,-26,.4,.3],[82,31,-34,14,10],[106,23,-67,11,8],
+      [127,17,-110,12,10],[120,19,-141,9,8],[90,29,-169,9,6],
+      [87,22,-196,.3,.3],
+    ])
+    branch(pearl, [
+      [46,20,-87,.2,.2],[77,26,-77,7,7],[103,12,-78,.2,.3],
+    ])
+    branch(fog, [
+      [34,15,-104,.2,.2],[101,35,-123,7,6],[145,26,-137,8,6],
+      [163,13,-181,.2,.3],
+    ])
+    // The rear branches are porous to the background in all orientations.
+    // Separate heights/depths keep the holes open even during a wrist turn.
+    branch(pearl, [
+      [230,21,24,.3,.2],[319,35,38,18,13,.62],[399,29,43,15,13,.88],
+      [463,22,42,13,11,.87],[530,18,41,11,11,.87],[575,13,45,10,9,.91],
+      [589,8,28,9,9,.74],[577,8,19,6,7],[561,10,23,.2,.2],
+    ])
+    branch(ash, [
+      [281,15,-6,.3,.2],[326,35,2,11,9],[365,38,13,11,9],
+      [415,34,36,11,8],[450,24,34,9,8],[485,22,32,7,6],[500,9,45,.3,.2],
+    ])
+    branch(fog, [
+      [296,20,-14,.3,.2],[338,33,-15,12,10],[391,30,-63,13,11],
+      [452,22,-99,11,10],[499,26,-103,9,8],[530,24,-96,7,6],[539,15,-77,.3,.2],
+    ])
+    branch(pearl,[
+      [350,17,-27,.2,.2],[394,32,16,12,10],[443,30,20,11,9],
+      [492,26,-27,9,8],[534,18,-40,9,9],[579,12,-17,7,6],[597,11,6,.2,.3],
+    ])
   }
-  // A split wraps the reverse side only, leaving the movable ornament free.
-  const stem = (tint, ...knots) => boughs.push(ribbon(knots, 1, tint, ++seed))
-  stem(
-    fog,
-    [-271, 34, -47, 0.3, 0.2],
-    [-226, 47, -60, 19, 9],
-    [-211, 56, -90, 14, 8],
-    [-213, 62, -116, 9, 6],
-    [-224, 58, -155, 0.3, 0.2],
-  )
-  stem(
-    slate,
-    [-197, 48, -134, 0.3, 0.2],
-    [-162, 64, -167, 9, 5],
-    [-131, 65, -190, 10, 6],
-    [-102, 49, -201, 14, 6],
-    [-97, 40, -237, 0.3, 0.2],
-  )
-  stem(
-    fog,
-    [-181, 43, -233, 0.3, 0.2],
-    [-161, 58, -213, 11, 6],
-    [-133, 70, -193, 13, 6],
-    [-106, 53, -169, 13, 7],
-    [-91, 47, -146, 0.3, 0.2],
-  )
+  // The old solid tail is replaced by asymmetric, interlacing roots.
+  // prettier-ignore
+  inside(slate,[
+    [379,0,33,.2,.2],[426,1,21,17,18],[476,6,-40,15,14],
+    [500,10,-113,16,14],[522,8,-149,12,16],[559,3,-160,10,16],
+    [582,4,-155,9,14],[575,6,-125,10,12],[560,8,-106,8,11],
+    [541,10,-132,7,11],[560,12,-139,5,9],[554,4,-117,.3,.3],
+  ])
+  // prettier-ignore
+  inside(pearl,[
+    [302,0,-3,.2,.2],[365,0,-26,18,17],[416,0,-77,15,16],
+    [482,0,-103,12,17],[530,-2,-96,9,14],[569,-4,-63,9,14],[588,0,-65,.3,.3],
+  ])
+  // prettier-ignore
+  inside(fog,[
+    [439,0,16,.2,.2],[472,0,-4,8,12],[531,0,-35,7,11],[582,0,-42,.2,.2],
+  ])
+  // prettier-ignore
+  inside(ash,[
+    [486,1,-120,.2,.2],[524,-4,-102,8,11],[571,-4,-69,11,13],
+    [585,-6,-72,7,10],[593,-7,-97,.2,.2],
+  ])
+  // prettier-ignore
+  inside(pearl,[
+    [503,0,-112,.3,.2],[510,0,-129,7,11],[502,0,-165,.2,.2],
+  ])
+  // prettier-ignore
+  inside(ash,[
+    [492,2,-35,.2,.2],[516,2,-21,5,8],[546,0,-4,.3,.3],
+  ])
+  // prettier-ignore
+  inside(ash,[
+    [532,4,-41,.3,.3],[551,4,-28,5,7],[556,3,-6,.2,.2],
+  ])
   // Bake short-range occlusion between the overlapping ribs into the vertex
   // colours. The camera layer has no shadow map. Each cross-section is
   // represented by a small sphere, binned by depth for a bounded lookup.
   const bins = new Map()
-  for (const g of boughs) {
+  const combined = boughs.concat(roots)
+  for (const g of combined) {
     const a = g.attributes.position,
       ring = profile.length
     for (let j = 0; j < a.count; j += ring) {
@@ -836,7 +653,7 @@ function carvings(root) {
       }
     }
   }
-  for (const g of boughs) {
+  for (const g of combined) {
     const { position: a, normal: n, color: c } = g.attributes
     for (let j = 0; j < a.count; j++) {
       const x = a.getX(j),
@@ -859,9 +676,10 @@ function carvings(root) {
       }
       // Wash the underside in cool reflected light. Bake in local space
       // so a swipe or mirrored view cannot turn the dark rim brown.
-      const light = 1 - Math.min(0.79, cover * 1.12)
-      const top = smoothstep(n.getY(j) + y * 0.003, -0.43, 0.48)
-      const plane = 0.14 + top * 0.86
+      const light = 1 - Math.min(0.7, cover * 0.96)
+      const reflected = smoothstep(-y, 0, 72) * smoothstep(abs(z - 158), 118, 267)
+      const top = smoothstep(n.getY(j) + y * 0.001 + reflected * 0.3, -0.43, 0.48)
+      const plane = 0.13 + top * 0.83 + reflected * 0.29
       const sky = (1 - top) * light
       c.setXYZ(
         j,
@@ -883,14 +701,15 @@ function carvings(root) {
   })
   const shell = new T.Mesh(mergeGeometries(boughs), wood)
   shell.name = 'ash filigree'
-  root.add(shell)
+  const openwork = new T.Mesh(mergeGeometries(roots), wood)
+  openwork.name = 'woven roots'
+  root.add(shell, openwork)
   return contactVolume(boughs)
 }
 
 const inlays = [
-  [78, 4, -118, 17, 10],
-  [73, 7, 166, 10, 7],
-  [60, 25, -443, 16, 6],
+  [52, 62, 264, 10, 6],
+  [50, -20, 72, 7, 6],
 ]
 
 // The little buds have a cut table, a narrow bevel and a dark undercut.
@@ -930,18 +749,101 @@ function bud(side, height, width, length) {
   return geo
 }
 
+// A folded scarlet leaf catches a thin rim of light at the serrated edge.
+// The centre crease is a separate ridge so that both faces survive a turn.
+function foliage(root) {
+  const points = []
+  const colors = []
+  const light = new T.Color(0xe55042)
+  const red = new T.Color(0xbe302b)
+  const shade = new T.Color(0x682039)
+  function facet(a, b, c, tint) {
+    points.push(...a, ...b, ...c)
+    for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b)
+  }
+  function leaf(x, y, z, reach, rise, width, tilt) {
+    const n = Math.hypot(reach, rise)
+    function at(f, w, d) {
+      const a = width * (w - 1.23 * f * (1 - f))
+      return [x + f * tilt + d, y + f * rise + (a * reach) / n, z + f * reach - (a * rise) / n]
+    }
+    const origin = at(0, 0, 0)
+    const vein = at(0.49, 0, -width * 0.52)
+    for (const side of [1, -1]) {
+      let edge = origin
+      for (const [f, w] of [
+        [0.27, 0.78],
+        [0.5, 1],
+        [0.42, 0.53],
+        [0.76, 0.65],
+        [0.66, 0.31],
+        [1, 0],
+      ]) {
+        const point = at(f, w * side, 0)
+        facet(vein, edge, point, side === 1 ? (w > 0.68 ? light : red) : w > 0.61 ? red : shade)
+        edge = point
+      }
+    }
+  }
+  leaf(-31, 74, -207, -54, 19, 5.7, 3)
+  leaf(-30, 75, -206, -33, 20, 4.4, 8)
+  leaf(-21, -248, -316, -17, -24, 6, -4)
+  leaf(-24, -112, 97, -19, -37, 7, -10)
+  leaf(-24, -113, 97, -3, -25, 5.5, -13)
+  leaf(5, -152, 133, -8, -27, 6, -9)
+  leaf(-5, 17, 468, 38, -25, 7, -12)
+  leaf(-14, -58, 471, 53, 13, 8, -14)
+  leaf(-15, -55, 472, 20, 11, 6, -15)
+  leaf(-14, -102, 518, 5, -34, 5, 2)
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  const leaves = new T.Mesh(geometry, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))
+  leaves.name = 'scarlet leaves'
+  root.add(leaves)
+}
+
 function jewelry(root, buildPart) {
   const bright = 0xdadce1,
     dark = 0x252942
-  const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 71, specular: 0xb1b9cb })
+  const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 71, specular: 0x555d6c })
   buildPart(root, trim, ({ piece }) => {
     for (const s of [-1, 1]) {
-      // The reverse side has a fixed inset petal. It stays within its
-      // setting while the separate animated ornament turns in the glove.
-      if (s > 0) piece(bud(1, 9, 112, 62), dark, 48, -161, -161, -0.35)
+      // Two thin return strokes in the pale wood, visible mostly at rest.
+      const line = (path, r) => {
+        const curve = new T.CatmullRomCurve3(path.map(([x, y, z]) => new T.Vector3(x * s, y, z)))
+        piece(new T.TubeGeometry(curve, 24, r, 5, false), 0x61637a)
+      }
+      line(
+        [
+          [74, 36, 197],
+          [77, 44, 203],
+          [73, 48, 228],
+          [76, 30, 224],
+          [80, 16, 214],
+          [81, 29, 207],
+          [79, 33, 214],
+          [78, 32, 220],
+          [76, 27, 218],
+        ],
+        1.7,
+      )
+      line(
+        [
+          [81, 54, 129],
+          [78, 63, 142],
+          [76, 64, 158],
+          [75, 57, 176],
+          [75, 50, 181],
+          [76, 52, 173],
+          [78, 58, 160],
+          [77, 50, 145],
+        ],
+        1.3,
+      )
       for (const [x, y, z, rx, ry] of inlays) {
-        piece(bud(s, 7, ry + 5, rx + 7), dark, s * x, y, z, -0.24)
-        piece(bud(s, 6, ry + 2, rx + 3), bright, s * (x + 3), y, z, -0.24)
+        piece(bud(s, 7, ry + 2, rx + 4), dark, s * x, y, z, -0.15)
+        piece(bud(s, 6, ry + 1, rx + 2), bright, s * (x + 2), y, z, -0.15)
       }
     }
   })
@@ -950,55 +852,67 @@ export function createGrove(root, buildPart, paint) {
   core(root, buildPart, paint)
   const contact = carvings(root)
   jewelry(root, buildPart)
+  foliage(root)
   const ruby = garnet(contact)
   const garnets = buildPart(root, ruby, ({ piece }) => {
-    piece(
-      stone([
-        [-871, 5, 9, -8],
-        [-790, 39, 42, -29],
-        [-682, 47, 55, -36],
-        [-548, 57, 60, -43],
-        [-451, 53, 57, -34],
-        [-342, 51, 55, -33],
-        [-284, 11, 21, -13],
-      ]),
-      0xffffff,
-    )
-    piece(
-      stone([
-        [-388, 28, 39, -23],
-        [-301, 53, 63, -36],
-        [-187, 65, 85, -42],
-        [-124, 67, 85, -43],
-        [-43, 69, 86, -38],
-        [32, 65, 83, -36],
-        [107, 49, 62, -24],
-        [168, 33, 39, -4],
-      ]),
-      0xffffff,
-    )
-    piece(
-      stone([
-        [57, 19, 46, 12],
-        [105, 55, 77, -37],
-        [151, 63, 102, -34],
-        [199, 61, 109, -39],
-        [245, 59, 100, -26],
-        [283, 51, 80, -21],
-        [313, 48, 70, -16],
-        [356, 42, 54, -19],
-        [418, 16, 35, -9],
-      ]),
-      0xffffff,
-    )
-    // A rounded, recessed window on the reverse. The bevel follows the
-    // irregular perimeter so its edges blend into the dark lower branches.
-    piece(bud(1, 18, 107, 56), 0xffffff, 53, -161, -161, -0.35)
+    // The far tip, small inset, horizontal side slit, raised fruit and
+    // upper oval are distinct volumes with dark margins between them.
+    // prettier-ignore
+    piece(stone([
+      [-967,8,7,-13],[-948,19,13,-19],[-889,25,14,-17],[-821,24,23,-20],
+      [-745,21,12,-16],[-697,20,7,-12],[-664,3,-3,-12],
+    ], 13, .32),0xffffff)
+    // prettier-ignore
+    piece(stone([
+      [-677,4,16,9],[-634,40,21,-2],[-598,45,16,-3],[-569,40,11,-5],[-546,3,5,-1],
+    ], 11, .13),0xffffff)
+    // prettier-ignore
+    piece(stone([
+      [-264,37,32,15],[-203,56,44,16],[-155,65,42,10],[-67,72,64,19],
+      [27,74,67,22],[77,69,61,25],[115,42,41,30],
+    ], 16, .18),0xffffff)
+    // prettier-ignore
+    piece(stone([
+      [-164,6,79,65],[-139,24,111,79],[-106,33,128,94],[-80,31,131,95],
+      [-48,29,127,94],[-25,23,108,93],[-10,4,97,94],
+    ],14, .23),0xffffff)
+    // prettier-ignore
+    piece(stone([
+      [139,7,84,64],[159,25,93,65],[185,34,99,61],[219,36,97,61],
+      [255,27,86,52],[277,15,71,54],[290,2,61,56],
+    ],16, .13),0xffffff)
+    // A curved red drop with a fine dusting of suspended light.
+    // prettier-ignore
+    piece(stone([
+      [-326,12,-236,-260],[-302,30,-226,-266],[-269,38,-199,-270],[-236,41,-158,-267],
+      [-207,44,-91,-247],[-196,48,-35,-236],[-153,47,-37,-197],[-126,43,-37,-150],
+      [-101,31,-31,-106],[-92,6,-40,-54],
+    ],13,.11),0xffffff)
     for (const s of [-1, 1]) {
       for (const [x, y, z, rx, ry] of inlays) {
         piece(bud(s, 9, ry, rx), 0xffffff, s * (x + 5), y, z, -0.24)
       }
-      piece(new T.OctahedronGeometry(1).scale(5, 9, 18), 0xffffff, s * 38, 68, -151, -0.26)
+      // A long asymmetrical scarlet spur, tapered at the front only.
+      const point = stone(
+        [
+          [-190, 0.7, 24, 23],
+          [-169, 5, 36, 23],
+          [-148, 8, 52, 25],
+          [-139, 13, 53, 23],
+          [-102, 5, 44, 31],
+          [-94, 2, 42, 33],
+        ],
+        8,
+        0.13,
+      )
+      const a = point.attributes.position
+      for (let j = 0; j < a.count; j++) {
+        const side = 82 + 43 * (1 - smoothstep(a.getZ(j), -203, -132)) - smoothstep(a.getZ(j), -142, -94) * 21
+        a.setX(j, a.getX(j) + side * s)
+      }
+      point.computeVertexNormals()
+      piece(point, 0xffffff)
+      piece(new T.OctahedronGeometry(1).scale(4, 8, 12), 0xffffff, s * 11, 75, -653, -0.26)
     }
   })
   garnets.name = 'garnet windows'

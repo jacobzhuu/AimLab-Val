@@ -1505,12 +1505,6 @@ footer {
   border-left: 2px solid var(--gold);
   margin-bottom: 10px;
 }
-.loadout button {
-  background: #122330;
-  border: 1px solid #8fb6ce40;
-  gap: 10px;
-}
-.loadout button,
 .skillList div {
   display: flex;
   align-items: center;
@@ -1519,26 +1513,8 @@ footer {
   width: 100%;
   font-size: 13px;
 }
-.loadout button {
-  text-align: left;
-  margin-bottom: 7px;
-}
-.loadout button:hover,
-.loadout button[aria-pressed='true'] {
-  border-color: var(--gold);
-  background: #87ffd514;
-}
-.loadout button strong {
-  font: 700 21px var(--num);
-}
-.loadout button small {
-  display: block;
-  color: var(--dim);
-}
-.loadout button b,
 .skillList span {
   margin-left: auto;
-  color: var(--gold);
 }
 .skillList div {
   border-bottom: 1px solid #ffffff14;
@@ -1761,25 +1737,6 @@ footer {
 .skillList {
   margin-bottom: 14px;
 }
-.loadout canvas {
-  width: 33%;
-  max-width: 218px;
-  aspect-ratio: 440/154;
-  filter: drop-shadow(0 4px 4px #050a11ab);
-}
-.loadout button {
-  padding-block: 5px;
-  min-height: 68px;
-  background: linear-gradient(110deg, #263c4c94, #26374852);
-}
-.loadout button strong {
-  font:
-    700 18px 'PingFang SC',
-    sans-serif;
-}
-.loadout button small {
-  margin-top: 4px;
-}
 .belt em {
   position: absolute;
   top: -6px;
@@ -1818,18 +1775,6 @@ footer {
   }
 }
 @media (max-width: 620px) {
-  .loadout button {
-    gap: 6px;
-  }
-  .loadout button strong {
-    font-size: 14px;
-  }
-  .loadout button small {
-    font-size: 10px;
-  }
-  .loadout canvas {
-    width: 26%;
-  }
   .jettHead span {
     font-size: 11px;
   }
@@ -1839,8 +1784,7 @@ footer {
     font-size: 12px;
   }
 }
-#dialog[data-menu='agent'],
-#dialog[data-menu='loadout'] {
+#dialog[data-menu='agent'] {
   width: min(590px, 100%);
 }
 #dialog[data-menu='agent'] .skillList div {
@@ -1852,15 +1796,6 @@ footer {
   margin: 0;
   line-height: 1.6;
 }
-#dialog[data-menu='loadout'] .loadout canvas {
-  width: 35%;
-}
-@media (max-height: 720px) {
-  #dialog[data-menu='loadout'] .loadout canvas {
-    max-width: 146px;
-  }
-}
-
 #hud .range-info #gearMenu.shortcut {
   margin-top: 0.55em;
 }
@@ -1887,4 +1822,231 @@ footer {
 #applyAngle:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* Full artwork retains its own aspect ratio. Only the outer margins fade
+   into the frame, keeping the fine branch and chain silhouettes intact. */
+#dialog[data-menu='loadout'] {
+  width: min(1090px, 100%);
+  padding: clamp(15px, 2.3vw, 28px);
+  background: linear-gradient(138deg, #192f40, #0c1824 70%);
+}
+#catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 32%);
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.art-view {
+  display: flex;
+  flex-direction: column;
+  background: #0c1e30;
+  border: 1px solid #8fb6ce36;
+}
+.art-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex: 1;
+  min-height: clamp(196px, 34dvh, 350px);
+  background: radial-gradient(ellipse at center, #355676, #11243a);
+}
+.art-stage canvas {
+  position: absolute;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+.art-stage[data-sheet='grove'] {
+  background: linear-gradient(150deg, #2a435c, #46688c 55%, #443952);
+}
+.art-stage[data-sheet='angle'] {
+  background: #fff;
+}
+.art-stage[data-sheet='prism'] {
+  background: #152d3d;
+}
+.art-stage[data-sheet='tide'] {
+  background: #122136;
+}
+.art-stage:not([data-sheet='angle']) canvas {
+  mask-image:
+    linear-gradient(to right, transparent, #000 3.4% 96.6%, transparent),
+    linear-gradient(transparent, #000 3% 97%, transparent);
+  mask-composite: intersect;
+}
+.art-stage[data-sheet='grove'] canvas {
+  mask-image:
+    linear-gradient(to right, transparent, #000 3.4% 96.6%, transparent),
+    linear-gradient(transparent, #000 7% 93%, transparent);
+}
+.art-caption,
+.art-caption > div,
+.loadout button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.art-caption {
+  padding: 11px 15px;
+  background: #0b1a27;
+  border-top: 1px solid #8fb6ce30;
+}
+.art-caption > div {
+  margin-right: auto;
+}
+.art-count {
+  font: 600 15px var(--num);
+  color: var(--gold);
+  letter-spacing: 1px;
+}
+.art-name {
+  font-size: 19px;
+  letter-spacing: 0.08em;
+}
+.art-caption button {
+  color: #deeff6;
+  border: 1px solid #89b4c150;
+  width: 32px;
+  height: 32px;
+  font: 20px/1 Arial;
+}
+.art-caption .art-angle {
+  width: auto;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.art-caption button:hover {
+  color: var(--gold);
+  border-color: currentColor;
+}
+.loadout {
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  gap: 8px;
+}
+.loadout button {
+  width: 100%;
+  min-height: 77px;
+  padding: 8px 12px;
+  border: 1px solid #8fb6ce36;
+  background: #112331;
+  justify-content: flex-start;
+  text-align: left;
+}
+.loadout button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--gold);
+}
+.loadout button.viewing,
+.loadout button:hover {
+  border-color: var(--gold);
+  background: #1c3743;
+}
+.loadout button canvas {
+  width: 38%;
+  height: clamp(54px, 9dvh, 88px);
+  object-fit: contain;
+  mask-image: radial-gradient(ellipse closest-side, #000 99%, transparent 133%);
+}
+.loadout button kbd {
+  font: 600 15px var(--num);
+  color: #a6c0d3;
+}
+.loadout button strong {
+  font-size: 16px;
+  white-space: nowrap;
+}
+.loadout button small {
+  display: block;
+  margin-top: 5px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.loadout button b {
+  margin-left: auto;
+  color: var(--gold);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.art-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.art-options .options {
+  width: 65%;
+}
+@media (max-width: 850px) {
+  #catalog {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .loadout {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: 1fr;
+  }
+  .loadout button {
+    min-height: 52px;
+    padding: 5px;
+    gap: 5px;
+    justify-content: center;
+  }
+  .loadout button strong {
+    font-size: 14px;
+  }
+  .loadout button b,
+  .loadout button small,
+  .loadout button kbd {
+    display: none;
+  }
+  .loadout button canvas {
+    height: 41px;
+  }
+  .art-stage {
+    min-height: clamp(165px, 30dvh, 290px);
+  }
+  .art-options {
+    gap: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .art-options {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .art-count {
+    display: none;
+  }
+  .art-caption {
+    gap: 6px;
+    padding: 6px;
+  }
+  .art-caption .art-angle {
+    padding-inline: 6px;
+  }
+  .art-name {
+    font-size: 15px;
+  }
+  .loadout button {
+    flex-direction: column;
+  }
+  .loadout button canvas {
+    width: 90%;
+  }
+  .loadout button strong {
+    font-size: 12px;
+  }
+}
+@media (max-height: 620px) {
+  #dialog[data-menu='loadout'] {
+    padding: 12px 18px;
+  }
+  #dialog[data-menu='loadout'] :is(header, footer) {
+    margin: 6px 0;
+  }
+  .art-caption {
+    padding-block: 6px;
+  }
 }

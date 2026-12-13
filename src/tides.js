@@ -1,25 +1,24 @@
 import * as T from 'three'
 import { iceFragment, linkGeometry, linkMetal, tideMetal } from './tideFinish.js'
 const { PI, sin, cos } = Math
-// Cross sections through a breaking wave. The long convex crest and the
-// shorter hollow below it meet at the same point sampled by the hand trail.
+// Silhouette sampled in the art's side plane. The two needle points at
+// the heel are separate solids, leaving daylight through the open chevron.
 const profile = [
-  // z, trough, central fold, crest, relief
-  [-79, -20, 2, 23, 15],
-  [-104, -29, 4, 27, 16],
-  [-138, -37, 6, 31, 17],
-  [-165, -38, 5, 28, 16],
-  [-191, -35, -1, 20, 14],
-  [-213, -32, -6, 12, 13],
-  [-239, -31, -10, 5, 12],
-  [-260, -32, -11, 2, 11],
-  [-285, -33, -10, 2, 10.5],
-  [-306, -32, -7, 4, 10],
-  [-326, -30, -4, 8, 9],
-  [-350, -25, -1, 12, 8],
-  [-378, -17, 0, 14, 6],
-  [-404, -9, 1, 10, 4],
-  [-420, -3.6, 0, 4.2, 1.6],
+  // z, luminous edge, black ridge, inner edge, depth
+  [-79, -33, -10, 19, 14],
+  [-100, -43, -17, 23, 17],
+  [-115, -54, -21, 21, 19],
+  [-125, -60, -24, 16, 19],
+  [-142, -54, -23, 8, 18],
+  [-162, -47, -22, -3, 17],
+  [-185, -42, -22, -6, 15.8],
+  [-216, -36, -20, -6, 14],
+  [-251, -30, -17, -5, 12],
+  [-290, -24, -13, -4, 10.4],
+  [-330, -17, -9, -3, 8.6],
+  [-360, -12, -6, -1, 6.5],
+  [-397, -6, -2, 1, 3.5],
+  [-417, -2.3, -0.7, 0.7, 1.45],
   [-429, 0, 0, 0, 0],
 ]
 
@@ -44,10 +43,7 @@ function waveSurface(uniforms) {
   // shoulder is rolled over so the inlay remains visible at grazing angles.
   const levels = [0, 0.065, 0.21, 0.41, 0.48, 0.51, 0.56, 0.84, 0.93, 1]
   const relief = [0, 0.23, 0.53, 0.83, 0.89, 1, 0.87, 0.8, 0.68, 0]
-  const tints = [
-    0xd8edff, 0xabbfff, 0x617da7, 0x38466a, 0xb1ddfb,
-    0x6379a0, 0x1d2944, 0x293651, 0x89aac9,
-  ]
+  const tints = [0xe8f6ff, 0xc7cade, 0x8792b9, 0x434c69, 0x46506b, 0x23324a, 0x0e1628, 0x172037, 0x6a7791]
   const color = new T.Color()
   for (const s of [-1, 1]) {
     for (let lane = 0; lane < tints.length; lane++) {
@@ -116,7 +112,7 @@ function edgeLight(uniforms) {
       const u = (-z - 79) / 350
       const y = side < 0 ? lower : upper
       const id = positions.length / 3
-      positions.push(0, y - 2 * side, z, 0, y + (side < 0 ? 30 : 19) * side, z - 18 * u * u)
+      positions.push(0, y - 2 * side, z, 0, y + (side < 0 ? 45 : 25) * side, z - 18 * u * u)
       coords.push(u, 0, u, 1)
       if (j) indices.push(id - 2, id - 1, id, id, id - 1, id + 1)
     }
@@ -142,9 +138,9 @@ function edgeLight(uniforms) {
       varying vec2 st;
       uniform float clock,pulse,study;
       void main(){
-        float soft=pow(max(0.,1.-st.y),2.6)*smoothstep(.23,.86,st.x);
+        float soft=pow(max(0.,1.-st.y),2.35)*smoothstep(.31,.87,st.x);
         float travel=pow(.5+.5*cos(9.*st.x-2.1*clock),5.);
-        gl_FragColor=vec4(.05,.66,1.,soft*(.24+.19*travel+.32*pulse+.14*study));
+        gl_FragColor=vec4(.07,.63,1.,soft*(.55+.24*travel+.44*pulse+.14*study));
       }`,
   })
   const mesh = new T.Mesh(geometry, mat)
@@ -172,7 +168,7 @@ function ribbon(piece, color, count, sample, reverse = false) {
 }
 
 function wrap(piece) {
-  // One winding with a raised blue selvedge, recessed dark seam and a
+  // Warm leather winding with a raised welt, recessed dark seam and a
   // shallow alternating bias across the two faces of the cloth.
   const profile = [
     [0, 21],
@@ -184,55 +180,46 @@ function wrap(piece) {
     [16, 23.4],
     [18, 21],
   ]
-  const shades = [0x0f111d, 0x7280a0, 0x41516e, 0x29344a, 0x26334a, 0x39475b, 0x0f1324]
+  const shades = [0x130c12, 0x956459, 0x6d443e, 0x59332f, 0x472524, 0x6d433e, 0x211415]
   const sides = 16
   shades.forEach((color, lane) => {
-    ribbon(piece, color, 9 * sides + 1, (i, k) => {
+    ribbon(piece, color, 8 * sides + 1, (i, k) => {
       const [offset, radius] = profile[lane + k]
       const angle = (i / sides) * 2 * PI
-      const z = -90 + (i / sides) * 18 + offset + 6 * sin(angle) + 1.4 * cos(3 * angle)
+      const z = -90 + (i / sides) * 20 + offset + 7 * sin(angle) + 1.4 * cos(3 * angle)
       return [radius * cos(angle), radius * sin(angle), z]
     })
   })
 }
 
-// The top shell rolls in toward the centreline as it sweeps forward.
-// The return side of the curl is visible when the prop is seen edge-on.
+// The high facet joins the luminous edge only at its very end.
+// Blend a broad satin face down to two narrow silver ridges.
 function crown(piece, s) {
-  // local Z, lower and upper contour, distance to the outer ridge
-  // A long, asymmetric floating arch meets the ice near the far end.
-  // The opening is actual negative space, including when the hand flips.
   const rows = [
-    [-82, 8, 21, 18],
-    [-110, 12, 32, 23],
-    [-147, 14, 41, 24],
-    [-164, 18, 47, 24],
-    [-182, 23, 57, 22],
-    [-204, 30, 65, 19],
-    [-236, 38, 70, 16],
-    [-268, 42, 68, 15],
-    [-302, 40, 60, 14],
-    [-334, 31, 49, 12],
-    [-360, 20, 37, 10],
-    [-386, 8, 24, 7.3],
-    [-402, 4, 15, 4.5],
-    [-417, 2, 6.2, 1.6],
+    // z, inner and outer edge, depth
+    [-119, 65, 65.7, 0.32],
+    [-127, 58, 64, 1.35],
+    [-157, 33, 58, 6.8],
+    [-194, 24, 50, 11.5],
+    [-237, 20, 41, 12.6],
+    [-291, 14, 30, 10.9],
+    [-338, 9, 20, 8.9],
+    [-365, 5, 14, 7.6],
+    [-392, 0, 8.3, 4.45],
+    [-414, -1.3, 3.5, 1.82],
+    [-428, -0.12, 0.25, 0.18],
   ]
   const fold = [
     [0, 0],
-    [0, 0.66],
-    [0.18, 0.92],
-    [0.26, 1],
-    [0.42, 0.96],
-    [0.53, 0.91],
-    [0.68, 1],
-    [0.88, 0.86],
-    [1, 0.49],
+    [0, 0.56],
+    [0.12, 0.71],
+    [0.23, 0.76],
+    [0.58, 1],
+    [0.66, 0.95],
+    [0.94, 0.38],
     [1, 0],
   ]
-  const shades = [
-    0x070f21, 0x23324b, 0x829fc6, 0x222e44, 0x10182e, 0x34425e, 0x262e44, 0xc8e7fa, 0x7d96b3,
-  ]
+  const shades = [0x13192b, 0x65728f, 0x172236, 0x283145, 0xb9c3d5, 0x626d89, 0xcbd6e5]
   shades.forEach((color, lane) => {
     ribbon(
       piece,
@@ -248,6 +235,39 @@ function crown(piece, s) {
   })
 }
 
+// Broken cyan brush strokes, relieved from the dark inset on both sides.
+// Four corners per stroke keep the sign readable even edge-on.
+function crestMark(piece, side) {
+  const ink = [
+    [-12, 11, -9, 7, 2.8],
+    [-15, 4, -11, 1, 2.7],
+    [-14, -10, -8, -4, 3.3],
+    [-5, 10, 10, 10, 2.8],
+    [1, 14, 1, 2, 2.6],
+    [-5, 11, -5, 2, 2.5],
+    [-5, 4, 9, 4, 2.6],
+    [9, 4, -1, -9, 2.9],
+    [-1, 4, 13, -11, 2.8],
+    [-6, 3, -9, -11, 2.3],
+    [-1, -9, -8, -13, 2.4],
+  ]
+  for (const [z0, y0, z1, y1, width] of ink) {
+    const dz = z1 - z0,
+      dy = y1 - y0
+    const half = (width * 0.5) / Math.hypot(dz, dy)
+    ribbon(
+      piece,
+      0x7cdeff,
+      2,
+      (i, j) => {
+        const w = (j ? 1 : -1) * (i ? 0.78 : 1.2) * half
+        return [side * 23.9, -20 + y0 + dy * i + dz * w, -127 + z0 + dz * i - dy * w]
+      },
+      side > 0,
+    )
+  }
+}
+
 function mount(node, buildPart, uniforms) {
   const metal = tideMetal(uniforms)
   const lit = new T.ShaderMaterial({
@@ -257,12 +277,8 @@ function mount(node, buildPart, uniforms) {
       varying vec3 tint;
       uniform float pulse,study;
       void main(){
-        vec4 p=modelViewMatrix*vec4(position,1.);
-        vec3 n=normalize(normalMatrix*normal);
-        vec3 r=reflect(normalize(p.xyz),n);
-        float glint=pow(max(0.,dot(r,vec3(-.39,.78,.48))),12.);
-        tint=color*(.78+.18*r.y+.4*pulse+.16*study)+vec3(.52,.78,1.)*glint;
-        gl_Position=projectionMatrix*p;
+        tint=color*(1.15+.24*pulse+.15*study);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader: `
       varying vec3 tint;
@@ -272,150 +288,159 @@ function mount(node, buildPart, uniforms) {
       }`,
   })
   buildPart(node, metal, ({ piece, panel, disc }) => {
-    disc(0x101628, 0, 0, 0, 21.8, 180, 16)
+    disc(0x20161e, 0, 0, 0, 21.8, 180, 16)
     wrap(piece)
+    // The chain starts in the cut-out at the back of a squared metal cap.
+    disc(0x151a24, 0, 0, 85, 25.4, 8, 8)
+    disc(0x747483, 0, 0, 89, 25.4, 2, 8)
+    panel(
+      0x151929,
+      0,
+      32,
+      [
+        [81, 24],
+        [117, 24],
+        [119, -20],
+        [85, -25],
+      ],
+      1.6,
+    )
     for (const s of [-1, 1]) {
-      disc(0x192334, 0, 0, s * 73, 25, 13, 16)
-      disc(0x7d93ae, 0, 0, s * 69, 25.3, 2.2, 16)
-      disc(0xa0835d, 0, 0, s * 74, 25.5, 1.7, 16)
-    }
-    disc(0x131c32, 0, 0, -83, 30, 21, 10)
-    disc(0x768fb3, 0, 0, -79, 31, 3, 10)
-    disc(0x263346, 0, 0, 90, 28, 27, 10)
-    disc(0x98aec9, 0, 0, 96, 29, 4.1, 10)
-    disc(0x161e30, 0, 0, 105, 25, 10, 10)
-    piece(new T.TorusGeometry(14, 4.6, 7, 14), 0x768bab, 0, 0, 115, 0, PI / 2)
-    // A silver return runs under the mounting, then opens into a
-    // scooped, matte-blue seat for a smaller inset piece of sea glass.
-    for (const s of [-1, 1]) {
-      const skin = (color, depth, girth, path, bevel = 0) => panel(color, depth * s, girth, path, bevel)
+      const skin = (c, x, w, path, bevel = 0) => panel(c, x * s, w, path, bevel)
       skin(
-        0x151d30, 15, 11,
+        0x373849,
+        17.5,
+        3,
         [
-          [-74, 15], [-106, 26], [-149, 32], [-176, 22],
-          [-184, -10], [-205, -32], [-148, -36], [-121, -39],
-          [-90, -25], [-77, -16],
-        ],
-        2,
-      )
-      crown(piece, s)
-      skin(
-        0x354563, 21, 4,
-        [
-          [-78, -14], [-114, -33], [-147, -38], [-210, -33],
-          [-157, -26], [-115, -8],
-        ],
-        1.3,
-      )
-      skin(0xb1c3d3, 24, 2, [
-        [-82, -15], [-115, -30], [-147, -36], [-197, -34],
-        [-147, -30], [-120, -26],
-      ])
-      skin(
-        0x202b43, 24, 3,
-        [
-          [-83, 2], [-103, 20], [-134, 24], [-154, 18], [-177, 19],
-          [-160, 5], [-183, -15], [-147, -20], [-121, -23], [-102, -13],
-        ],
-        1.5,
-      )
-      skin(0x859aac, 26.75, 2, [
-        [-93, 0], [-117, 15], [-134, 19], [-168, 16], [-143, 9],
-        [-160, -1], [-171, -16], [-146, -12], [-126, -18], [-109, -10],
-      ])
-      skin(0x0c1221, 28, 2, [
-        [-96, 0], [-119, 13], [-133, 16], [-150, 11], [-157, -1],
-        [-144, -12], [-126, -16], [-108, -8],
-      ])
-      skin(0xc9e0ec, 29, 1.5, [
-        [-114, 14], [-132, 19], [-159, 16], [-147, 13], [-129, 15],
-      ])
-      skin(
-        0x647da0,
-        19,
-        4,
-        [
-          [78, 10],
-          [103, 14],
-          [119, 3],
-          [103, -12],
-          [80, -13],
+          [80, 24],
+          [118, 24],
+          [118, 15],
+          [99, 9],
+          [87, -20],
+          [82, -22],
         ],
         1,
       )
-      skin(0x151c2f, 22, 3, [
-        [80, 6],
-        [102, 9],
-        [113, 3],
-        [103, -6],
-        [78, -9],
+      skin(0x717686, 19.5, 1.4, [
+        [80, 24],
+        [118, 24],
+        [118, 21],
+        [80, 21],
       ])
-      disc(0x879db4, 26 * s, -2, -94, 2.5, 4, 8, true)
-      disc(0x182131, 28.5 * s, -2, -94, 1.2, 1.6, 6, true)
+      skin(0x343949, 17.5, 3, [
+        [96, -23],
+        [118, 8],
+        [119, -20],
+      ])
+      skin(0x0b0f19, 18, 3, [
+        [104, 5],
+        [119, 13],
+        [119, -14],
+        [96, -17],
+      ])
+      crown(piece, s)
+      // A second peak returns toward the handle. It terminates short of
+      // the free upper point so the fork can be read against the scene.
+      skin(
+        0x1d2537,
+        6.5,
+        13,
+        [
+          [-78, 25],
+          [-86, 39],
+          [-91, 69],
+          [-167, -3],
+          [-166, -25],
+          [-125, -59],
+          [-116, -42],
+          [-78, -28],
+        ],
+        0.7,
+      )
+      skin(0x56617c, 13.6, 2.8, [
+        [-92, 66],
+        [-115, 17],
+        [-150, -12],
+        [-171, -8],
+      ])
+      skin(0xbac4d4, 15.4, 1.2, [
+        [-92, 65],
+        [-145, 7],
+        [-171, -8],
+        [-146, 13],
+      ])
+      skin(0x0b1120, 14.9, 1.8, [
+        [-91, 63],
+        [-87, 30],
+        [-80, 23],
+        [-105, 18],
+      ])
+      skin(0x464e62, 17, 4, [
+        [-86, 21],
+        [-105, 30],
+        [-108, 13],
+        [-89, 9],
+      ])
+      skin(
+        0x151a27,
+        17,
+        6,
+        [
+          [-78, 10],
+          [-104, 16],
+          [-162, -4],
+          [-149, -40],
+          [-126, -56],
+          [-109, -36],
+          [-78, -26],
+        ],
+        1,
+      )
+      skin(0x3b435a, 20.6, 2, [
+        [-78, 10],
+        [-104, 16],
+        [-164, -4],
+        [-154, -6],
+        [-111, 9],
+        [-83, 4],
+      ])
+      skin(
+        0x111a2b,
+        21,
+        3,
+        [
+          [-92, 1],
+          [-153, 2],
+          [-144, -33],
+          [-125, -49],
+          [-90, -35],
+        ],
+        1,
+      )
+      skin(0x53617a, 22.7, 1.7, [
+        [-148, 1],
+        [-157, -4],
+        [-144, -36],
+        [-125, -52],
+        [-136, -29],
+      ])
+      skin(0x8993a9, 22, 1.5, [
+        [-95, -31],
+        [-118, -40],
+        [-126, -53],
+        [-109, -40],
+        [-90, -34],
+      ])
+      skin(0x3e465d, 19.7, 2.5, [
+        [-91, 6],
+        [-82, 10],
+        [-80, -29],
+        [-92, -34],
+      ])
     }
   }).name = 'Breaker'
-  buildPart(node, lit, ({ piece, panel, disc }) => {
-    disc(0x50b7ff, 0, 0, -87, 30.6, 2, 10)
-    disc(0x58beff, 0, 0, 87, 29, 3, 10)
-    for (const s of [-1, 1]) {
-      // Asymmetric cut-glass eye. Each plane has an independent tint.
-      const facet = (color, path, x) => panel(color, s * x, 2, path)
-      // The centre and girdle stand proud of the dark socket. Split
-      // normals let the caustic sweep from facet to facet on inspection.
-      const ring = [
-        [-111, 0],
-        [-127, 11],
-        [-139, 8],
-        [-149, 1],
-        [-135, -10],
-        [-122, -8],
-      ]
-      const edge = [0x227af3, 0x294099, 0x0c225e, 0x1357c4, 0x1ea0f6, 0x8cecfe]
-      const glass = [0xa9fbff, 0x3ebaff, 0x2455cf, 0x102e8a, 0x4ad7ff, 0xe5ffff]
-      const peak = [36 * s, 1, -128]
-      for (let i = 0; i < ring.length; i++) {
-        const sample = (j, k) => {
-          const [z, y] = ring[(i + j) % ring.length]
-          return k ? [33 * s, y * 0.52, -131 + 0.62 * (z + 131)] : [29 * s, y, z]
-        }
-        ribbon(piece, edge[i], 2, sample, s > 0)
-        const face = new T.BufferGeometry()
-        const vertices = [sample(0, 1), sample(1, 1), peak]
-        if (s > 0) vertices.reverse()
-        face.setAttribute('position', new T.Float32BufferAttribute(vertices.flat(), 3))
-        face.computeVertexNormals()
-        piece(face, glass[i])
-      }
-      facet(
-        0x4273dc,
-        [
-          [-123, -24],
-          [-147, -25],
-          [-176, -31],
-          [-147, -28],
-        ],
-        25.6,
-      )
-      facet(
-        0xb6f0ff,
-        [
-          [-89, -9],
-          [-104, -9],
-          [-109, -14],
-        ],
-        27.6,
-      )
-      facet(
-        0x599cfc,
-        [
-          [83, 3],
-          [98, 4],
-          [110, 1],
-          [98, -1],
-        ],
-        25,
-      )
-    }
+  buildPart(node, lit, ({ piece }) => {
+    for (const s of [-1, 1]) crestMark(piece, s)
   }).name = 'Undertow'
 }
 
@@ -440,10 +465,7 @@ function suspendedLinks(node) {
     strand.instanceMatrix.setUsage(T.DynamicDrawUsage)
     node.add(strand)
     for (let i = 0; i < strand.count; i++) {
-      strand.setColorAt(
-        i,
-        tint.setHex(strand === links && i === count - 1 ? 0x64edff : i % 2 ? 0xe0eafc : 0xadc3d9),
-      )
+      strand.setColorAt(i, tint.setHex(i % 2 ? 0xe3e5ee : 0xb9bccb))
     }
   }
   const points = Array.from({ length: count + 1 }, () => new T.Vector3())
@@ -497,7 +519,11 @@ function suspendedLinks(node) {
     tether.boundingSphere = null
   }
   let previous = -Infinity
-  return (t, turn, side, palm) => {
+  return (t, turn, side, palm, turnFade) => {
+    // The rapidly turning links tuck into the palm during the airborne
+    // exchange. Retain the simulated positions to prevent a snap at catch.
+    const tuck = T.MathUtils.smoothstep(turnFade, 0.21, 0.82)
+    links.visible = tuck < 1
     const dt = t - previous
     previous = t
     inverse.copy(node.quaternion).invert()
@@ -510,9 +536,8 @@ function suspendedLinks(node) {
     // line away from the inner cuff until it is clear, then let it swing
     // freely when the hand crosses the centre or releases the loop.
     const fall = T.MathUtils.smoothstep(side * anchor.x, 244, 348)
-    const drift = fall * (side < 0 ? 0.087 : -0.121)
-    const cuff =
-      side < 0 && !palm ? fall * T.MathUtils.smoothstep(-anchor.y, 185, 242) : 0
+    const drift = fall * (side < 0 ? 0.099 : -0.108)
+    const cuff = side < 0 && !palm ? fall * T.MathUtils.smoothstep(-anchor.y, 160, 215) * 0.69 : 0
     desired.set(drift - 0.24 * turn + 0.016 * side * sin(t * 3), -1, side < 0 ? 0.12 : 0.19).normalize()
     if (dt < 0 || dt > 0.115 || anchor.distanceToSquared(last) > 420 * 420) {
       // Re-entering the slot must not inherit a stale offscreen impulse.
@@ -579,7 +604,8 @@ function suspendedLinks(node) {
       // Limit the kink at each connection when the wrist reverses.
       if (i > 1 && segment.dot(axis) < 0.68) segment.lerp(axis, 0.54).normalize()
       axis.copy(segment)
-      dummy.position.addScaledVector(segment, pitch(i))
+      dummy.position.addScaledVector(segment, pitch(i) * (1 - tuck))
+      dummy.scale.setScalar(1 - tuck)
       dummy.quaternion.setFromUnitVectors(up, segment)
       dummy.rotateY((PI / 2) * (i % 2) + 0.45 + 0.23 * sin(t * 3 - i * 0.36))
       dummy.updateMatrix()
@@ -600,11 +626,11 @@ export function buildTide(buildPart) {
   node.add(waveSurface(uniforms), edgeLight(uniforms))
   mount(node, buildPart, uniforms)
   const settle = suspendedLinks(node)
-  function hang(t, swing = 0, turn = 0, inspect = 0, side = 1, palm) {
+  function hang(t, swing = 0, turn = 0, inspect = 0, side = 1, palm, turnFade = 0) {
     uniforms.clock.value = t + side * 0.26
     uniforms.pulse.value = Math.min(1, Math.abs(swing))
     uniforms.study.value = inspect
-    settle(t, turn, side, palm)
+    settle(t, turn, side, palm, turnFade)
   }
   hang(0)
   return { node, hang }

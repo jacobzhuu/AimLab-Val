@@ -5,9 +5,11 @@ import {
   Float32BufferAttribute,
   LinearMipmapLinearFilter,
   NoColorSpace,
+  Raycaster,
   Vector3,
 } from 'three'
 import { solsticeShell } from '../src/solsticeShell.js'
+import { createViewmodel } from '../src/viewmodel.js'
 
 test('the two enamel halves, gold bands and end faces close without gaps or reversed seams', () => {
   const shell = solsticeShell()
@@ -90,4 +92,43 @@ test('mirrored pearl sides share a mipmapped lacquer and the fluting stays on th
   const contrast = (values) => Math.max(...values) - Math.min(...values)
   assert.ok(contrast(fluting) > 60)
   assert.ok(contrast(enamel) < 32)
+})
+
+test('both sides show the reference enamel, gold borders and light windows without filling negative space', (t) => {
+  const previous = globalThis.document
+  const ctx = {
+    fillRect() {},
+    clearRect() {},
+    fillText() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document
+    else globalThis.document = previous
+  })
+  const rig = createViewmodel()
+  rig.update(0, 0, { slot: 2 })
+  const model = rig.equipped()[1].clone()
+  model.updateMatrixWorld(true)
+  const ray = new Raycaster()
+  for (const sign of [-1, 1]) {
+    // Sample through the *assembled* mesh at landmarks in the supplied
+    // 1509 × 809 artwork. A hidden decal or blocked opening must fail.
+    const at = (u, v) => {
+      ray.set(new Vector3(sign * 300, (302 - v) * 0.95, (u - 878) * 0.95), new Vector3(-sign, 0, 0))
+      return ray.intersectObject(model)[0]?.object.material
+    }
+    assert.ok(at(719, 283)?.isMeshPhongMaterial)
+    assert.ok(at(904, 438)?.isMeshPhongMaterial)
+    assert.ok(at(569, 298)?.isMeshMatcapMaterial)
+    assert.ok(at(704, 298)?.isMeshMatcapMaterial)
+    assert.ok(at(711, 382)?.isMeshMatcapMaterial)
+    assert.ok(at(900, 288)?.isMeshBasicMaterial)
+    assert.ok(at(978, 505)?.isMeshBasicMaterial)
+    assert.ok(!at(740, 380))
+    assert.ok(!at(810, 378))
+    assert.ok(!at(970, 373))
+    assert.ok(!at(648, 240))
+  }
 })

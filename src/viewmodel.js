@@ -7,9 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Local millimetres, facing -Z.
-const shadow = 0x141723,
-  slate = 0x38445c,
-  light = 0xffdf88
+const light = 0xffdf88
 const { PI, sin, cos } = Math
 const { clamp, smoothstep } = THREE.MathUtils
 
@@ -264,10 +262,6 @@ export function createViewmodel() {
   grove.name = 'Garnet'
   carrier.add(grove)
   const animateGrove = createGrove(grove, buildPart, paint)
-  const connector = buildPart(carrier, paint, ({ box }) => {
-    box(shadow, 0, -131, 66, 92, 184, 96, 22)
-    box(slate, 0, -218, 66, 96, 16, 98, 5)
-  })
   const poseKit = createFieldKit(group, buildPart, sweep, paint, grove)
   const equipPose = new Float64Array(6)
   const pulse = makePulse(group)
@@ -278,7 +272,6 @@ export function createViewmodel() {
     if (role !== 'prop') return poseKit.setCustom(role, model)
     if (custom) carrier.remove(custom)
     custom = model
-    connector.visible = !custom
     grove.visible = !custom
     if (model) carrier.add(model)
   }
@@ -338,14 +331,14 @@ export function createViewmodel() {
     // idle balance. A swap travels below the frame before changing silhouette.
     const isGrove = carrier.visible && grove.visible
     group.position.set(
-      (relay ? 0.323 : compact ? 0.334 : isGrove ? 0.369 : 0.374) * offAxis +
+      (relay ? 0.323 : compact ? 0.343 : isGrove ? 0.369 : 0.374) * offAxis +
         bob * sin(phase) * 0.006 -
         0.032 * sprint -
         0.29 * examine -
         (0.004 * swayX + 0.007 * strafe) * side +
         0.065 * ability +
         0.067 * swap,
-      (relay ? -0.158 : compact ? -0.185 : isGrove ? -0.222 : -0.236) * idle -
+      (relay ? -0.158 : compact ? -0.19 : isGrove ? -0.222 : -0.236) * idle -
         (ads ? scopedDrop(handFovScale) * ads : 0) +
         idle * (cos(elapsed * 2) * 0.0013 - 0.012 * airborne) -
         bob * cos(2 * phase) * 0.004 -
@@ -365,7 +358,7 @@ export function createViewmodel() {
         0.05 * swap,
     )
     group.rotation.set(
-      (relay ? -0.3 : compact ? 0.05 : 0.074) * idle +
+      (relay ? -0.3 : compact ? 0.019 : 0.094) * idle +
         (compact ? 0.049 : 0.029) * kick -
         0.012 * dip -
         0.09 * sprint +
@@ -375,13 +368,13 @@ export function createViewmodel() {
         0.19 * swap -
         0.08 * ability +
         0.009 * swayY * sway,
-      (compact ? -0.01 : 0.038) * offAxis +
+      (compact ? -0.048 : isGrove ? 0.023 : 0.038) * offAxis +
         0.125 * sprint +
         0.22 * examine +
         0.06 * roll +
         0.19 * swap +
         (0.011 * swayX - 0.004 * strafe) * side,
-      (relay ? 0.34 : -0.042) * offAxis +
+      (relay ? 0.34 : compact ? 0.017 : -0.042) * offAxis +
         0.009 * kick -
         0.165 * sprint +
         bob * 0.009 * cos(phase) -

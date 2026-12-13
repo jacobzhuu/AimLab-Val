@@ -4,67 +4,75 @@ import * as T from 'three'
 // keeps the enamel, the two gold bands and the fluted recess in contact.
 // Within a strip the normals blend lengthwise; at a ridge they split.
 export function solsticeShell() {
-  // Depth, half width, low/high pearl edges, roof, low edge.
+  // Register the side artwork to the animation socket. Coordinates are in
+  // the 1509 × 809 reference. The slanted ends use different U at each edge.
+  const point = (u, v) => [(u - 878) * 0.95, (302 - v) * 0.95]
+  // Gold crest, lower edge of the pearl, outer half-width, and charcoal base.
+  // The two long, straight highlights break at the same point as the pale panel.
   const stations = [
-    [-350, 28, 4, 26, 38, -14],
-    [-343, 33, 4, 34, 44, -18],
-    [-332, 38, 2, 38, 49, -22],
-    [-303, 44, -2, 42, 52, -31],
-    [-270, 48, -5, 43, 53, -39],
-    [-240, 50, -7, 41, 52, -44],
-    [-212, 51, -8, 39, 51, -47],
-    [-185, 52, -9, 37, 49, -50],
-    [-163, 53, -10, 36, 44, -52],
-    [-136, 55, -8, 36, 39, -54],
-    [-107, 56, -3, 37, 36, -56],
-    [-80, 56, 4, 38, 37, -57],
-    [-49, 55, 14, 40, 43, -56],
-    [-20, 54, 24, 43, 54, -55],
-    [4, 53, 31, 47, 57, -56],
-    [29, 51, 38, 49, 57, -57],
-    [50, 48, 42, 50, 54, -58],
-    [68, 46, 42, 46, 49, -56],
-    [78, 44, 39, 41, 44, -51],
+    [511, 248, 526, 295, 46, 532, 309],
+    [519, 246, 535, 295, 49, 540, 321],
+    [567, 236, 573, 295, 49, 577, 336],
+    [580, 234, 587, 295, 49, 592, 339],
+    [589, 247, 596, 295, 49, 605, 341],
+    [644, 247, 646, 295, 49, 647, 347],
+    [660, 247, 660, 295, 49, 665, 349],
+    [737, 247, 737, 295, 49, 739, 352],
+    [745, 247, 745, 295, 49, 746, 352],
+    [750, 251, 752, 295, 49, 753, 352],
+    [788, 251, 790, 295, 49, 791, 350],
+    [823, 251, 824, 286, 49, 823, 350],
+    [829, 247, 830, 284, 49, 831, 349],
+    [908, 247, 908, 264, 49, 907, 334],
+    [934, 233, 929, 259, 48, 930, 326],
+    [944, 234, 937, 257, 46, 953, 320],
   ]
-  const sections = stations.map(([z, w, low, high, roof, base]) => {
-    const mid = low + (high - low) * 0.54
-    const recess = low - 9
-    const valley = base + (recess - base) * 0.45
-    const raised = Math.exp(-(((z + 105) / 78) ** 2))
+  const sections = stations.map(([u, crest, v, edge, w, end, base]) => {
+    const at = (fraction, px, py) => {
+      const [z, y] = point(px, py)
+      return [w * fraction, y, z]
+    }
+    // A low channel carries the detachable ornament. Raised shoulders frame
+    // its gold centre without turning the whole roof into a purple highlight.
+    const channel = u >= 644 && u <= 829
+    const top = channel ? 259 : 248
+    const lip = Math.max(252, crest + 6)
+    const middle = (s) => [u + (v - u) * s, lip + (edge - lip) * s]
     return [
-      [0, roof],
-      [w * 0.36, roof - 0.6],
-      [w * 0.46, roof + 1 + raised * 7],
-      [w * 0.51, high + 14],
-      [w * 0.64, high + 12],
-      [w * 0.84, high + 8],
-      [w * 0.88, high + 2],
-      [w * 0.92, high],
-      [w * 0.98, high - (high - low) * 0.14],
-      [w, mid],
-      [w * 0.99, low + (high - low) * 0.12],
-      [w * 0.96, low],
-      [w, low - 2],
-      [w * 0.99, low - 6],
-      [w * 0.91, recess],
-      [w * 0.86, recess - 1],
-      [w * 0.89, valley],
-      [w * 0.78, base + 5],
-      [w * 0.51, base],
-      [0, base - 2],
-    ].map(([x, y]) => [x, y, z])
+      at(0, u, top + 0.4),
+      at(0.37, u, top),
+      at(0.45, u, top - 1),
+      at(0.51, u, crest + 2),
+      at(0.61, u, crest),
+      at(0.89, u, crest),
+      at(0.96, u + 1, lip - 2),
+      at(0.95, u + 1, lip),
+      at(0.99, ...middle(0.1)),
+      at(1, ...middle(0.56)),
+      at(0.99, ...middle(0.92)),
+      at(0.98, v, edge),
+      at(1.02, v, edge + 1.2),
+      at(1.02, v + 1, edge + 6.7),
+      at(0.94, v + 2, edge + 8.2),
+      at(0.89, v + 3, edge + 9),
+      at(0.94, (end + v) / 2, edge + 9 + (base - edge - 9) * 0.3),
+      at(0.83, end, base - 6),
+      at(0.56, end, base),
+      at(0, end, base + 1),
+    ]
   })
   const metal = new Map([
-    [3, 0xfff3dc],
-    [4, 0xe5bd86],
-    [5, 0xfff6dd],
-    [11, 0xfffff6],
-    [12, 0xfddda5],
-    [13, 0xab6938],
+    [2, 0xe3b96c],
+    [3, 0xffedbc],
+    [4, 0xfffbdd],
+    [5, 0xffe393],
+    [11, 0xfff9ae],
+    [12, 0xfffdeb],
+    [13, 0xd49c45],
   ])
   const paint = [
-    0x201d33, 0x53476b, 0x16162a, 0, 0, 0, 0x4d485b, 0xbdc1d6, 0xe6e6ee, 0xd9dae2, 0xa2a8ba, 0, 0, 0,
-    0x131326, 0x292939, 0x151721, 0x373646, 0x231e32,
+    0x2a2934, 0x625e6f, 0, 0, 0, 0, 0x584d46, 0xe2dcea, 0xfffcfa, 0xfaf7fc, 0xd2cdda, 0, 0, 0, 0x14131b,
+    0x3e3d4b, 0x2c2c32, 0x181922, 0x25252d,
   ]
   function bands(piece, gold) {
     for (const side of [-1, 1]) {
@@ -91,16 +99,28 @@ export function solsticeShell() {
     }
     if (gold) return
     for (const section of [sections[0], sections.at(-1)]) {
-      const opposite = section
-        .slice(1, -1)
-        .reverse()
-        .map(([x, y]) => [-x, y])
-      const contour = section.concat(opposite).map(([x, y]) => new T.Vector2(x, y))
-      const cap = new T.ShapeGeometry(new T.Shape(contour))
-      piece(cap, 0x21192f, 0, 0, section[0][2], 0, section === sections[0] ? Math.PI : 0)
+      // Triangulate in the cross-section plane, then restore each vertex's
+      // longitudinal offset so the slanted silhouettes remain watertight.
+      const perimeter = section.concat(
+        section
+          .slice(1, -1)
+          .reverse()
+          .map(([x, y, z]) => [-x, y, z]),
+      )
+      const triangles = T.ShapeUtils.triangulateShape(
+        perimeter.map(([x, y]) => new T.Vector2(x, y)),
+        [],
+      )
+      const cap = new T.BufferGeometry()
+      const xyz = triangles.flatMap((ids) =>
+        (section === sections[0] ? ids.reverse() : ids).flatMap((index) => perimeter[index]),
+      )
+      cap.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+      cap.computeVertexNormals()
+      piece(cap, 0x211f29)
     }
   }
-  // A narrow seam in the pearl follows its fall toward the lower edge.
+  // The polished upper rim shares the same stations as the metal strip.
   function seam(side, from, to, edge, radius) {
     const path = sections.slice(from, to).map((row) => {
       const [x, y, z] = row[edge]
@@ -108,16 +128,16 @@ export function solsticeShell() {
     })
     return new T.TubeGeometry(new T.CatmullRomCurve3(path), path.length * 3, radius, 6)
   }
-  return { bands, seam, lacquer, project }
+  return { point, bands, seam, lacquer, project }
 }
 
 // A single planar projection keeps the stripes continuous across separate
 // bevels on both sides. The upper half has a satin sheen, the lower half
 // alternates wide satin ribs and fine, cool glints within the violet paint.
 const span = 512
-const height = 320
+const height = 352
 const left = -368
-const bottom = -248
+const bottom = -261
 
 function project(geometry) {
   const { position, uv } = geometry.attributes
@@ -137,15 +157,15 @@ function lacquer() {
       const z = i + left
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
       const satin =
-        0.62 +
-        0.18 * bell((z + 196 - y * 0.86) / 75) +
-        0.064 * bell((z + 192 - y * 0.9) / 13) -
-        0.08 * bell((z + 51 - y) / 22)
-      const weight = (1 - smoothstep(y, -89, -60)) * smoothstep(z, -7, 14)
-      const phase = (y + 0.34 * z + 0.0018 * (z - 50) ** 2) / 23
+        0.88 +
+        0.078 * bell((z + 163 - y * 0.86) / 75) +
+        0.032 * bell((z + 192 - y * 0.9) / 13) -
+        0.09 * bell((z + 51 - y) / 22)
+      const weight = (1 - smoothstep(y, -89, -60)) * smoothstep(z, -47, -19)
+      const phase = (y + 0.042 * z - 0.00065 * (z - 30) ** 2) / 32
       const t = phase - Math.floor(phase)
-      const rib = 0.52 + 0.34 * bell((t - 0.45) / 0.18) + 0.115 * bell((t - 0.31) / 0.048)
-      const sheen = 0.88 + 0.22 * bell((z - 20 + 0.14 * y) / 16)
+      const rib = 0.53 + 0.38 * bell((t - 0.43) / 0.22) + 0.07 * bell((t - 0.38) / 0.065)
+      const sheen = 0.82 + 0.19 * bell((z + 12 + 0.37 * y) / 37)
       const noise = 0.03 * (seed / 4294967296 - 0.5)
       const level = clamp(satin * (1 - weight) + rib * sheen * weight + noise, 0, 1)
       const a = 4 * (j * span + i)

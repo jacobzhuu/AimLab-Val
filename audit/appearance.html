@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>外观对照 · 训练靶场</title>
+<style>
+  :root {
+    color-scheme:dark;
+    --ink:#edf4f6; --muted:#9db2bd; --edge:#304450; --mint:#7be6c9;
+    --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  }
+  * {box-sizing:border-box}
+  body {
+    margin:0; color:var(--ink); background:#0b151f;
+    font:15px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  h1,h2,figure,p {margin:0}
+  main {width:min(100%,1650px); margin:auto; padding:clamp(14px,2.4vw,40px)}
+  header,nav,section,figcaption,footer,.row,.seg,.adjust,.actions {display:flex; align-items:center}
+  header,section,figcaption,footer,.row {justify-content:space-between; gap:12px}
+  header {border-bottom:1px solid var(--edge); padding-bottom:18px}
+  header,nav,section,footer,.actions,.adjust,.row {flex-wrap:wrap}
+  h1 {font-size:clamp(23px,2vw,34px); letter-spacing:.04em; line-height:1.25}
+  h1::before {content:''; display:inline-block; width:6px; height:.8em; margin-right:.55em; background:var(--mint); transform:skew(-12deg)}
+  button {font:inherit; background:none; color:inherit; border:0; cursor:pointer; border-radius:5px; line-height:1.25; white-space:nowrap}
+  button:focus-visible,input:focus-visible {outline:2px solid #ffd481; outline-offset:3px}
+  button:hover {color:white; background:#2c424f}
+  button[aria-pressed=true] {background:var(--mint); color:#0c2527; font-weight:650}
+  nav,.actions,.adjust {gap:10px}
+  #group button {font-size:16px; border:1px solid var(--edge); padding:10px 20px}
+  #group button[aria-pressed=true] {border-color:var(--mint)}
+  section {margin:18px 0}
+  #views {gap:6px}
+  #views button {padding:9px 12px; color:var(--muted); font-size:14px}
+  #views span {font:13px var(--mono); margin-right:8px; opacity:.85}
+  #views button[aria-pressed=true] {background:#153638; color:var(--mint)}
+  .seg {padding:3px; background:#08111b; border:1px solid #263b48; border-radius:7px}
+  .seg button {padding:7px 13px; color:#b6c9d1; font-size:14px}
+  .seg button[aria-pressed=true] {color:var(--ink); background:#2a414f}
+  #versions button:last-child[aria-pressed=true] {color:var(--mint); background:#173c3d}
+  .duo {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(8px,1vw,16px)}
+  figure {overflow:hidden; border-radius:8px; border:1px solid var(--edge); background:#132330}
+  figure:last-child {border-color:#46685f}
+  figcaption {padding:9px 14px; font-weight:600}
+  figcaption small {color:var(--muted); font:12px var(--mono); letter-spacing:.03em; margin-left:auto}
+  figcaption button {display:flex; align-items:center; gap:6px; padding:6px; font-weight:400; font-size:13px; color:#c2d3da}
+  svg {display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7}
+  .plate {
+    width:100%; aspect-ratio:16/9; overflow:hidden; display:grid; place-items:center;
+    background:radial-gradient(#152a39,#0a151f); user-select:none; -webkit-user-select:none;
+  }
+  .field {position:relative; overflow:hidden; pointer-events:none}
+  .field img {position:absolute; display:block; height:auto; max-width:none}
+  .zoomed .plate {cursor:grab; touch-action:none}
+  .zoomed .plate:active {cursor:grabbing}
+  .row {margin:14px 0 20px}
+  .adjust {font-size:14px; color:#b7cbd3}
+  input {accent-color:var(--mint); width:clamp(100px,15vw,230px); margin:0; cursor:pointer}
+  output {font:14px var(--mono); color:var(--mint); min-width:5.1ch}
+  #reset {border:1px solid var(--edge); padding:6px 10px; font-size:13px}
+  #hint,footer {font-size:13px; color:var(--muted)}
+  .note {padding:16px 0; border-block:1px solid var(--edge)}
+  h2 {font-size:18px; letter-spacing:.03em}
+  h2 span {font:14px var(--mono); color:var(--mint); margin-right:14px}
+  .note p {color:#d3dfe4; margin-top:7px; line-height:1.7}
+  .note small {display:block; color:var(--muted); margin-top:5px; line-height:1.6; font-size:14px}
+  footer {margin-top:16px}
+  footer button,dialog button {border:1px solid var(--edge); color:var(--ink); padding:8px 14px}
+  footer .actions {gap:6px}
+  dialog {width:min(96vw,2100px); border:1px solid var(--edge); padding:0; background:#101e2b; color:var(--ink); border-radius:10px}
+  dialog::backdrop {background:#040b11e6}
+  dialog .row {margin:0; padding:10px 15px}
+  dialog img {display:block; width:100%; height:calc(90dvh - 74px); object-fit:contain; background:#06111c}
+  @media(max-width:860px) {
+    #group button {padding:8px 12px; font-size:14px}
+    #views button {padding:7px; font-size:13px}
+    .seg button {padding:6px 9px; font-size:13px}
+    figcaption {padding:5px 9px; font-size:14px; gap:6px}
+    figcaption small {font-size:11px}
+    figcaption button span {display:none}
+    .row {margin:12px 0}
+    section {margin:12px 0}
+  }
+  @media(max-width:670px) {
+    .duo {grid-template-columns:minmax(0,1fr)}
+    header {padding-bottom:13px}
+    #group {gap:6px}
+    #group button {font-size:13px; padding:8px}
+    .actions {gap:5px}
+    h2 {font-size:16px}
+    input {width:30vw}
+    .note p {font-size:14px}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>外观对照</h1>
+    <nav id="group" aria-label="选择外观">
+      <button>盖亚的复仇</button><button>紫阙金琅</button><button>黑波之刃</button>
+    </nav>
+  </header>
+  <section aria-label="视图">
+    <nav id="views" aria-label="选择画面"></nav>
+    <div class="actions">
+      <div class="seg" id="framing" role="group" aria-label="取景">
+        <button>完整画面</button><button>局部对照</button>
+      </div>
+      <div class="seg" id="versions" role="group" aria-label="项目版本">
+        <button>改动前</button><button>改动后</button>
+      </div>
+    </div>
+  </section>
+  <div class="duo" id="duo">
+    <figure>
+      <figcaption><span></span><small></small><button><span>查看原图</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button></figcaption>
+      <div class="plate"><div class="field"><img draggable="false" alt=""></div></div>
+    </figure>
+  </div>
+  <div class="row">
+    <div class="adjust">
+      <label for="zoom">同步缩放</label>
+      <input type="range" min="100" max="400" value="100" step="5" id="zoom">
+      <output for="zoom" id="factor">1.00×</output>
+      <button id="reset">复位</button>
+    </div>
+    <p id="hint">放大后拖动画面，两侧同步移动。</p>
+  </div>
+  <div class="note" aria-live="polite" aria-atomic="true">
+    <h2><span id="count"></span><b id="title"></b></h2>
+    <p id="note"></p>
+    <small id="source"></small>
+  </div>
+  <footer>
+    <span>方向键切换画面，按 1、2 查看改动前后。</span>
+    <div class="actions"><button id="prev">← 上一张</button><button id="next">下一张 →</button></div>
+  </footer>
+</main>
+<dialog id="full" aria-labelledby="fulltitle">
+  <div class="row"><strong id="fulltitle"></strong><button id="close">关闭</button></div>
+  <img alt="">
+</dialog>
+<script>
+  const {images, items} = __GALLERY__
+  const $ = id => document.getElementById(id)
+  const pad = n => String(n).padStart(2, '0')
+  const groups = [...$('group').children]
+  const full = $('full')
+  const duo = $('duo')
+  duo.append(duo.firstElementChild.cloneNode(true))
+  let current = 0, version = 1, detail = 1
+  let panX = 0, panY = 0, drag = null
+  const panes = [...duo.children].map(figure => {
+    const field = figure.querySelector('.field')
+    const plate = figure.querySelector('.plate')
+    const img = field.firstElementChild
+    const title = figure.querySelector('figcaption span')
+    const meta = figure.querySelector('small')
+    const button = figure.querySelector('button')
+    button.onclick = () => {
+      $('fulltitle').textContent = img.alt + '  ·  ' + meta.textContent
+      const enlarged = full.querySelector('img')
+      enlarged.src = img.src
+      enlarged.alt = img.alt
+      full.showModal()
+    }
+    plate.onpointerdown = e => {
+      if (+$('zoom').value === 100 || drag || e.button !== 0) return
+      plate.setPointerCapture(e.pointerId)
+      drag = { id:e.pointerId, x:e.clientX, y:e.clientY, panX, panY }
+    }
+    plate.onpointermove = e => {
+      if (!drag || e.pointerId !== drag.id) return
+      const z = +$('zoom').value / 100
+      const dx = Math.max(1, field.clientWidth * z - plate.clientWidth)
+      const dy = Math.max(1, field.clientHeight * z - plate.clientHeight)
+      panX = dx === 1 ? 0 : Math.max(-1, Math.min(1, drag.panX + 2 * (e.clientX-drag.x)/dx))
+      panY = dy === 1 ? 0 : Math.max(-1, Math.min(1, drag.panY + 2 * (e.clientY-drag.y)/dy))
+      transform()
+    }
+    plate.onlostpointercapture = () => { drag = null }
+    return {field, img, title, meta, button}
+  })
+
+  function transform() {
+    const z = +$('zoom').value / 100
+    duo.classList.toggle('zoomed', z > 1)
+    $('factor').textContent = z.toFixed(2) + '×'
+    if (z === 1) panX = panY = 0
+    for (const {field} of panes) {
+      if (!field.style.width) continue
+      const x = 50 * panX * Math.max(0, z - 100 / parseFloat(field.style.width))
+      const y = 50 * panY * Math.max(0, z - 100 / parseFloat(field.style.height))
+      field.style.transform = 'translate(' + x + '%, ' + y + '%) scale(' + z + ')'
+    }
+  }
+  function reset() {
+    $('zoom').value = '100'
+    transform()
+  }
+
+  function updateImages() {
+    const item = items[current]
+    const title = groups[item.group].textContent + ' · ' + item.title
+    const label = version ? '改动后' : '改动前'
+    $('title').textContent = title
+    $('count').textContent = pad(current+1) + ' / ' + pad(items.length)
+    $('note').textContent = item.note
+    $('source').textContent = item.menu
+      ? '新版 B 菜单使用上传图的完整外观区域。旧版使用三维模型预览。'
+      : '训练场画面来自实时三维渲染。地图、手部和光照沿用项目设置。'
+    $('hint').textContent = !version && current === 1
+      ? '旧版没有斜视图，此处显示旧版侧向预览。'
+      : '放大后拖动画面，两侧同步移动。'
+    panes.forEach(({field,img,title:caption,meta,button}, i) => {
+      const src = i ? item[version ? 'after' : 'before'] : item.reference
+      const kind = item.menu ? 'B 菜单' : '场内'
+      caption.textContent = i ? kind + ' · ' + label : '参考图 ' + pad(current + 1)
+      if (i && item.key >= 100) caption.textContent += ' · ' + ((item.key - 100) / 60).toFixed(3) + ' s'
+      img.alt = title + ' · ' + caption.textContent
+      button.setAttribute('aria-label','放大查看' + caption.textContent)
+      const [x,y,w,h] = item.focus
+      const refFrame = detail && (!i || !item.menu)
+      const fit = () => {
+        const W = img.naturalWidth, H = img.naturalHeight
+        const scale = i && !item.menu ? W / item.sourceWidth : 1
+        if (!W || !H) return
+        const ratio = (refFrame ? w/h : W/H) / (16/9)
+        field.style.width = Math.min(1,ratio)*100 + '%'
+        field.style.height = Math.min(1,1/ratio)*100 + '%'
+        img.style.width = (refFrame ? W/(w*scale)*100 : 100) + '%'
+        img.style.left = (refFrame ? -x/w*100 : 0) + '%'
+        img.style.top = (refFrame ? -y/h*100 : 0) + '%'
+        meta.textContent = W + ' × ' + H
+        transform()
+      }
+      img.onload = fit
+      if (img.dataset.id !== String(src)) {
+        img.dataset.id = src
+        img.src = images[src]
+      }
+      if (img.complete) fit()
+    })
+  }
+  function mark(parent, index) {
+    Array.from($(parent).children, (b,i) => b.setAttribute('aria-pressed', i===index))
+  }
+  function select(index) {
+    current = (index + items.length) % items.length
+    const group = items[current].group
+    mark('group', group)
+    if ($('views').dataset.group !== String(group)) {
+      $('views').dataset.group = group
+      $('views').replaceChildren()
+      items.forEach((item,i) => {
+        if (item.group !== group) return
+        const button = document.createElement('button')
+        const num = document.createElement('span')
+        num.textContent = pad(i+1)
+        button.append(num, item.title)
+        button.dataset.index = i
+        button.onclick = () => select(i)
+        $('views').append(button)
+      })
+    }
+    for (const b of $('views').children) b.setAttribute('aria-pressed', +b.dataset.index===current)
+    reset()
+    updateImages()
+  }
+  groups.forEach((b,i) => b.onclick = () => select(items.findIndex(item=>item.group===i)))
+  function changeVersion(i) {
+    version = i
+    mark('versions',i)
+    updateImages()
+  }
+  Array.from($('versions').children,(b,i) => b.onclick = () => changeVersion(i))
+  Array.from($('framing').children,(b,i) => b.onclick = () => {
+    detail = i
+    mark('framing',i)
+    reset()
+    updateImages()
+  })
+  $('zoom').oninput = transform
+  $('reset').onclick = reset
+  $('prev').onclick = () => select(current-1)
+  $('next').onclick = () => select(current+1)
+  $('close').onclick = () => full.close()
+  full.onclick = e => { if (e.target === full) full.close() }
+  document.addEventListener('keydown',e => {
+    if (full.open || e.metaKey || e.ctrlKey || e.altKey || e.target === $('zoom')) return
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      select(current + (e.key === 'ArrowLeft' ? -1 : 1))
+    } else if (e.key === '1' || e.key === '2') changeVersion(+e.key-1)
+  })
+  mark('framing',detail)
+  mark('versions',version)
+  select(0)
+</script>
+</body>
+</html>

@@ -140,11 +140,13 @@ function ornament(parent, buildPart, red) {
 
 export function createJewelPose(grove, compact, buildPart) {
   const red = ornament(grove, buildPart, true)
+  red.group.visible = false
   const blue = ornament(compact, buildPart, false)
   const pose = new Float64Array(7)
   const offset = new T.Vector3()
   const pair = [red, blue]
   function reset() {
+    red.group.visible = false
     for (const jewel of pair) {
       jewel.group.position.copy(jewel.home)
       jewel.group.quaternion.identity()
@@ -168,6 +170,14 @@ export function createJewelPose(grove, compact, buildPart) {
         light.color.setRGB(1 + flash, 1 + 3 * flash, 1 + 2 * flash)
       }
       return 0
+    }
+    if (slot === 1) {
+      // At rest the continuous red plume is part of the sculpture. Reveal
+      // the loose petal only as it separates, then blend it back on contact.
+      const amount =
+        T.MathUtils.smoothstep(reload, from[1], 0.204) * (1 - T.MathUtils.smoothstep(reload, 0.536, to[1]))
+      group.visible = amount > 0
+      group.scale.setScalar(amount)
     }
     interpolate(carry[slot], reload, 7, pose)
     hand.rotation.set(pose[3] * rad, pose[4] * rad, pose[5] * rad)

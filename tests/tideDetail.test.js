@@ -20,13 +20,14 @@ function details() {
   })
 }
 
-test('the angled wrap stays within the original grasp and both crystal faces point out', () => {
+test('the angled wrap stays within the grasp and both sides of the inset sign face out', () => {
   const { node, hang } = details()
   const mount = node.getObjectByName('Breaker')
   const eye = node.getObjectByName('Undertow')
   const p = new Vector3(),
     n = new Vector3()
   const sides = new Set()
+  assert.equal(eye.children.length, 22)
   let winding = 0
   for (const part of [...mount.children, ...eye.children]) {
     const { position, normal } = part.geometry.attributes
@@ -36,6 +37,7 @@ test('the angled wrap stays within the original grasp and both crystal faces poi
       assert.ok(Math.abs(n.length() - 1) < 1e-5)
       if (part.parent === eye) {
         sides.add(Math.sign(p.x))
+        assert.ok(p.y < 0 && p.y > -36 && p.z < -110 && p.z > -143)
         assert.ok(n.x * p.x > 0)
       } else if (Math.abs(p.z) < 65) {
         assert.ok(Math.hypot(p.x, p.y) <= 24.6)

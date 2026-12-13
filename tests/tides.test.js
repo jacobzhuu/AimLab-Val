@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, MathUtils, Vector3 } from 'three'
+import { Group, MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { buildTide } from '../src/tides.js'
+import { createViewmodel } from '../src/viewmodel.js'
+import { clipLength } from '../src/tideMotion.js'
 
 // Skip the static metal fittings. These checks exercise the actual indexed
 // surface, uniforms and all instance matrices of the animated ornaments.
@@ -134,4 +136,89 @@ test('a stationary grasp remains the pivot through repeated rotations and paused
   hang(2.5)
   assert.equal(span.visible, false)
   assert.ok(Math.abs(center(node, tail, 0).distanceTo(palm.clone().setY(palm.y + 300)) - 9) < 1e-4)
+})
+
+// Use the game's camera and the assembled view rig, including the same
+// wrist orientations and independent orbit pivots used during the draw.
+test('the two reference poses keep their points and complete wakes at 16:9', (t) => {
+  const previous = globalThis.document
+  const ctx = {
+    fillRect() {},
+    clearRect() {},
+    fillText() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
+  }
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document
+    else globalThis.document = previous
+  })
+  const model = createViewmodel()
+  const pair = model.group.getObjectsByProperty('name', 'Tide')
+  const wakes = model.group.getObjectsByProperty('name', 'Wake')
+  const eye = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
+  const p = new Vector3()
+  const project = (item, width) => {
+    p.applyMatrix4(item.matrixWorld).project(eye)
+    return [((1 + p.x) * width) / 2, ((1 - p.y) * width * 9) / 32]
+  }
+  const expectTip = (item, width, x0, y0, tolerance) => {
+    p.set(0, 0, -429)
+    const [x, y] = project(item, width)
+    assert.ok(Math.hypot(x - x0, y - y0) < tolerance, 'projected point ' + [x, y])
+  }
+  const update = (dt, time, parameters) => {
+    model.update(dt, time, { slot: 3, ...parameters })
+    model.group.updateMatrixWorld(true)
+  }
+  for (let k = 0; k < 15; k++) {
+    update(1 / 6, k / 6)
+    expectTip(pair[0], 1920, 872, 642, 16)
+    expectTip(pair[1], 1920, 1190, 1017, 17)
+    // A matching point alone still allows the left blade to face the viewer
+    // broadside. The two shoulders must overlap in height at rest.
+    p.set(0, 65, -119)
+    const [left, top] = project(pair[0], 1920)
+    p.set(0, -60, -125)
+    const [right, bottom] = project(pair[0], 1920)
+    assert.ok(right - left > 92 && bottom - top > 18 && bottom - top < 60)
+  }
+  for (const fps of [30, 60, 144]) {
+    const end = 17 / 60
+    let time = 0
+    for (let k = 0; time < end; k++) {
+      const next = Math.min(end, k / fps)
+      update(next - time, next, { tideClip: 'draw', tidePhase: next / clipLength('draw'), tideId: fps })
+      time = next
+    }
+    expectTip(pair[1], 1600, 219, 542, 5)
+    expectTip(pair[0], 1600, 1190, 749, 5)
+    for (const [i, band] of wakes.entries()) {
+      assert.ok(band.visible)
+      const xs = [],
+        ys = []
+      const { position, uv } = band.geometry.attributes
+      const last = band.geometry.drawRange.count / 3 + 1
+      for (let j = 1; j <= last; j += 2) {
+        p.fromBufferAttribute(position, j)
+        const [x, y] = project(band, 1600)
+        xs.push(x)
+        ys.push(y)
+      }
+      assert.ok(Math.max(...xs) - Math.min(...xs) > (i ? 610 : 500))
+      assert.ok(Math.max(...ys) - Math.min(...ys) > (i ? 245 : 280))
+      assert.ok(uv.getY(last) > 0.99)
+    }
+  }
+  // Keep the flipped hand's half turn out of the interpolation arc.
+  for (const tideClip of ['inspect', 'heavy', 'right', 'flat']) {
+    update(0, 0)
+    const q = pair[1].quaternion.clone()
+    for (let k = 0; k <= 240 * clipLength(tideClip); k++) {
+      update(1 / 240, k / 240, { tideClip, tidePhase: k / (240 * clipLength(tideClip)), tideId: tideClip })
+      const current = pair[1].quaternion
+      if (k > 0) assert.ok(current.angleTo(q) < 0.5, tideClip + ' discontinuity at ' + k)
+      q.copy(current)
+    }
+  }
 })

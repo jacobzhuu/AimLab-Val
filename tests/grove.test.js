@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Box3, Vector3 } from 'three'
+import { Group, Box3, Raycaster, Vector3 } from 'three'
 import { createGrove } from '../src/grove.js'
 
 // Evaluate the custom shell separately from the other painted parts. These
@@ -71,4 +71,25 @@ test('pale faces keep a quiet grain and cool reflected light along their undersi
   assert.ok(upper.y > lower.y * 3)
   assert.ok(lower.z > lower.x * 1.5)
   assert.ok(Math.abs(upper.x - upper.z) < 0.08)
+})
+
+test('the curved rear separates into open roots with a curled lower tip', () => {
+  const { root, shell } = grove()
+  const roots = root.getObjectByName('woven roots')
+  const leaves = root.getObjectByName('scarlet leaves')
+  assert.equal(roots.material, shell.material)
+  assert.ok(roots.geometry.attributes.normal.array.every(Number.isFinite))
+  assert.ok(leaves.geometry.attributes.position.array.every(Number.isFinite))
+  const ray = new Raycaster()
+  for (const side of [-1, 1]) {
+    function crosses(z, y) {
+      ray.set(new Vector3(side * 150, y, z), new Vector3(-side, 0, 0))
+      return ray.intersectObjects([roots, shell]).length > 0
+    }
+    // Check both returns of the curl and open air between each branch.
+    for (const y of [-157, -115, -75, -33, 44]) assert.ok(crosses(555, y))
+    for (const y of [-128, -96, -52, 12]) assert.ok(!crosses(555, y))
+    assert.ok(crosses(410, 36))
+    assert.ok(!crosses(410, -22))
+  }
 })

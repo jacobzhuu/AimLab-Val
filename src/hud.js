@@ -276,14 +276,27 @@ export function createHUD(settings) {
     } else if (panel === 'loadout') {
       title = '装备选择'
       sub = 'B　/　LOADOUT'
-      body = `<div class="loadout">${devices
+      body = `<div id="catalog">
+        <section class="art-view">
+          <div class="art-stage"><canvas role="img"></canvas></div>
+          <div class="art-caption">
+            <div><span class="art-count"></span><strong class="art-name"></strong></div>
+            <button class="art-angle" type="button" data-angle hidden>查看斜面</button>
+            <button type="button" data-step="-1" aria-label="上一件">‹</button>
+            <button type="button" data-step="1" aria-label="下一件">›</button>
+          </div>
+        </section>
+        <div class="loadout">${devices
         .map(
           (d) =>
             `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><canvas data-preview="${d.id}" aria-hidden="true"></canvas><div><strong>${loadoutName(d.id - 1)}</strong><small>${d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '双持'}</b></button>`,
         )
         .join('')}</div>
+        </div>
+        <div class="art-options">
         ${row('持握方向', options('left', ['右手', '左手']))}
         ${row('机器人轮廓', options('outline', ['黄色', '红色', '紫色']))}
+        </div>
         <footer>${call('equipment', '自定义模型')}${call('back', '完成', true)}</footer>`
     } else if (panel === 'equipment') {
       title = '自定义模型'

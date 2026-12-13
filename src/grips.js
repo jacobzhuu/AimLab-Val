@@ -531,7 +531,11 @@ function createWake(group) {
     let rows = 0
     for (; rows < n; rows++) {
       const k = (t - ages[rows]) / life
-      const gate = width ? smoothstep(gain[rows], 0.02, 0.8) : 1
+      const gate = width
+        ? smoothstep(gain[rows], 0.02, 0.8)
+        : radius < 0 && rows > 0
+          ? smoothstep(ages[rows] - ages[n - 1], 0, 0.015)
+          : 1
       const faded = 1 - gate * (1 - k)
       coords.setXY(2 * rows, 0, faded)
       coords.setXY(2 * rows + 1, 1, faded)
@@ -546,6 +550,41 @@ function createWake(group) {
     vertices.needsUpdate = coords.needsUpdate = true
   }
 }
+
+// In the crossed pose the forward grip is on screen right. These are
+// the two balance points and tilted spin planes in view space. The broad
+// side of each crest turns with the prop, not with the screen.
+function orbitPhase(i, progress) {
+  // The high pass reaches its first full turn sooner. Ease that lead
+  // back to zero before the two independent catches.
+  return i ? progress + 0.247 * sin(PI * progress) : progress
+}
+
+function drawOrbit(i, center, radius, direction, tangent, face) {
+  const d = new T.Vector3(...direction).normalize()
+  const axis = new T.Vector3().crossVectors(d, new T.Vector3(...tangent)).normalize()
+  const x = new T.Vector3(...face).normalize()
+  const z = d.clone().negate()
+  const y = new T.Vector3().crossVectors(z, x).normalize()
+  x.crossVectors(y, z)
+  const basis = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z))
+  const beat = orbitPhase(i, flourish('draw', i, 17 / (60 * clipLength('draw'))))
+  const turns = (i ? 1 : -1) * 4 * PI
+  basis.premultiply(new T.Quaternion().setFromAxisAngle(axis, -turns * beat))
+  return { axis, basis, turns, center: new T.Vector3(...center), offset: 429 - radius }
+}
+
+const drawOrbits = [
+  drawOrbit(
+    0,
+    [663, -307, -929],
+    313,
+    [-0.217, -0.478, -0.851],
+    [-0.802, -0.411, 0.435],
+    [-0.891, 0.453, -0.028],
+  ),
+  drawOrbit(1, [-458, 80, -893], 321, [0.006, -0.478, 0.878], [-0.97, 0.211, 0.122], [0.004, 0.878, 0.478]),
+]
 
 // The wrists use a continuous local basis rather than billboarding toward
 // the camera. This prevents a sudden roll as an edge passes the reticle.
@@ -574,8 +613,7 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
   const along = new T.Vector3(0, 0, 1),
     aim = new T.Vector3(),
     turn = new T.Quaternion()
-  const axis = new T.Vector3(),
-    pivot = new T.Vector3(),
+  const pivot = new T.Vector3(),
     loose = new Float64Array(4),
     pose = new Float64Array(6)
   const rad = PI / 180
@@ -666,22 +704,26 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
       hand.scale.setScalar(i ? 0.946 : 0.932)
       item.position.copy(hand.position)
       item.quaternion.copy(hand.quaternion)
+      // The two faces are mounted in opposite directions. Only the
+      // ornament rolls, leaving the finger rig and its grasp unchanged.
+      const faceRoll = i ? PI : -0.235
+      if (draw) item.rotateZ(faceRoll)
+      let balance = 0
+      let releaseGlow = 1
       if (spin) {
-        // Spin about two tilted palm axes. The balance point stays above
-        // each glove while both ends sweep through depth, so the wake has
-        // a narrow ellipse on one side and a wider arc on the other.
-        const tilt = i ? -0.37 : 0.45
-        axis.copy(Y).multiplyScalar(cos(tilt)).addScaledVector(X, sin(tilt))
-        turn.setFromAxisAngle(axis, sign * 4 * PI * spin)
-        pivot.set(0, 0, -112).applyQuaternion(item.quaternion)
-        item.position.add(pivot)
-        item.quaternion.premultiply(turn)
-        pivot.set(0, 0, 112).applyQuaternion(item.quaternion)
-        item.position.add(pivot)
-        item.position.x -= sign * float * 12
-        item.position.y += float * (i ? 156 : 102)
-        item.position.z -= float * 31
-        hand.position.y -= float * (i ? 16 : 41)
+        // Lift from the hand, turn about the balance point and return it
+        // to the palm. The wake interpolates that same pivot between ticks.
+        const orbit = drawOrbits[i]
+        const lift = smoothstep(spin, 0, 0.071) * (1 - smoothstep(spin, 0.795, 1))
+        balance = orbit.offset * lift
+        releaseGlow = spin < 0.5 ? smoothstep(lift, 0.87, 1) : smoothstep(lift, 0.08, 1)
+        pivot.set(0, 0, -balance).applyQuaternion(item.quaternion).add(item.position)
+        pivot.lerp(orbit.center, lift)
+        turn.setFromAxisAngle(orbit.axis, orbit.turns * orbitPhase(i, spin))
+        item.quaternion.slerp(orbit.basis, lift).premultiply(turn)
+        item.position.set(0, 0, balance).applyQuaternion(item.quaternion).add(pivot)
+        hand.position.x += float * (i ? 18 : -145)
+        hand.position.y -= float * (i ? 148 : 143)
         hand.position.z += float * (i ? 32 : -47)
         hand.rotateZ(-sign * float * 0.55)
       }
@@ -706,6 +748,24 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
           item.position.y += 98 * release
           item.position.z -= 35 * release
         }
+      }
+      // Keep the half turn out of the shortest-path quaternion blend.
+      // Otherwise its sign can flip during the return to the wrist.
+      if (!draw) item.rotateZ(faceRoll)
+      // The forward palm seats slightly nearer the end of the wrap.
+      // Fade this offset out before a release to keep the catch centred.
+      if (!i) {
+        const end = clipLength(name)
+        const hold = draw
+          ? smoothstep(age, 0.553, end)
+          : name
+            ? 1 - smoothstep(age, 0, 0.09) + (show ? 0 : smoothstep(age, end - 0.12, end))
+            : 1
+        // In the resting pose the left chevron rolls nearly edge on.
+        // Open the two facets as the wrist enters the next flourish.
+        item.rotateZ(1.82 * hold)
+        aim.set(0, 0, 36 * hold).applyQuaternion(hand.quaternion)
+        hand.position.add(aim)
       }
       let anchorMix = show ? release : smoothstep(radius, 42, 124)
       let open = Math.min(1, float * 1.66) + release * (show ? 0.095 : 0.15)
@@ -747,15 +807,15 @@ export function createGrips(sky, tools, buildPart, sweep, materials) {
             .add(hand.position)
           pivot.set(0, 0, 124).applyQuaternion(item.quaternion).add(item.position).lerp(aim, anchorMix)
         }
-        tool.hang(t, strength, swayX, check, sign, anchorMix > 0 ? pivot : undefined)
+        tool.hang(t, strength, swayX, check, sign, anchorMix > 0 ? pivot : undefined, float)
       }
       wakes[i](
         item,
         t,
-        strength,
+        strength * releaseGlow,
         m.tideId,
-        radius,
-        draw ? 0.119 : orbit ? 0.155 : 0.19,
+        radius - balance,
+        draw ? 0.188 : orbit ? 0.155 : 0.19,
         attack && age < center + 0.47 ? (power ? 134 : 107) * (name === 'flat' ? -1 : sign) : 0,
       )
       if (i) {

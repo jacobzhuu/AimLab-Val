@@ -5,7 +5,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-const output = await mkdtemp(join(tmpdir(), 'range14-'))
+const output = await mkdtemp(join(tmpdir(), 'range-preview-'))
 const endpoint = '/render-' + randomUUID() + '/'
 let origin
 const server = await createServer({
@@ -43,5 +43,6 @@ const server = await createServer({
 })
 await server.listen()
 origin = new URL(server.resolvedUrls.local[0]).origin
-console.log('Open once in a desktop browser', origin + '/audit/render.html#' + endpoint)
+const page = process.argv.includes('--looks') ? 'looks' : 'render'
+console.log('Open once in a desktop browser', origin + '/audit/' + page + '.html#' + endpoint)
 console.log('Frames', output)
