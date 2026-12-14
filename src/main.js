@@ -13,6 +13,7 @@ import './style.css'
 import { reloadCues, inspectCues } from './gestureCues.js'
 import { projectEquip, inspectDuration } from './equipMotion.js'
 import { createMouseLock } from './mouseLock.js'
+import { isWindows, setDragListener } from './windows.js'
 import { guardCanvas, protectGameplayKeys } from './gameKeys.js'
 import { createClouds } from './wind.js'
 import { surfaceAt } from './walk.js'
@@ -92,6 +93,7 @@ const save = (key, value) => {
 }
 const settings = restoreSettings(read('settings', {}))
 const canvas = $('world')
+const windows = isWindows()
 
 async function boot() {
   await Promise.all([
@@ -382,6 +384,7 @@ async function boot() {
     mouse.request(!!settings.rawMouse)
   }
   function enterPlay(mode) {
+    if (windows) setDragListener(canvas, dragLook, mode)
     const fresh = phase === 'lobby'
     phase = 'playing'
     panel = ''
@@ -1208,8 +1211,8 @@ async function boot() {
     fireHeld = true
     pressAction()
   })
-  function dragLook(e, id) {
-    if (drag?.id !== id || !activeInput() || mouse.held) return
+  function dragLook(e) {
+    if (drag?.id !== e.pointerId || !activeInput() || mouse.held) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
     drag.distance += Math.hypot(dx, dy)
@@ -1234,7 +1237,7 @@ async function boot() {
     canvas.setPointerCapture(e.pointerId)
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, distance: 0 }
   })
-  canvas.addEventListener('pointermove', (e) => dragLook(e, e.pointerId))
+  canvas.addEventListener('pointermove', dragLook)
   canvas.addEventListener('pointerup', (e) => {
     if (drag?.id === e.pointerId) {
       if (drag.distance < 5) fire()

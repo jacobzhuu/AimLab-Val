@@ -8,6 +8,7 @@ import { createArena } from './arena.js'
 import { disposeLocalModel } from './imports.js'
 import { stowDuration } from './equipMotion.js'
 import { createViewmodel } from './viewmodel.js'
+import { hallDepth, isWindows } from './windows.js'
 
 export function createScene(canvas) {
   const renderer = new T.WebGLRenderer({
@@ -53,6 +54,9 @@ export function createScene(canvas) {
   cyan.position.set(0, 1.5, 9.23)
   hall.add(ambient, cyan)
   const arena = createArena(hall)
+  const windows = isWindows()
+  const depth = windows ? hallDepth(hall, arena.walls) : null
+  if (depth) scene.add(depth)
   let customMap,
     customProp = {}
   function replace(role, model) {
@@ -60,6 +64,7 @@ export function createScene(canvas) {
       if (customMap) disposeLocalModel(customMap)
       customMap = model
       hall.visible = !model
+      if (depth) depth.visible = hall.visible
       if (model) scene.add(model)
       renderer.shadowMap.needsUpdate = true
       return
@@ -126,7 +131,8 @@ export function createScene(canvas) {
     handed.position.y = -0.79 * exit
     handed.rotation.x = -0.41 * exit
     gust.update(time, motion)
-    renderer.clear()
+    // A solid scene background already clears both buffers in Three.js.
+    if (!windows) renderer.clear()
     renderer.render(scene, camera)
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
