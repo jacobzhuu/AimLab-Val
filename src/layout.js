@@ -26,15 +26,29 @@ export const loft = {
   posts: [-7.31, -1.97, 4.15],
 }
 export const loading = { lip: -18.25, ramp: 7.45, top: 4.12, platform: 2.52, height: 1.21 }
-export const yard = { mouth: 6.26, wall: 18.62, back: 37.2, half: 9.9, gate: 4.37, radius: 1.95, quay: 23.6 }
-export const dial = { x: 0, z: 35.8, y: 1.68, width: 3.66 }
+export const yard = { mouth: 6.26, wall: 18.62, back: 42.6, half: 9.9, gate: 4.37, radius: 1.95, quay: 23.6 }
+// The two jetties meet at a right angle. The rail runs east (+X).
+export const dial = { x: 16.66, y: 1.71, z: 37.73, radius: 1.69 }
+export const bench = [12.61, 36.82, 1.31, 3.89, 0.98]
+export const selector = { x: 16.21, y: 1.54, z: 35.2, w: 0.98, h: 2.86 }
+export const floaters = [
+  // X, Y, Z, width, yaw (degrees)
+  [3.24, 2.1, 43.4, 2.8, 171],
+  [16.17, 3.59, 30.28, 0.735, -54],
+  [14.9, 3.59, 43.64, 0.72, -122],
+]
 export const pierDecks = [
   // centre x/z, width and depth
-  [4.37, 25.35, 3.92, 3.6],
-  [0, 27.41, 12.8, 2.5],
-  [0, 31.7, 8.85, 11],
-  [-5.88, 30.45, 3.2, 2.24],
-  [-7.39, 26.64, 2.55, 8.2],
+  [4.37, 25.45, 3.92, 3.8],
+  [3.9, 29.07, 3.63, 3.77],
+  [4.05, 32.62, 3.65, 3.48],
+  [10.73, 36.89, 11.67, 11.05],
+  [2.82, 36.65, 4.61, 4.67],
+  [-2.12, 36.87, 5.53, 2.78],
+  [-4.96, 34.78, 2.32, 6.54],
+  [-7.62, 32.75, 5.31, 2.72],
+  [-9.11, 28.63, 2.48, 6.38],
+  [-3.9, 27.54, 12.4, 2.17],
 ]
 // x, z, width, height, optional second layer, optional base height.
 export const crates = [
@@ -56,8 +70,8 @@ export const crates = [
   [17.62, -8.66, 1.97, 1.89, 0.82],
   [19.67, -8.84, 1.84, 1.61],
   [19.45, -6.92, 1.6, 1.42],
-  [-3.26, 32.41, 1.46, 1.49],
-  [3.4, 32.1, 1.5, 1.49],
+  [14.96, 33.31, 1.91, 1.81],
+  [11.92, 41.03, 1.78, 1.64],
 ]
 export const divider = {
   bend: 4.6,

@@ -4,7 +4,10 @@ import { createPanels } from './panels.js'
 
 import { score, hall, divider } from './layout.js'
 import { createHall, createRoof } from './architecture.js'
-import { createTerrace } from './terrace.js'
+import { createArcade, createTerrace } from './terrace.js'
+import haze from './art/haze.webp?inline'
+import jetty from './art/jetty.webp?inline'
+import { jettyPatch } from './jettyArt.js'
 import paving from './art/paving.webp?inline'
 
 const PI = Math.PI
@@ -68,6 +71,7 @@ export function createArena(scene) {
     nm.getNormalMatrix(geoMat)
     const attr = geo.attributes
     col.set(color)
+    const { r: red, g: green, b: blue } = col
     // Preserve each primitive's index buffer, including its normal/UV seams.
     // Each shared corner is transformed once in both colour and depth passes.
     const base = positions.length / 3
@@ -86,6 +90,16 @@ export function createArena(scene) {
       // The outdoor plaster and jetty receive an unobstructed sky fill.
       const sunlit = Math.min(1, Math.max(0, (p.z - 17.2) / 3.7))
       shade *= 1 + sunlit * (n.y > 0.45 ? 0.66 : 1.13)
+      col.setRGB(red, green, blue)
+      if (p.z > 23.4) {
+        // Cooler shade along the boat shed and beneath the bridge.
+        const cover = Math.max(0, Math.min(1, (-p.x - 5.45) / 4.8))
+        const wet = Math.max(0, Math.min(1, -p.y * 1.4))
+        col.r *= 1 - 0.31 * cover - 0.14 * wet
+        col.g *= 1 - 0.15 * cover
+        col.b *= 1.08 + 0.21 * cover
+        shade *= 1 - 0.31 * wet
+      }
       // Recesses between the paired rafters and the wall ends are shaded.
       if (p.y > 7.6 && p.z < 14) {
         const ceiling = Math.min(1, (p.y - 7.6) / 2)
@@ -145,9 +159,9 @@ export function createArena(scene) {
       [0, '#759bd7'],
       [0.25, '#92b4eb'],
       [0.39, '#cfdef1'],
-      [0.46, '#e6e5ed'],
-      [0.5, '#b7cdfa'],
-      [0.63, '#b6ccfa'],
+      [0.46, '#e8e5ed'],
+      [0.505, '#b6cafa'],
+      [0.63, '#afc5f4'],
       [1, '#9ebbef'],
     ])
       sky.addColorStop(t, c)
@@ -180,13 +194,13 @@ export function createArena(scene) {
           const x = centre + 9 * i + 4.5 * (j % 2),
             y = 462 + j * 7.79
           const a = Math.exp(-0.022 * i * i - 0.04 * j * j)
-          g.fillStyle = 'rgba(84,141,221,' + a * (0.11 + rand() * 0.41) + ')'
+          g.fillStyle = 'rgba(84,141,221,' + a * (0.07 + rand() * 0.25) + ')'
           g.beginPath()
           g.moveTo(x, y)
           g.lineTo(x + 8.76, y)
           g.lineTo(x + 4.38, y + 7.66)
           g.fill()
-          g.fillStyle = 'rgba(79,136,214,' + a * (0.11 + rand() * 0.38) + ')'
+          g.fillStyle = 'rgba(79,136,214,' + a * (0.09 + rand() * 0.24) + ')'
           g.beginPath()
           g.moveTo(x, y)
           g.lineTo(x + 8.76, y)
@@ -209,6 +223,32 @@ export function createArena(scene) {
   sky.renderOrder = -2
   sky.raycast = () => {}
   scene.add(sky)
+  // Transparent horizon details on the same sky shell. Their apparent
+  // directions come from the 10 m view, landing and left hand console.
+  const skyMap = new T.TextureLoader().load(haze)
+  skyMap.colorSpace = T.SRGBColorSpace
+  const skyArt = new T.MeshBasicMaterial({ map: skyMap, transparent: true, depthWrite: false, fog: false })
+  for (const [tile, yaw, elev, w, h] of [
+    [0, 224, 6.7, 30, 17],
+    [1, 289, 1.9, 21, 11],
+    [2, 301, 21, 46, 30],
+    [3, 307, 14, 25, 22],
+  ]) {
+    const d = 173
+    const geo = new T.PlaneGeometry((d * w * PI) / 180, (d * h * PI) / 180)
+    const uv = geo.attributes.uv
+    for (let j = 0; j < 4; j++)
+      uv.setXY(j, ((tile % 2) + uv.getX(j)) * 0.5, (1 - Math.floor(tile / 2) + uv.getY(j)) * 0.5)
+    const plane = new T.Mesh(geo, skyArt)
+    plane.rotation.set((elev * PI) / 180, (yaw * PI) / 180, 0, 'YXZ')
+    plane.position
+      .set(0, 0, -d)
+      .applyQuaternion(plane.quaternion)
+      .add(V(9, 1.66, 37))
+    plane.renderOrder = -1
+    plane.raycast = () => {}
+    scene.add(plane)
+  }
   const concreteMap = texture(512, 512, (g, w, h) => {
     g.fillStyle = '#fcfcfc'
     g.fillRect(0, 0, w, h)
@@ -342,8 +382,28 @@ export function createArena(scene) {
   const kit = { box, beam, iron, wire, local, add, dot, shadow, panel, texture, facade, random, pick }
   createHall(kit)
   const wallMesh = flush(true)
-  createTerrace(kit)
+  const atlas = loader.load(jetty)
+  atlas.colorSpace = T.SRGBColorSpace
+  atlas.anisotropy = 8
+  const surface = new T.MeshBasicMaterial({ map: atlas })
+  function patch(tile, x, y, z, w, h, geometry) {
+    const mesh = jettyPatch(surface, tile, geometry)
+    mesh.position.set(x, y, z)
+    mesh.scale.set(w, h, 1)
+    mesh.applyMatrix4(basis)
+    mesh.raycast = () => {}
+    scene.add(mesh)
+    return mesh
+  }
+  createArcade(kit)
+  const arcade = flush(false)
+  createTerrace({ ...kit, patch })
   const exterior = flush(false)
+  // The island silhouettes make the sphere used for default frustum culling
+  // overlap the whole hall. A tight box avoids drawing the quay behind us.
+  const quayBounds = new T.Box3().setFromObject(exterior)
+  // Keep the original roof fracture pattern independent of dock detailing.
+  seed = 2754528357
   createRoof(kit)
   const roof = flush(false)
   local(0, -1.65)
@@ -556,6 +616,13 @@ export function createArena(scene) {
     scene.remove(m)
   })
   scene.add(shadows)
+  scene.userData.jetty = surface
   const screens = createPanels(scene, Y, face, scale)
-  return { worldMesh: stage, walls: [wallMesh, exterior, roof, stage, bags], ...screens }
+  return {
+    worldMesh: stage,
+    quayBounds,
+    exterior,
+    walls: [wallMesh, arcade, exterior, roof, stage, bags],
+    ...screens,
+  }
 }

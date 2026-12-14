@@ -107,7 +107,7 @@ test('wooden walkways join at corners, support three milestones and stop at the 
   for (const [i, [x, z]] of [
     [4.37, 25],
     [1, 27],
-    [0, 30],
+    [4.37, 35],
   ].entries()) {
     assert.equal(surfaceAt(x, z).surface, 'wood')
     assert.equal(surfaceAt(x, z).checkpoint, i + 1)
@@ -115,16 +115,20 @@ test('wooden walkways join at corners, support three milestones and stop at the 
   close(advance([4.37, 25], -1, 0)[0], 3.37)
   close(advance([2.5, 25], -0.2, 0)[0], 2.5)
   let p = [4.37, 27.5, 0]
-  for (let i = 0; i < 117; i++) p = advance(p, -0.1, 0)
+  for (let i = 0; i < 128; i++) p = advance(p, -0.1, 0)
   assert.ok(p[0] < -7.3)
   close(advance(p, 0, 3)[1], 30.5)
-  close(advance([-6, 30.5], 3, 0)[0], -3)
+  close(advance([-8.36, 32.75], 3, 0)[0], -5.36)
 })
-test('the outdoor board has space on both sides', () => {
-  const z = dial.z
-  assert.ok(advance([0, z - 1], 0, 2)[1] < z)
-  assert.ok(advance([0, z + 1], 0, -2)[1] > z)
-  for (const x of [-2.5, 2.5]) close(advance([x, z - 1], 0, 2)[1], z + 1)
+test('the landing turns toward the table and stops before the moving rail', () => {
+  let p = advance([4.37, 25], 0, 11.9)
+  close(p[1], 36.9)
+  p = advance(p, 10, 0)
+  assert.ok(p[0] > 10 && p[0] < 12)
+  close(advance([9.1, 37], 0, 3)[1], 40)
+  let edge = [14, dial.z]
+  for (let i = 0; i < 40; i++) edge = advance(edge, 0.1, 0)
+  assert.ok(edge[0] > 16 && edge[0] < dial.x)
 })
 test('crate collision includes stacked boxes and the raised base of the loading bay', () => {
   const x = 8.25,

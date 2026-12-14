@@ -226,10 +226,10 @@ test('the two flights, upper gallery and quay are accessible on foot', () => {
   move(1.2, { forward: -1 })
   move(0.2)
   assert.ok(position.z > 27 && position.z < 28)
-  move(0.81, { right: -1 })
+  move(1.73, { forward: -1 })
   move(0.2)
-  move(0.6, { forward: -1 })
-  assert.ok(body.grounded && Math.abs(position.x) < 0.1 && position.z > 30)
+  move(1.05, { right: 1 })
+  assert.ok(body.grounded && position.x > 9 && position.z > 36 && position.z < 38)
 })
 test('the lower storage bay has a solid ceiling', () => {
   const { body, skill, move } = setup(17.7, 2)

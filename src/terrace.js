@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { hall, pierDecks, yard, dial } from './layout.js'
+import { createJetty } from './jetty.js'
+import { hall, yard } from './layout.js'
 import { ivy } from './architecture.js'
 
 const pale = 0xe1c3a2,
@@ -39,7 +40,7 @@ function arch({ add, box }, radius, spring, rise, top, width, depth, color) {
     box(s * (radius + trim / 2), 0.26, 0, trim + 0.19, 0.52, depth + 0.4, 0xc2a589)
   }
 }
-function arcade(kit) {
+export function createArcade(kit) {
   const { box, local, wire, iron, random, shadow } = kit
   const { mouth, wall, gate, quay, radius } = yard
   const { rear } = hall
@@ -128,7 +129,22 @@ function arcade(kit) {
   local()
   box(0, -0.16, (wall + quay) / 2, 14.7, 0.32, quay - wall + 0.12, 0xc49172)
   for (let j = 0; j < 6; j++) box(0, 0.003, wall + j * 0.84, 14.42, 0.006, 0.018, 0x936854)
-  for (const s of [-1, 1]) box(s * 7.28, 4.58, 21.1, 0.48, 9.16, 5.43, clay)
+  box(-7.28, 4.58, 21.1, 0.48, 9.16, 5.43, clay)
+  box(-7.22, -0.73, 21.69, 0.64, 1.51, 5.67, 0x6e5141)
+  local(7.28, 21.12, -pi / 2)
+  arch(kit, 1.72, 2.16, 1.82, 4.76, 5.07, 0.49, clay)
+  box(0, 4.74, 0, 5.12, 0.24, 0.62, pale)
+  for (const side of [-1, 1]) {
+    const x = side * 2.12
+    box(x, 1.64, 0.294, 0.71, 3.24, 0.073, 0x786b52)
+    for (let j = 0; j < 6; j++) box(x + (j - 2.5) * 0.13, 1.73, 0.36, 0.032, 3.37 - j * 0.041, 0.04, 0x709481)
+    for (const y of [0.39, 0.93, 1.48, 2.19, 2.67, 3.16]) box(x, y, 0.366, 0.736, 0.076, 0.063, 0x759482)
+    box(x, 1.65, 0.346, 0.73, 1.633, 0.048, 0x819b80)
+  }
+  for (let i = 0; i < 9; i++) box((i - 4) * 0.385, -0.056, -0.897, 0.365, 0.118, 1.87, 0xac7952)
+  for (const h of [0.37, 0.59, 0.8]) box(0, h, -1.713, 3.46, 0.082, 0.073, metal)
+  for (const x of [-1.61, 0, 1.61]) box(x, 0.41, -1.71, 0.088, 0.82, 0.086, metal)
+  ivy(kit, 1.71, 4.71, 0.571, 2.21)
   local(gate, quay, pi)
   arch(kit, radius, 2.25, 1.92, 4.69, 6.13, 0.54, clay)
   box(7.61, 2.345, 0, 9.1, 4.69, 0.54, clay, null, 0.17)
@@ -169,171 +185,9 @@ function arcade(kit) {
   local()
   for (const x of [1.93, 2.36, 6.38, -4.76]) ivy(kit, x, 4.87, quay - 0.5, 2.6)
   ivy(kit, 1.18, 7.34, wall - 0.43, 1.93)
-  // Only the two facades seen from the dock, terminating at the doors.
-  box(7.99, 4.25, 28.26, 0.48, 8.5, 9.61, clay, null, 0.37)
-  box(7.99, -0.5, 28.26, 0.5, 1.2, 9.61, 0xb39979)
-  box(7.69, 0.68, 28.26, 0.29, 1.36, 9.62, 0xafa18f)
-  for (const z of [26.24, 27.57]) {
-    box(7.66, 3.49, z, 0.15, 2.62, 1.21, pale)
-    box(7.56, 3.49, z, 0.1, 2.3, 0.96, 0xb86a47)
-  }
-  for (const z of [25.36, 28.64]) {
-    local(-8.56, z, pi / 2)
-    arch(kit, 1.29, 2.19, 1.4, 4.81, 3.28, 0.48, 0xb66e44)
-    for (let j = 0; j < 13; j++) {
-      const x = (j - 6) * 0.2,
-        h = 2.3 + Math.sqrt(1.91 - x * x)
-      box(x, h / 2, -0.17, 0.195, h, 0.12, 0x825448)
-    }
-    for (const y of [0.52, 2.44]) box(0, y, -0.051, 2.6, 0.14, 0.12, metal)
-  }
-  local()
-  box(-8.58, 2.31, 23.33, 0.5, 4.62, 0.92, clay)
-  shadow(-7.85, 0, 27.05, 2.4, 5.91)
 }
 
-function docks(kit) {
-  const { box, iron, beam, dot, add, wire, pick, random, local, texture, panel } = kit
-  const finishes = [0xd6a078, 0xca926b, 0xb87954, 0xe8b58c, 0xc68858]
-  const rock = new T.DodecahedronGeometry(1, 0)
-  box(0, -1.33, 29.75, 19.6, 0.19, 12.5, 0x536662)
-  for (let i = 0; i < 50; i++) {
-    const x = (i % 2 ? 1 : -1) * (5.32 + random() * 3.21),
-      z = 27.91 + random() * 10
-    add(rock, x, -1.29, z, 1.65, 0.81 + random() * 0.43, 1.22, pick([0x747344, 0x5b543d, 0x797052]), [
-      0,
-      random() * 3,
-      0,
-    ])
-  }
-  for (const [i, [x, z, w, d]] of pierDecks.entries()) {
-    const n = Math.ceil((i === 1 ? w : d) / 0.42)
-    const run = (i === 1 ? w : d) / n
-    const y = i === 1 ? -0.015 : 0
-    for (let j = 0; j < n; j++) {
-      const off = run * (j + 0.5 - n / 2)
-      box(
-        x + (i === 1 ? off : 0),
-        y - 0.071,
-        z + (i === 1 ? 0 : off),
-        i === 1 ? run - 0.019 : w + 0.12 * random(),
-        0.14,
-        i === 1 ? d : run - 0.019,
-        pick(finishes),
-        [0, (random() - 0.5) * 0.012, 0],
-      )
-    }
-    for (const s of [-1, 1]) {
-      box(x + s * w * 0.41, -0.27, z, 0.24, 0.27, d, 0x834c3a)
-      for (const t of [-1, 1])
-        if (z + t * (d / 2 - 0.1) > yard.quay + 0.45)
-          dot(x + s * (w / 2 - 0.09), -0.33, z + t * (d / 2 - 0.1), 0.173, 2.36, rail)
-    }
-  }
-  for (const s of [-1, 1]) {
-    for (let j = 0; j < 4; j++) {
-      dot(4.26 * s, -0.42, 28.48 + j * 2.56, 0.16, 2.52, rail)
-      if (j !== 3) box(4.26 * s, 0.61, 29.76 + j * 2.56, 0.15, 0.15, 2.63, rail)
-    }
-    for (let j = 0; j < 11; j++)
-      dot(5.78 * s, 0.14 + j * 0.26, 34.23, 0.152, 0.264, j % 2 ? 0xb64033 : 0xffd9a9)
-    wire([5.78 * s, 2.41, 34.23], [4.26 * s, 0.71, 36.13], 0.65)
-    const life = new T.TorusGeometry(0.391, 0.105, 6, 24)
-    add(life, s * 4.14, 0.64, 29.94, 1, 1, 1, 0xf67a38, [0, pi / 2, 0])
-    for (const h of [0.24, 1.04]) box(s * 4.14, h, 29.94, 0.18, 0.192, 0.24, 0xffecd6)
-  }
-  for (const x of [-2, 0, 2]) kit.shadow(x, 0, 32.13, 3.87, 2.56)
-  for (const side of [-1, 1]) {
-    const x = side * 3.4
-    kit.shadow(x, 0, 32.1, 3.38, 3.4)
-    const y = 1.15
-    box(side * 4.05, y, 30.61, 0.17, 1.03, 0.15, metal)
-    box(side * 4.05, y + 0.29, 30.61, 0.23, 0.45, 0.24, 0xffddac)
-    box(side * 4.05, y + 0.55, 30.61, 0.34, 0.09, 0.32, metal)
-  }
-  box(0, 0.918, 32.19, 4.32, 0.14, 1.32, rail)
-  box(-0.61, 1, 32.04, 0.62, 0.015, 0.45, 0xd6bbb3, [0, 0.25, 0])
-  for (let i = 0; i < 8; i++)
-    box(-0.24 + random() * 0.26, 1.013, 31.59 + random() * 0.22, 0.103, 0.053, 0.036, 0xdfae5a, [
-      0,
-      random() * 3,
-      0,
-    ])
-  box(-2.59, 1.38, dial.z + 0.18, 1.33, 2.36, 0.17, metal)
-  box(-2.58, 1.38, dial.z + 0.069, 1.19, 2.18, 0.077, 0xaf9488)
-  for (const x of [1.69, 3.03]) box(x, 1.57, 33.61, 0.085, 3.18, 0.09, metal)
-  iron([3.03, 2.12, 33.61], [2.41, 3.13, 33.61], 0.095, metal)
-  box(2.35, 3.11, 33.59, 1.61, 0.13, 0.18, metal)
-  const repeat = texture(256, 256, (g) => {
-    g.fillStyle = '#473635'
-    g.fillRect(0, 0, 256, 256)
-    for (let j = 1; j < 6; j++) {
-      g.strokeStyle = '#a58b76'
-      g.lineWidth = 4
-      g.beginPath()
-      g.arc(128, 128, j * 23, 0, pi * 2)
-      g.stroke()
-    }
-  })
-  local(1.35, dial.z - 0.31, pi)
-  box(0, 1.57, 0, 1.02, 1.02, 0.1, metal)
-  panel(repeat, 0, 1.57, 0.06, 1, 1, false, true)
-  local()
-  for (const x of [-1.94, 0, 1.94]) box(x, 0.46, 32.19, 0.16, 0.95, 0.92, metal)
-  for (let i = 0; i < 7; i++) box(-1.64 + 0.51 * i, 0.342, 32.16, 0.48, 0.684, 0.69, 0x94734d)
-  // Fold a cloth mesh over the left end of the table.
-  const cloth = new T.PlaneGeometry(2.06, 2.6, 18, 22)
-  const pos = cloth.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i),
-      t = pos.getY(i) + 1.3
-    pos.setXYZ(
-      i,
-      x,
-      1.069 - Math.max(0, t - 1.34) * 0.786 + 0.027 * Math.sin(x * 8 + t),
-      0.74 - Math.min(t, 1.4) - 0.42 * Math.max(0, t - 1.4) + 0.061 * Math.sin(x * 7 + t),
-    )
-  }
-  cloth.computeVertexNormals()
-  add(cloth, 1.11, 0, 32.16, 1, 1, 1, 0x718753)
-  const plate = texture(288, 832, (g) => {
-    g.fillStyle = '#ae8978'
-    g.fillRect(0, 0, 288, 832)
-    g.font = '30px sans-serif'
-    g.fillStyle = g.strokeStyle = '#fff3de'
-    for (const [j, t] of ['5 米', '10 米', '20 米', '30 米', '50 米', '清除', '机器人'].entries()) {
-      g.strokeRect(24, 34 + j * 111, 71, 71)
-      g.fillText(t, 133, 83 + j * 111)
-    }
-  })
-  local(2.36, 33.57, pi)
-  box(0, 1.51, 0, 1.12, 3, 0.13, metal)
-  panel(plate, 0, 1.51, 0.08, 0.97, 2.89, false, true)
-  local()
-  const target = new T.CylinderGeometry(1, 1, 0.12, 24)
-  function suspended(x, y, z) {
-    box(x, y, z, 1.31, 1.29, 0.18, metal)
-    add(target, x, y, z - 0.113, 0.622, 1, 0.622, 0x97857c, [pi / 2, 0, 0])
-    add(target, x, y, z - 0.142, 0.421, 1, 0.421, 0x534845, [pi / 2, 0, 0])
-    beam([x, y + 0.5, z], [x, y + 1.18, z], 0.055, metal)
-    box(x, y + 1.08, z, 0.65, 0.31, 0.476, 0x826445)
-    for (const s of [-1, 1])
-      iron([x + s * 0.22, y + 1, z], [x + s * 1.18, y + 1.54, z - 0.03], 0.091, 0xbba06b)
-  }
-  for (const s of [-1, 1]) suspended(s * 6.43, 3.08, dial.z + 3.37)
-  for (let j = 0; j < 29; j++) {
-    const x = (random() - 0.5) * 95,
-      z = 44 + random() * 33,
-      k = 0.21 + random() ** 4 * 2.67
-    add(rock, x, random() * 21 - 10, z, k, k * 0.69, k * 0.8, z > 60 ? 0x97a1bf : 0x686580, [
-      random(),
-      random(),
-      random(),
-    ])
-  }
-}
 export function createTerrace(kit) {
-  arcade(kit)
-  docks(kit)
+  createJetty(kit, arch)
   kit.local()
 }

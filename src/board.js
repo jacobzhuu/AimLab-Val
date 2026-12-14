@@ -1,188 +1,325 @@
 import * as T from 'three'
-import { crates, dial as location, yard } from './layout.js'
+import { bench, crates, dial, floaters, selector, yard } from './layout.js'
+import { aerialModels, carrierModel } from './outdoorTargets.js'
 
-const width = 1024,
-  height = 768,
-  radius = 294
-const faceWidth = location.width,
-  faceHeight = (faceWidth * height) / width
-const { z, y } = location
-const maxMarks = 20
-const cyan = '#7af3df',
-  cream = '#fff0cd',
-  coral = '#ff9e54'
+export const distances = [5, 10, 20, 30, 50]
 const tau = Math.PI * 2
-
-function label(g, text, x, y, size, color, max) {
-  g.font = '700 ' + size + 'px Rajdhani, "PingFang SC", "Microsoft YaHei", sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillStyle = color
-  g.fillText(String(text), x, y, max)
-}
-
-function circle(g, x, y, r, fill, outline, weight = 2) {
+const cream = '#fff1e4',
+  cyan = '#c0fff5'
+function circle(g, x, y, r, fill, stroke, width = 2) {
   g.beginPath()
   g.arc(x, y, r, 0, tau)
   if (fill) {
     g.fillStyle = fill
     g.fill()
   }
-  if (outline) {
-    g.strokeStyle = outline
-    g.lineWidth = weight
+  if (stroke) {
+    g.strokeStyle = stroke
+    g.lineWidth = width
     g.stroke()
   }
 }
-
-// Bake the enamel, engraved ticks and ten concentric scoring zones only once.
-function dial() {
+function screen(parent, x, y, z, w, h, pixels, transparent = false) {
   const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const g = canvas.getContext('2d')
-  g.fillStyle = '#4d4240'
-  g.fillRect(0, 0, width, height)
-  g.fillStyle = '#534742'
-  g.fillRect(12, 12, width - 24, height - 24)
-  g.translate(width / 2, height / 2)
-  circle(g, 0, 0, radius + 83, '#90796d', '#302625', 8)
-  circle(g, 0, 0, radius + 32, '#927b6c', '#c87648', 12)
-  for (const ring of [2, 4.6, 7.4]) circle(g, 0, 0, (radius * ring) / 10, null, '#c77f53', 12)
-  for (const s of [-1, 1])
-    for (const t of [-1, 1]) {
-      g.fillStyle = '#3d3330'
-      g.fillRect(418 * s - 76, 303 * t - 69, 152, 138)
-      circle(g, 418 * s, 303 * t, 12, '#b4a698')
-    }
-  return canvas
-}
-
-function mount(hall) {
-  // One batched frame includes both uprights, feet, housing and corner caps.
-  const frame = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), 9)
-  const matrix = new T.Matrix4()
-  let i = 0
-  function part(x, h, d, w, size, depth, color) {
-    matrix.makeScale(w, size, depth).setPosition(x, h, d)
-    frame.setMatrixAt(i, matrix)
-    frame.setColorAt(i++, new T.Color(color))
-  }
-  part(0, y, z + 0.108, 3.76, 2.85, 0.208, 0x34444b)
-  for (const sign of [-1, 1]) {
-    part(sign * 1.43, 0.145, z + 0.096, 0.15, 0.29, 0.16, 0x34444b)
-    part(sign * 1.43, 0.055, z + 0.096, 0.56, 0.11, 0.29, 0x596363)
-    for (const edge of [-1, 1]) part(sign * 1.74, y + edge * 1.405, z + 0.088, 0.28, 0.057, 0.2, 0xf4ac51)
-  }
-  frame.receiveShadow = frame.castShadow = true
-  hall.add(frame)
-
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
+  canvas.width = pixels
+  canvas.height = Math.round((pixels * h) / w)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
-  const face = new T.Mesh(
-    new T.PlaneGeometry(faceWidth, faceHeight),
-    new T.MeshBasicMaterial({ map, toneMapped: false }),
-  )
-  face.position.set(0, y, z)
-  face.rotation.y = Math.PI
-  hall.add(face)
-  return { map, g: canvas.getContext('2d') }
+  const material = new T.MeshBasicMaterial({ map, transparent, depthWrite: !transparent })
+  const mesh = new T.Mesh(new T.PlaneGeometry(w, h), material)
+  mesh.position.set(x, y, z)
+  mesh.rotation.y = -Math.PI / 2
+  parent.add(mesh)
+  const g = canvas.getContext('2d')
+  function paint(draw) {
+    draw(g, canvas.width, canvas.height)
+    map.needsUpdate = true
+  }
+  return { mesh, paint }
+}
+
+function controls(g, w, h, distance, enabled) {
+  const grad = g.createLinearGradient(0, 0, w, h)
+  grad.addColorStop(0, '#b39286')
+  grad.addColorStop(0.52, '#ccab9a')
+  grad.addColorStop(1, '#b7978a')
+  g.fillStyle = grad
+  g.fillRect(0, 0, w, h)
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = i % 2 ? '#7e5e5311' : '#fff5dc12'
+    g.fillRect((i * 73) % w, (i * 157) % h, 3 + (i % 9), 1 + (i % 4))
+  }
+  const items = [...distances.map((n) => n + '米'), '清除', '机器人']
+  g.textBaseline = 'middle'
+  g.font = '36px "Microsoft YaHei",sans-serif'
+  for (const [j, label] of items.entries()) {
+    const y = h * (0.5 + (j - 3) * 0.136),
+      x = 93
+    g.fillStyle = cream
+    g.fillText(label, 167, y)
+    for (const s of [-1, 1])
+      for (const t of [-1, 1]) {
+        g.fillRect(x + 49 * s, y + 49 * t, -30 * s, 3 * t)
+        g.fillRect(x + 49 * s, y + 49 * t, 3 * s, -30 * t)
+      }
+    if (j === 6 ? enabled : distances[j] === distance) {
+      circle(g, x, y, 34, '#9deee733', cyan, 5)
+      circle(g, x, y, 8, cream)
+      g.fillStyle = cyan
+      g.fillRect(x - 2, y - 47, 4, 94)
+      g.fillRect(x - 47, y - 2, 94, 4)
+    }
+  }
+}
+function groupStats(marks, count, total) {
+  let mx = 0,
+    my = 0
+  for (const p of marks) {
+    mx += p.u / marks.length
+    my += p.v / marks.length
+  }
+  let variance = 0
+  for (const p of marks) variance += ((p.u - mx) ** 2 + (p.v - my) ** 2) / marks.length
+  return {
+    points: marks.at(-1)?.points || 0,
+    count,
+    total,
+    mean: count ? total / count : 0,
+    spread: Math.round(100 * Math.sqrt(variance)),
+  }
+}
+function spots(g, marks, scale, r) {
+  for (const { u, v } of marks) {
+    circle(g, 256 + scale * u, 256 - scale * v, r, '#6b4838', '#ffba4d', r * 0.55)
+    circle(g, 256 + scale * u, 256 - scale * v, r * 0.45, '#ffe697')
+  }
+}
+
+function fragments(hall) {
+  const batch = new T.InstancedMesh(new T.OctahedronGeometry(), new T.MeshBasicMaterial({ fog: false }), 25)
+  batch.frustumCulled = false
+  batch.visible = false
+  hall.add(batch)
+  const scratch = new T.Object3D(),
+    center = new T.Vector3()
+  let time = 0,
+    size = 0
+  for (let i = 0; i < batch.count; i++)
+    batch.setColorAt(i, new T.Color([0xff855e, 0xff4040, 0xffe17f, 0xffeee8, 0x512d30][i % 5]))
+  function start(target) {
+    center.copy(target.group.position)
+    size = target.width
+    time = 0
+    batch.visible = true
+    update(0)
+  }
+  function update(dt) {
+    if (!batch.visible) return
+    time += dt
+    if (time > 0.42) {
+      batch.visible = false
+      return
+    }
+    for (let j = 0; j < batch.count; j++) {
+      const a = j * 2.4,
+        s = ((j % 6) + 2) * time * size * 0.56
+      scratch.position.copy(center)
+      scratch.position.x += s * Math.cos(a)
+      scratch.position.y += s * Math.sin(a) + time * 1.9 - 5 * time * time
+      scratch.position.z += s * Math.cos(j * 4)
+      scratch.rotation.set(a, time * 23 + a, 2 * a)
+      const w = size * (1 - time / 0.43) * 0.032
+      scratch.scale.set(w, w * (1 + (j % 5)), w)
+      scratch.updateMatrix()
+      batch.setMatrixAt(j, scratch.matrix)
+    }
+    batch.instanceMatrix.needsUpdate = true
+  }
+  return {
+    start,
+    update,
+    clear: () => {
+      batch.visible = false
+    },
+  }
 }
 
 export function createBoard(hall) {
-  const { map, g } = mount(hall)
-  const base = dial()
+  const root = new T.Group()
+  hall.add(root)
+  const art = hall.userData.jetty || new T.MeshBasicMaterial()
+  const { group, bot, face } = carrierModel(root, art)
+  const aircraft = aerialModels(root, art)
+  const fx = fragments(root)
+  const panel = screen(root, selector.x, selector.y, selector.z, selector.w, selector.h, 352)
+  const history = screen(root, 15.88, 1.88, 36.38, 1.04, 1.04, 512)
+  const impacts = screen(group, 0, 0, 0.009, 2 * dial.radius, 2 * dial.radius, 512, true)
+  impacts.mesh.rotation.y = 0
+  const label = screen(group, 2.66, 1.84, 0.24, 2.4, 1.8, 384, true)
+  label.mesh.rotation.y = 0
   const marks = []
-  let total = 0,
-    count = 0
-
+  let distance = 5,
+    count = 0,
+    total = 0,
+    damage = 0,
+    combo = 0,
+    timeout = 0
+  const refresh = () => panel.paint((g, w, h) => controls(g, w, h, distance, bot.group.visible))
   function repaint() {
-    g.drawImage(base, 0, 0)
-    let mx = 0,
-      my = 0
-    for (const p of marks) {
-      mx += p.x / marks.length
-      my += p.y / marks.length
-    }
-    let variance = 0
-    for (const p of marks) {
-      variance += ((p.x - mx) ** 2 + (p.y - my) ** 2) / marks.length
-      const last = p === marks.at(-1)
-      circle(g, p.x + width / 2, p.y + height / 2, last ? 10 : 7, last ? '#ff496f' : '#10192b', '#ffffff', 3)
-    }
-    // RMS separation from the group's centre, expressed as a percentage of dial radius.
-    const spread = Math.round((100 * Math.sqrt(variance)) / radius)
-    const mean = count ? total / count : 0
-    const points = marks.at(-1)?.points || 0
-    function cell(x, top, title, value, color) {
-      label(g, title, x, top + 41, 40, '#a6cccd', 164)
-      label(g, value, x, top + 127, 106, color, 168)
-    }
-    if (count) {
-      cell(112, 170, '本次', points || '—', coral)
-      cell(112, 406, '总分', total, cream)
-      cell(912, 170, '均分', count ? mean.toFixed(1) : '—', cyan)
-      cell(912, 406, '散布', marks.length > 1 ? spread + '%' : '—', cyan)
-      label(g, count + ' 次', 512, 723, 38, cream, 244)
-    }
-    map.needsUpdate = true
-    return { points, total, count, mean, spread }
+    history.paint((g) => {
+      g.fillStyle = '#574644'
+      g.fillRect(0, 0, 512, 512)
+      g.fillStyle = '#41302f'
+      g.fillRect(14, 14, 484, 484)
+      for (const [r, t] of [
+        [228, 10],
+        [174, 23],
+        [109, 30],
+      ])
+        circle(g, 256, 256, r, null, '#725f59', t)
+      circle(g, 256, 256, 55, '#776158')
+      g.fillStyle = '#735e55'
+      g.fillRect(252, 16, 8, 480)
+      g.fillRect(16, 252, 480, 8)
+      spots(g, marks, 231, 9)
+    })
+    impacts.mesh.visible = marks.length > 0
+    if (marks.length)
+      impacts.paint((g) => {
+        g.clearRect(0, 0, 512, 512)
+        spots(g, marks, 256, 4)
+      })
   }
+  function reset() {
+    total = count = marks.length = combo = damage = timeout = 0
+    label.mesh.visible = false
+    repaint()
+  }
+  function select(row) {
+    if (row === 5) reset()
+    else if (row === 6) {
+      bot.group.visible = !bot.group.visible
+      timeout = damage = combo = 0
+      label.mesh.visible = false
+    } else if (distances[row]) distance = distances[row]
+    refresh()
+    return { kind: 'control', distance, robot: bot.group.visible }
+  }
+  function restart() {
+    distance = 5
+    bot.group.visible = false
+    group.position.x = dial.x
+    for (const a of aircraft) {
+      a.delay = 0
+      a.group.visible = true
+    }
+    fx.clear()
+    reset()
+    refresh()
+  }
+  restart()
 
-  const ray = new T.Raycaster()
-  const origin = new T.Vector3(),
-    contact = new T.Vector3(),
+  const ray = new T.Raycaster(),
+    ndc = new T.Vector2()
+  const local = new T.Matrix4(),
+    origin = new T.Vector3(),
     block = new T.Vector3()
-  const ndc = new T.Vector2(),
-    local = new T.Matrix4()
-  const blockers = crates
-    .filter(([, pz]) => pz > yard.wall)
-    .map(
-      ([x, pz, w, h]) =>
-        new T.Box3(
-          new T.Vector3(x - w / 2, 0, pz - w * 0.42 - 0.11),
-          new T.Vector3(x + w / 2, h, pz + w * 0.42 + 0.11),
-        ),
-    )
+  const blockers = [
+    bench,
+    ...crates.filter(([, z]) => z > yard.quay).map(([x, z, w, h]) => [x, z, w, w * 0.84 + 0.2, h]),
+  ].map(
+    ([x, z, w, d, h]) =>
+      new T.Box3(new T.Vector3(x - w / 2, 0, z - d / 2), new T.Vector3(x + w / 2, h, z + d / 2)),
+  )
   function inYard(camera) {
     if (!hall.visible) return false
     hall.updateWorldMatrix(true, false)
     camera.updateWorldMatrix(true, false)
     local.copy(hall.matrixWorld).invert()
     origin.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(local)
-    return origin.z > yard.quay && origin.z < z && Math.abs(origin.x) <= yard.half
+    return origin.x < dial.x && origin.z > yard.quay - 0.3 && origin.z < yard.back + 0.5
   }
   function near(camera) {
-    return inYard(camera) && Math.hypot(origin.x, origin.y - y, origin.z - z) <= 4.5
+    return (
+      inYard(camera) && Math.hypot(origin.x - selector.x, origin.y - selector.y, origin.z - selector.z) < 6.85
+    )
   }
   function hit(camera, dx = 0, dy = 0) {
     if (!inYard(camera)) return null
+    root.updateWorldMatrix(false, true)
     ray.setFromCamera(ndc.set(dx, dy), camera)
+    const hits = []
+    ray.intersectObjects([panel.mesh, face, history.mesh], false, hits)
+    if (bot.group.visible) ray.intersectObjects(bot.hitboxes, false, hits)
+    for (const a of aircraft) if (!a.delay) ray.intersectObject(a.group, true, hits)
+    const first = hits[0]
+    if (!first || first.object === history.mesh) return null
     const line = ray.ray.applyMatrix4(local)
-    if (line.direction.z <= 0) return null
-    line.at((z - origin.z) / line.direction.z, contact)
-    const px = (-contact.x * width) / faceWidth
-    const py = ((y - contact.y) * height) / faceHeight
-    const r = Math.hypot(px, py)
-    if (r > radius) return null
-    for (const box of blockers) {
-      if (line.intersectBox(box, block) && block.z < z) return null
+    for (const b of blockers) {
+      if (line.intersectBox(b, block) && block.distanceTo(origin) < first.distance) return null
     }
-    const points = Math.max(1, 10 - Math.floor((10 * r) / radius))
-    marks.push({ x: px, y: py, points })
-    if (marks.length > maxMarks) marks.shift()
-    total += points
-    count++
-    return repaint()
+    if (first.object === panel.mesh) {
+      const row = Math.round(3 + (0.5 - first.uv.y) / 0.136)
+      return select(row)
+    }
+    if (first.object === face) {
+      // Score in metres, independent of the texture atlas sub-rectangle.
+      const point = face.worldToLocal(first.point)
+      const u = point.x / dial.radius,
+        v = point.y / dial.radius
+      const points = Math.max(1, 10 - Math.floor(10 * Math.hypot(u, v)))
+      marks.push({ u, v, points })
+      if (marks.length > 20) marks.shift()
+      total += points
+      count++
+      repaint()
+      return groupStats(marks, count, total)
+    }
+    const a = aircraft.find((p) => first.object.parent === p.group)
+    if (a) {
+      a.group.visible = false
+      a.delay = 2.5
+      fx.start(a)
+      return { kind: aircraft.indexOf(a) < floaters.length ? 'floating' : 'drone' }
+    }
+    const zone = first.object.userData.zone
+    damage += zone === 'head' ? 160 : zone === 'body' ? 40 : 34
+    combo++
+    timeout = 2
+    label.mesh.visible = true
+    label.paint((g, w, h) => {
+      g.clearRect(0, 0, w, h)
+      g.textAlign = 'center'
+      g.fillStyle = '#ffffff'
+      g.shadowColor = '#43333338'
+      g.shadowBlur = 5
+      g.font = '122px sans-serif'
+      g.fillText(String(damage), w / 2, 109)
+      g.font = '102px sans-serif'
+      g.fillText('(' + combo + ')', w / 2, 252)
+    })
+    return { kind: 'robot', zone, damage, combo }
   }
-  function reset() {
-    total = count = marks.length = 0
-    repaint()
+  function update(dt, clock) {
+    const gap = dial.x + distance - 5 - group.position.x
+    group.position.x += T.MathUtils.clamp(gap, -dt * 24, dt * 24)
+    if (timeout > 0) {
+      timeout = Math.max(0, timeout - dt)
+      if (!timeout) {
+        label.mesh.visible = false
+        damage = combo = 0
+      }
+    }
+    if (bot.group.visible) bot.update(dt, clock, 0, 1, Math.max(0, (timeout - 1.76) / 0.24))
+    for (const [j, a] of aircraft.entries()) {
+      if (a.delay > 0) {
+        a.delay = Math.max(0, a.delay - dt)
+        a.group.visible = !a.delay
+      }
+      a.group.position.y = a.y + 0.06 * Math.sin(clock * 1.8 + j * 3.7)
+    }
+    fx.update(dt)
   }
-  reset()
-  return { hit, near, reset }
+  return { hit, near, reset, restart, update }
 }

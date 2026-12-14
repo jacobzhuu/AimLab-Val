@@ -55,6 +55,22 @@ export function createScene(canvas) {
   cyan.position.set(0, 1.5, 9.23)
   hall.add(ambient, cyan)
   const arena = createArena(hall)
+  const quayView = new T.Frustum()
+  const clip = new T.Matrix4()
+  scene.onBeforeRender = (renderer, scene, camera) => {
+    if (!hall.visible) return
+    // Check the most rearward of the four view rays as well. A tilted
+    // near plane alone can overlap the top of a roof behind the camera.
+    const m = camera.matrixWorld.elements
+    const p = camera.projectionMatrix.elements
+    if (m[14] < arena.quayBounds.min.z && Math.abs(m[2] / p[0]) + Math.abs(m[6] / p[5]) <= m[10]) {
+      arena.exterior.visible = false
+      return
+    }
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    quayView.setFromProjectionMatrix(clip)
+    arena.exterior.visible = quayView.intersectsBox(arena.quayBounds)
+  }
   let customMap,
     customProp = {}
   function replace(role, model) {

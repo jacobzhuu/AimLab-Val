@@ -1,5 +1,16 @@
 import { MathUtils as math } from 'three'
-import { crates, pierDecks, stairs as a, yard, loft, loading, hall, dial, divider } from './layout.js'
+import {
+  crates,
+  pierDecks,
+  stairs as a,
+  yard,
+  loft,
+  loading,
+  hall,
+  selector,
+  bench,
+  divider,
+} from './layout.js'
 
 // Hall and world axes coincide. Imported maps use the fallback bounds.
 export const hallYaw = 0,
@@ -29,10 +40,10 @@ for (const [x, z, n] of [
   [16.65, -7.52, 1],
 ])
   deck(x, z, 0.86, 0.86, 1.19 * n)
-deck(0, 32.19, 4.32, 1.32, 0.99)
-block(2.36 - 0.56, 2.36 + 0.56, 33.49, 33.65)
-block(-10, -8.26, 23.5, 31)
-block(-dial.width / 2, dial.width / 2, dial.z, dial.z + 0.3)
+deck(...bench)
+block(selector.x - 0.08, selector.x + 0.14, 33.83, selector.z + 0.55)
+block(15.76, 16.13, 35.87, 36.98, 1.31, 2.48)
+block(-11, -10.22, 23.5, 36.8)
 for (const x of [-20.57, -hall.pier, 0, hall.pier]) block(x - 0.63, x + 0.63, hall.back, hall.back + 1.185)
 
 for (const sign of [-1, 1]) {
@@ -143,7 +154,7 @@ export function surfaceAt(x, z) {
     return {
       surface: wood ? 'wood' : 'stone',
       outdoor: true,
-      checkpoint: wood ? (z < 26.16 ? 1 : z < 29 ? 2 : 3) : undefined,
+      checkpoint: wood ? (z < 26.16 ? 1 : z < 32.6 ? 2 : 3) : undefined,
     }
   }
   const wood =

@@ -1,4 +1,16 @@
-import { crates, pierDecks, stairs, yard, hall, loft, loading, dial, divider } from './layout.js'
+import {
+  crates,
+  pierDecks,
+  stairs,
+  yard,
+  hall,
+  loft,
+  loading,
+  dial,
+  divider,
+  bench,
+  floaters,
+} from './layout.js'
 import { hallX, hallYaw, hallZ } from './walk.js'
 
 const size = 1024
@@ -31,8 +43,8 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.fillStyle = ink
   g.fillRect(0, 0, size, size)
-  const scale = customMap ? 29 : 19.5
-  g.setTransform(scale, 0, 0, scale, size / 2, customMap ? 324 : 253)
+  const scale = customMap ? 29 : 18
+  g.setTransform(scale, 0, 0, scale, size / 2, customMap ? 324 : 229)
   g.lineJoin = 'round'
   g.lineCap = 'round'
   g.textBaseline = 'middle'
@@ -126,7 +138,8 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
     )
     for (const [x, z, w, d] of pierDecks) box(x, z, w, d, '#31585d', '#75afaa')
     box(gate, quay, 2 * radius, 0.36, '#31585d')
-    box(0, 32.19, 4.32, 1.32, '#526e7c')
+    box(...bench.slice(0, 4), '#526e7c')
+    for (const [x, , z, w] of floaters) circle(x, z, Math.max(0.24, w * 0.21), amber)
     box(
       (west + loading.lip) / 2,
       (back + loading.ramp) / 2,
@@ -181,7 +194,7 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
     label('二楼', 18.44, 1.36, white, 1.1)
     label('拱廊', 0, 16.5, muted, 1.18)
     label('庭院', 0, 21.12)
-    label('码头', 0, 29.62, white, 1.17)
+    label('码头', 6.6, 36.4, white, 1.17)
     circle(dial.x, dial.z, 0.81, ink, amber, 0.14)
     circle(dial.x, dial.z, 0.45, amber)
     circle(dial.x, dial.z, 0.17, ink)

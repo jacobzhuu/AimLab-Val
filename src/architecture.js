@@ -368,7 +368,8 @@ export function createHall(kit) {
   beam([8.9, 0.57, -10.38], [12.74, 0.57, -10.38], 0.041, strap)
   for (const y of [7.25, 7.74, 8.19]) box(7.91, y, -10.34, 2.35, 0.21, 0.49, steel, null, 0.39)
   for (const [x, z, w, h, upper, base = 0] of crates) {
-    const paint = z > 25 ? 0xd5a77d : x < -17 || z > 9 ? 0x977d5f : x > 15 ? 0x9b8069 : 0xaf9880
+    if (z > 25) continue // The two dock crates have distinct frames and cloth.
+    const paint = x < -17 || z > 9 ? 0x977d5f : x > 15 ? 0x9b8069 : 0xaf9880
     crate(kit, x, z, w, h, base, paint)
     if (upper) crate(kit, x, z, w * 0.79, upper, h + base, paint)
   }
@@ -466,6 +467,49 @@ export function createRoof(kit) {
       }
     }
   }
+  // Broken roof over the rear vault, seen from below during the ascent.
+  // Each hanging patch is carried by its own torn purlin. Keep the front
+  // truss and the opening above the score screen untouched.
+  for (const [z, edge, end, slope] of [
+    [5.72, -0.55, 3.46, -0.081],
+    [8.64, -0.35, 2.42, -0.147],
+    [10.52, -0.6, 4.37, -0.048],
+    [11.85, -0.1, 6.2, 0.054],
+  ]) {
+    const y = 11.22
+    const pitch = Math.atan(slope)
+    const length = end - edge
+    box((edge + end) / 2, y + (length * slope) / 2, z, length, 0.42, 0.38, timber, [0, 0, pitch])
+    for (let j = -2; j <= 2; j++) {
+      const width = length - (0.3 + 0.47 * Math.cos(z * 7 + j * 4))
+      box(
+        edge + width / 2,
+        y + 0.312 + (width * slope) / 2,
+        z + 0.337 * j,
+        width,
+        0.185,
+        0.329,
+        boards[j + 2],
+        [0, 0, pitch],
+      )
+      add(
+        splinter,
+        edge + width,
+        y + 0.322 + width * slope,
+        z + 0.337 * j,
+        0.093,
+        0.45,
+        0.099,
+        boards[j + 2],
+        [0, 0, -pi / 2 + pitch],
+      )
+    }
+    box(end - 0.357, y + length * slope - 0.025, z, 0.18, 0.463, 0.411, strap, [0, 0, pitch])
+  }
+  iron([-0.36, 10.9, 10.56], [3.68, 9.1, 10.41], 0.34, oak)
+  iron([3.68, 9.1, 10.41], [6.21, 10.74, 11.86], 0.37, timber)
+  box(3.68, 9.1, 10.41, 0.55, 0.64, 0.47, strap, [0, 0.08, 0.22])
+  for (const d of [-0.15, 0.15]) add(plate, 3.69, 9.1 + d, 10.666, 1, 1, 1, steel, [pi / 2, 0, 0])
   // Closely spaced cross-joists below the remaining sheathing.
   for (let j = 0; j < 11; j++) {
     const z = -9.78 + j * 2.18

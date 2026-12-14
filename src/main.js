@@ -336,7 +336,7 @@ async function boot() {
     windowed = false
     panel = ''
     checkpoint = 0
-    board.reset()
+    board.restart()
     reset(freeMode(), { reposition: true })
   }
   function settingsChanged(key) {
@@ -1143,7 +1143,7 @@ async function boot() {
       if (ring) {
         s.hits++
         sound.play('hit')
-        hud.ring(ring)
+        if (!ring.kind) hud.ring(ring)
       } else {
         feedback(result, hit, storm ? 'storm' : undefined, motion.volleySide * mirror())
         if (result.down) down = true
@@ -1575,6 +1575,7 @@ async function boot() {
     $('brackets').style.opacity = scoped
     $('crosshair').style.opacity = 1 - scoped
     view.refresh(report || s, settings, phase)
+    if (!hud.imported.map) board.update(sim, clock)
     view.render(sim, clock, motion)
     motion.stride = 0
   }
