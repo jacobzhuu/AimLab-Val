@@ -26,10 +26,11 @@ const views = [
 async function loadPaint({ url, box: [x, y, w, h], path }, texture) {
   const image = new Image()
   image.src = url
-  await image.decode()
+  // First render can precede decoding. WebGL allocates immutable storage at the first upload.
   const canvas = texture.image
   canvas.width = w
   canvas.height = h
+  await image.decode()
   const ctx = canvas.getContext('2d')
   ctx.translate(-x, -y)
   ctx.clip(new Path2D(path))
