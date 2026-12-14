@@ -91,9 +91,11 @@ const save = (key, value) => {
     /* Private browsing may disable storage. */
   }
 }
-const settings = restoreSettings(read('settings', {}))
-const canvas = $('world')
 const windows = isWindows()
+const windowsLauncher = windows && location.hash === '#raw'
+// Only seed an empty launcher profile. Saved input preferences win.
+const settings = restoreSettings(read('settings', windowsLauncher ? { rawMouse: 1 } : {}))
+const canvas = $('world')
 
 async function boot() {
   await Promise.all([
@@ -101,7 +103,7 @@ async function boot() {
     document.fonts.load('700 20px Rajdhani'),
     document.fonts.load('400 20px "Rajdhani Light"'),
   ])
-  const view = createScene(canvas)
+  const view = createScene(canvas, windowsLauncher)
   const { camera, scene } = view
   const sound = createSound()
   const hud = createHUD(settings)

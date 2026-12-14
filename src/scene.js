@@ -10,13 +10,16 @@ import { stowDuration } from './equipMotion.js'
 import { createViewmodel } from './viewmodel.js'
 import { hallDepth, isWindows } from './windows.js'
 
-export function createScene(canvas) {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false,
-    powerPreference: 'high-performance',
-  })
+export function createScene(canvas, lowLatency = false) {
+  const attributes = { antialias: true, alpha: false, powerPreference: 'high-performance' }
+  // Three creates an alpha-enabled context internally. The Windows launcher
+  // requests an opaque, low-latency drawing buffer for the solid background.
+  // A null context lets Three retry with its usual options.
+  const context = lowLatency
+    ? canvas.getContext('webgl2', { ...attributes, desynchronized: true })
+    : null
+  const renderer = new T.WebGLRenderer({ canvas, context, ...attributes })
+  const direct = context?.getContextAttributes()?.desynchronized
   renderer.autoClear = false
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
@@ -137,6 +140,8 @@ export function createScene(canvas) {
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
     renderer.render(hands, handsCamera)
+    // Submit both passes together without waiting for the GPU to finish.
+    if (direct) context.flush()
   }
   function preview(canvases) {
     return renderCatalog(canvases, customProp, renderModels)
