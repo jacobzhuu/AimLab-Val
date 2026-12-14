@@ -7,11 +7,11 @@
 <canvas id="contact" width="1600" height="900"></canvas>
 <output>渲染中</output>
 <script type="module">
-import {createScene} from '../src/scene.js'
-import {createField} from '../src/field.js'
-import {defaults,session} from '../src/training.js'
-import {createTrack,advanceTrack,startTrack,projectTrack} from '../src/actionTrack.js'
-import {projectEquip} from '../src/equipMotion.js'
+import {createScene} from '../../src/scene.js'
+import {createField} from '../../src/field.js'
+import {defaults,session} from '../../src/training.js'
+import {createTrack,advanceTrack,startTrack,projectTrack} from '../../src/actionTrack.js'
+import {projectEquip} from '../../src/equipMotion.js'
 
 const status=document.querySelector('output')
 const contact=document.querySelector('#contact').getContext('2d')
@@ -27,7 +27,7 @@ async function save(frame, canvas=source){
   status.textContent='截图 '+frame
 }
 try{
- if(!endpoint.startsWith('/render-')) throw new Error('请从 node audit/render.mjs 启动')
+ if(!endpoint.startsWith('/render-')) throw new Error('请从 node scripts/audit/render.mjs 启动')
  const view=createScene(source),{scene,camera}=view
  await view.artReady
  view.resize(0)

@@ -2,15 +2,15 @@
 
 ## V17 八图对照
 
-运行 `node audit/render.mjs --looks`。用支持 WebGL 2 的浏览器打开打印出的本机网址一次。页面完成 30 帧采样后，复制命令行中输出的临时目录路径并按 Ctrl+C 停止服务。采样包含 1600 × 900 的手持、检视、居中视图、18 帧切出序列与 4 张原生比例菜单图。旧版没有斜视图，旧侧视图用于两个视角的对照。
+运行 `node scripts/audit/render.mjs --looks`。用支持 WebGL 2 的浏览器打开打印出的本机网址一次。页面完成 30 帧采样后，复制命令行中输出的临时目录路径并按 Ctrl+C 停止服务。采样包含 1600 × 900 的手持、检视、居中视图、18 帧切出序列与 4 张原生比例菜单图。旧版没有斜视图，旧侧视图用于两个视角的对照。
 
-将两个版本的截图目录分别设为 BEFORE 和 AFTER，运行 `node audit/appearance.mjs "$BEFORE" "$AFTER" 117`。脚本读取 `../media/外观参考/` 中的八张上传图，将图片和实机截图嵌入 `../media/外观对照.html`。117 对应 60 Hz 下切出后第 17 个时间步，选取依据为双刃位置，原图没有附带时间戳。
+将两个版本的截图目录分别设为 BEFORE 和 AFTER，运行 `node scripts/audit/appearance.mjs "$BEFORE" "$AFTER" 117`。脚本读取 `../media/参考素材/外观参考/` 中的八张上传图，将图片和实机截图嵌入 `../media/外观对照.html`。117 对应 60 Hz 下切出后第 17 个时间步，选取依据为双刃位置，原图没有附带时间戳。
 
 ## V16 材质截图
 
-打开 `../media/材质对照.html`，选择待机、检视或翻面，放大检查同阶段的表面细节。五组图左侧取自 `../media/Riot-References/` 中的两段演示，中间取自 V14 预览，右侧是当前游戏的离屏渲染。V15 沿用了 V14 这两套装备的材质。原片与项目的持握位置、投影和环境光有差异。
+打开 `../media/材质对照.html`，选择待机、检视或翻面，放大检查同阶段的表面细节。五组图左侧取自 `../media/参考素材/Riot-References/` 中的两段演示，中间取自 V14 预览，右侧是当前游戏的离屏渲染。V15 沿用了 V14 这两套装备的材质。原片与项目的持握位置、投影和环境光有差异。
 
-在仓库根目录运行 `node audit/render.mjs`，在输出地址的 `#` 前插入 `?stills` 后用浏览器打开。截图完成后停止服务，运行 `node audit/materials.mjs /path/to/stills`，将最后一个参数换成渲染时打印的临时目录。需安装 FFmpeg 并保留同级媒体目录中的 V14 预览和参考演示。
+在仓库根目录运行 `node scripts/audit/render.mjs`，在输出地址的 `#` 前插入 `?stills` 后用浏览器打开。截图完成后停止服务，运行 `node scripts/audit/materials.mjs /path/to/stills`，将最后一个参数换成渲染时打印的临时目录。需安装 FFmpeg 并保留同级媒体目录中的 V14 预览和参考演示。
 
 ## 历史装备分析的画面证据
 
@@ -42,21 +42,21 @@
 
 ## 复查方法
 
-在 Git 仓库根目录 `app/` 执行。测试依赖 Node.js，视频分析另需 Python、NumPy、FFmpeg 和 ffprobe。对照页生成脚本从 `../media/` 读取两部项目预览，生成的 HTML 也保存在该目录。原始参考片和两部预览保存在仓库外。
+在 Git 仓库根目录 `app/` 执行。测试依赖 Node.js，视频分析另需 Python、NumPy、FFmpeg 和 ffprobe。对照页生成脚本从 `../media/历史预览/` 读取两部项目预览，生成的 HTML 也保存在该目录。原始参考片保存在 `../media/参考素材/Riot-References/`。为兼容旧对照页，历史预览目录保留了指向该目录的相对链接 `Riot-References`。
 
 ```sh
 npm ci
 npm test
 npm run build
-python3 audit/measure.py ../media/Riot-References ../media/IndoorRange-v12-Preview.mp4 ../media/IndoorRange-v14-Preview.mp4
-python3 audit/report.py
+python3 scripts/audit/measure.py ../media/参考素材/Riot-References ../media/历史预览/IndoorRange-v12-Preview.mp4 ../media/历史预览/IndoorRange-v14-Preview.mp4
+python3 scripts/audit/report.py
 ```
 
-如需重绘本版的 1,710 帧，可运行 `node audit/render.mjs` 并在支持 WebGL 2 的桌面浏览器中打开打印的本机地址一次。临时输出目录约占 500 MB，导出完成后用 Ctrl+C 关闭。预览的相机朝向固定，动作使用与游戏相同的三维渲染逻辑，画面上的分段文字只出现在预览里。以下示例用 V12 预览的原有合成音轨生成新文件。请将 FRAMES 设为刚才输出的临时目录。
+如需重绘本版的 1,710 帧，可运行 `node scripts/audit/render.mjs` 并在支持 WebGL 2 的桌面浏览器中打开打印的本机地址一次。临时输出目录约占 500 MB，导出完成后用 Ctrl+C 关闭。预览的相机朝向固定，动作使用与游戏相同的三维渲染逻辑，画面上的分段文字只出现在预览里。以下示例用 V12 预览的原有合成音轨生成新文件。请将 FRAMES 设为刚才输出的临时目录。
 
 ```sh
-ffmpeg -framerate 60 -i "$FRAMES/%04d.jpg" -i ../media/IndoorRange-v12-Preview.mp4 -map 0:v -map 1:a \
+ffmpeg -framerate 60 -i "$FRAMES/%04d.jpg" -i ../media/历史预览/IndoorRange-v12-Preview.mp4 -map 0:v -map 1:a \
   -vf 'scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p' \
   -c:v libx264 -preset fast -crf 16 -g 30 -color_range tv -colorspace bt709 -color_trc bt709 \
-  -color_primaries bt709 -c:a copy -movflags +faststart ../media/IndoorRange-v14-Preview.mp4
+  -color_primaries bt709 -c:a copy -movflags +faststart ../media/历史预览/IndoorRange-v14-Preview.mp4
 ```

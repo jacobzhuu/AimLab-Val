@@ -44,5 +44,5 @@ const server = await createServer({
 await server.listen()
 origin = new URL(server.resolvedUrls.local[0]).origin
 const page = process.argv.includes('--looks') ? 'looks' : 'render'
-console.log('Open once in a desktop browser', origin + '/audit/' + page + '.html#' + endpoint)
+console.log('Open once in a desktop browser', origin + '/scripts/audit/' + page + '.html#' + endpoint)
 console.log('Frames', output)

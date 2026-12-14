@@ -1,7 +1,7 @@
 // Synthesize both stereo channels from the same original cue bank as the game.
-// Run: node skills/audio.mjs /path/to/skills.f32
+// Run: node scripts/skills/audio.mjs /path/to/skills.f32
 import { writeFileSync } from 'node:fs'
-import { renderSkillCue, renderGlide } from '../src/sound.js'
+import { renderSkillCue, renderGlide } from '../../src/sound.js'
 import { events, total, directions, flank } from './plan.js'
 
 const rate = 32000
@@ -40,7 +40,7 @@ for (const [frame, name, dir, , burst] of events) {
   }
   mix(frame, sample, pan)
 }
-// Contact and transition times from skills/render.html's event log.
+// Contact and transition times from scripts/skills/render.html's event log.
 for (const [frame, name, pan] of [
   [33, 'cloudRelease', -0.3],
   [72, 'cloudBloom'],

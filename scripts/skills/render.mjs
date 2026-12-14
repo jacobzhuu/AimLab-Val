@@ -52,5 +52,5 @@ const server = await createServer({
 })
 await server.listen()
 origin = new URL(server.resolvedUrls.local[0]).origin
-console.log('Open once in a desktop browser', origin + '/skills/render.html#' + endpoint)
+console.log('Open once in a desktop browser', origin + '/scripts/skills/render.html#' + endpoint)
 console.log('Frames', output)

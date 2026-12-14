@@ -27,7 +27,7 @@
 | 八向冲刺 | 2220–3083 | 从前方开始顺时针，每段 108 帧。第 2294 帧首次冲刺，之后依次右前、右、右后、后、左后、左、左前 |
 | 侧面练习 | 3084–3563 | 3120 命中“开始”，3164 右移，3324 向前，3504 转向靶区 |
 
-逐风原片有前冲与侧冲。项目用自制手部姿态补足后撤和斜向，再按输入方向连续过渡。场景透视、采光和材质另参考本地 `../media/无畏契约靶场实机视频.mp4`。侧面练习按实际命中坐标启动 100 靶计时，走到右侧后转向。
+逐风原片有前冲与侧冲。项目用自制手部姿态补足后撤和斜向，再按输入方向连续过渡。场景透视、采光和材质另参考本地 `../media/参考素材/无畏契约靶场实机视频.mp4`。侧面练习按实际命中坐标启动 100 靶计时，走到右侧后转向。
 
 预览使用固定输入和镜头，按片段重置场景。组合片段用来检查本项目动作衔接。预览共用游戏的运动、技能、手部与特效代码，使用简化状态提示和单独混音。浏览器帧率、音频延迟和鼠标输入会影响实际体验。
 
@@ -36,22 +36,22 @@
 源码包不含官方视频。若已取得上述四份参考视频，按表格顺序将它们放入同一文件夹，依次命名为 `CLOUDBURST.mp4`、`UPDRAFT.mp4`、`TAILWIND.mp4`、`BLADE-STORM.mp4`。在源码根目录使用 Python 3、NumPy、FFmpeg 和 ffprobe 运行以下命令，输出到新的文件夹。
 
 ```sh
-python skills/analyze.py /path/to/clips /path/to/results
+python scripts/skills/analyze.py /path/to/clips /path/to/results
 ```
 
 CSV 的 frame 为原片帧号，t 为时间戳（秒）。将每帧按面积采样至 320 × 180，delta 为全画面 RGB 通道相邻帧绝对差均值。world、periphery、bottom 分别取中上部、左边缘与下部横带。cyan 记录亮青色像素数量。背景、切镜和界面都会影响读数，这些数据只用于定位变化区间。
 
 ## 重新生成项目预览
 
-在源码根目录运行 `npm ci`，再运行 `node skills/render.mjs`。在支持 WebGL 2 的桌面浏览器中打开终端打印的本机地址一次。显示渲染完成后停止服务。将下方 FRAMES 设为终端打印的输出目录，生成的 MP4 和 HTML 存放在仓库旁的 `../media/` 目录。
+在源码根目录运行 `npm ci`，再运行 `node scripts/skills/render.mjs`。在支持 WebGL 2 的桌面浏览器中打开终端打印的本机地址一次。显示渲染完成后停止服务。将下方 FRAMES 设为终端打印的输出目录，生成的 MP4 和 HTML 存放在仓库旁的 `../media/` 目录。
 
 ```sh
 FRAMES=/path/to/frames
 mkdir -p ../media
-node skills/audio.mjs "$FRAMES/skills.f32"
+node scripts/skills/audio.mjs "$FRAMES/skills.f32"
 ffmpeg -framerate 60 -i "$FRAMES/%04d.jpg" -f f32le -ar 32000 -ac 2 -i "$FRAMES/skills.f32" \
   -vf 'scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p' \
   -c:v libx264 -preset fast -crf 16 -g 30 -color_range tv -colorspace bt709 -color_trc bt709 \
   -color_primaries bt709 -c:a aac -b:a 192k -ar 48000 -movflags +faststart ../media/动作预览.mp4
-node skills/review.mjs
+node scripts/skills/review.mjs
 ```

@@ -1,10 +1,11 @@
-"""Read the two local preview videos from the media directory beside the repository."""
+"""Read the two local preview videos from the historical preview directory."""
 from pathlib import Path
 import subprocess as sp
 import tempfile, csv, base64, json
 from statistics import median
 here=Path(__file__).resolve().parent
-root=here.parent.parent / 'media'
+repo=here.parents[1]
+root=repo.parent / 'media' / '历史预览'
 refs=['Gaia-Vandal','Prime-Classic','Kuronami-No-Yaiba']
 versions=['IndoorRange-v12-Preview','IndoorRange-v14-Preview']
 # [title, reference first, last, rendered first, last, representative frame, note].
@@ -68,7 +69,7 @@ with tempfile.TemporaryDirectory() as temp:
   sp.run(['ffmpeg','-v','error','-y','-i',str(root/(v+'.mp4')),'-vf',flt,'-fps_mode','passthrough','-q:v','3',temp+'/%03d.jpg'],check=True)
   thumbs[v]={f:'data:image/jpeg;base64,'+base64.b64encode(Path(temp,f'{i+1:03}.jpg').read_bytes()).decode() for i,f in enumerate(frames)}
 titles=json.loads(sp.check_output(['node','--input-type=module','-e',
-    "import {devices} from './src/training.js'; console.log(JSON.stringify(devices.map(d=>d.name)))"],cwd=here.parent))
+    "import {devices} from './src/training.js'; console.log(JSON.stringify(devices.map(d=>d.name)))"],cwd=repo))
 doc=(here/'review-template.html').read_text()
 out=root/'IndoorRange-v14-Review.html'
 out.write_text(doc.replace('__RANGE_DATA__', json.dumps(dict(titles=titles,clips=clips,refs=refs,versions=versions,summary=summary,motion=motion,thumbs=thumbs,backup=backup), ensure_ascii=False,separators=(',',':'))))

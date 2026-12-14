@@ -1,16 +1,16 @@
-// Usage: node audit/appearance.mjs BEFORE_DIR AFTER_DIR [draw-frame] [output.html]
-// Both directories contain still-*.jpg from audit/looks.html. The draw frame
+// Usage: node scripts/audit/appearance.mjs BEFORE_DIR AFTER_DIR [draw-frame] [output.html]
+// Both directories contain still-*.jpg from scripts/audit/looks.html. The draw frame
 // is the capture number (100 + elapsed ticks at 60 Hz).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { sheets } from '../src/catalog.js'
+import { sheets } from '../../src/catalog.js'
 
-const media = fileURLToPath(new URL('../../media/', import.meta.url))
+const media = fileURLToPath(new URL('../../../media/', import.meta.url))
 const [before, after, frame = '117', output = join(media, '外观对照.html')] = process.argv.slice(2)
 const spin = Number(frame)
 if (!before || !after || !Number.isInteger(spin) || spin < 109 || spin > 126 || extname(output) !== '.html')
-  throw new Error('用法  node audit/appearance.mjs 旧截图目录 新截图目录 [切出帧号 109–126] [输出文件.html]')
+  throw new Error('用法  node scripts/audit/appearance.mjs 旧截图目录 新截图目录 [切出帧号 109–126] [输出文件.html]')
 
 const images = []
 const index = new Map()
@@ -47,7 +47,7 @@ const items = [
   group, title, focus, note, key,
   menu: key >= 20 && key <= 23,
   sourceWidth: [1200, 1024, 1858, 1920, 1509, 1920, 800, 1600][i],
-  reference: embed(join(media, '外观参考', 'image(' + [1, 2, 3, 4, 5, 7, 8, 9][i] + ').webp')),
+  reference: embed(join(media, '参考素材', '外观参考', 'image(' + [1, 2, 3, 4, 5, 7, 8, 9][i] + ').webp')),
   before: capture(before, key === 23 ? 20 : key),
   after: capture(after, key),
 }))

@@ -1,14 +1,14 @@
-// Run after opening the URL from node audit/render.mjs with ?stills before its hash.
-// node audit/materials.mjs /path/to/stills [output.html]
+// Run after opening the URL from node scripts/audit/render.mjs with ?stills before its hash.
+// node scripts/audit/materials.mjs /path/to/stills [output.html]
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const media = fileURLToPath(new URL('../../media/', import.meta.url))
+const media = fileURLToPath(new URL('../../../media/', import.meta.url))
 const [directory, destination = join(media, '材质对照.html')] = process.argv.slice(2)
 if (!directory || extname(destination) !== '.html')
-  throw Error('用法  node audit/materials.mjs 截图目录 [输出文件.html]')
+  throw Error('用法  node scripts/audit/materials.mjs 截图目录 [输出文件.html]')
 
 // Index frames at decode time rather than seeking to rounded playback timestamps.
 function still(source, index) {
@@ -35,8 +35,8 @@ const shots = [
 ].map(([[name, source, fps], pose, ref, frame, x, y, note]) => ({
   name, pose, ref, fps, frame, x, y, note,
   images: [
-    jpeg(still('Riot-References/' + source + '.mp4', ref)),
-    jpeg(still('IndoorRange-v14-Preview.mp4', frame)),
+    jpeg(still('参考素材/Riot-References/' + source + '.mp4', ref)),
+    jpeg(still('历史预览/IndoorRange-v14-Preview.mp4', frame)),
     jpeg(readFileSync(join(directory, 'still-' + frame + '.jpg'))),
   ],
 }))

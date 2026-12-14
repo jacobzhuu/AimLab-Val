@@ -31,17 +31,17 @@
   <canvas id="demo" width="1280" height="720"></canvas>
   <p>初始化</p>
   <script type="module">
-    import '../src/style.css'
+    import '../../src/style.css'
     import { MathUtils } from 'three'
-    import { createScene } from '../src/scene.js'
-    import { createField } from '../src/field.js'
-    import { defaults, session, devices, registerHit, spendRound, advance } from '../src/training.js'
-    import { skillState, expend, speed, dashReady } from '../src/controller.js'
-    import { resetCasting } from '../src/actionTrack.js'
-    import { projectEquip } from '../src/equipMotion.js'
-    import { createClouds } from '../src/wind.js'
-    import { locomotion, movePlayer, requestJump } from '../src/locomotion.js'
-    import { beginSkill, advanceSkills, startVolley } from '../src/skillSequence.js'
+    import { createScene } from '../../src/scene.js'
+    import { createField } from '../../src/field.js'
+    import { defaults, session, devices, registerHit, spendRound, advance } from '../../src/training.js'
+    import { skillState, expend, speed, dashReady } from '../../src/controller.js'
+    import { resetCasting } from '../../src/actionTrack.js'
+    import { projectEquip } from '../../src/equipMotion.js'
+    import { createClouds } from '../../src/wind.js'
+    import { locomotion, movePlayer, requestJump } from '../../src/locomotion.js'
+    import { beginSkill, advanceSkills, startVolley } from '../../src/skillSequence.js'
     import { sections, total, events, directions, flank } from './plan.js'
     const selected = new Set([
       ...directions.flatMap(({ dash }) => [dash + 3, dash + 6, dash + 9, dash + 11]),
@@ -61,7 +61,7 @@
       c = out.getContext('2d', { alpha: false })
     const ease = (v, a, b) => MathUtils.smoothstep(v, a, b)
     try {
-      if (!location.hash.startsWith('#/render-')) throw Error('请先运行 node skills/render.mjs')
+      if (!location.hash.startsWith('#/render-')) throw Error('请先运行 node scripts/skills/render.mjs')
       await document.fonts.load('700 20px "Barlow Condensed"')
       const view = createScene(source),
         { scene, camera } = view
