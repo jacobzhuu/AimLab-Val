@@ -35,7 +35,7 @@ function fixture(t) {
       disconnect() {
         this.outputs = []
       },
-      start() {},
+      start(...args) { this.startArgs = args },
       stop(at) {
         this.stopped = true
         this.stopAt = at
@@ -515,4 +515,34 @@ test('outdoor audio bypasses reflections, pan is bounded and voices are released
   const n = sources.length
   sound.play('start')
   assert.equal(sources.length, n)
+})
+
+test('the E bed ends on time, survives other actions and resumes at the remaining time', (t) => {
+  const { sound, context, sources } = fixture(t)
+  sound.ambience(true)
+  sound.tailwind(8.5)
+  const first = sources.at(-1)
+  const { buffer } = first
+  assert.deepEqual(first.startArgs, [0, 0])
+  const samples = buffer.getChannelData(0)
+  assert.equal(samples.length, buffer.sampleRate * 8.5)
+  assert.equal(samples.at(-1), 0)
+  for (let i = 0; i < 8400; i += 200) assert.ok(power(buffer, i, i + 200) > 1e-7)
+  assert.ok(power(buffer, 8100, 8200) > 10 * power(buffer, 8480, 8500))
+  sound.stopAction()
+  assert.ok(!first.stopped)
+  context.currentTime = 6
+  sound.ambience(false)
+  assert.equal(first.stopAt, 6.018)
+  sound.ambience(true)
+  sound.tailwind(2.5)
+  const resumed = sources.at(-1)
+  assert.equal(resumed.buffer, buffer)
+  assert.deepEqual(resumed.startArgs, [0, 6])
+  first.onended()
+  const n = sources.length
+  sound.tailwind(2.5)
+  assert.equal(sources.length, n)
+  sound.tailwind(0)
+  assert.ok(resumed.stopped)
 })

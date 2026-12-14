@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
-  <title>RANGE 16 · 动作预览</title>
+  <title>RANGE 18 · 动作预览</title>
   <style>
     body {
       margin: 0;
@@ -36,7 +36,7 @@
     import { createScene } from '../src/scene.js'
     import { createField } from '../src/field.js'
     import { defaults, session, devices, registerHit } from '../src/training.js'
-    import { skillState, expend, speed } from '../src/controller.js'
+    import { skillState, expend, speed, dashReady } from '../src/controller.js'
     import { resetCasting } from '../src/actionTrack.js'
     import { projectEquip } from '../src/equipMotion.js'
     import { createClouds } from '../src/wind.js'
@@ -44,11 +44,12 @@
     import { beginSkill, advanceSkills, startVolley } from '../src/skillSequence.js'
     import { sections, total, events } from './plan.js'
     const selected = new Set([
-      464, 468, 475, 632, 643, 651, 662, 690, 739, 754, 1004, 1008, 1016, 1125, 1153, 1164, 1171, 1182, 1210, 1282, 1320, 1345, 1414, 1425, 1434, 1441, 1458,
+      451, 459, 493, 510, 516, 635, 780, 901, 959, 960, 977, 1009, 1060, 1107, 1158, 1239, 1404,
+      1082, 1086, 1093, 1310, 1321, 1329, 1340, 1368, 1477, 1492, 1742, 1746, 1754, 1863, 1891, 1902, 1909, 1920, 1948, 2020, 2058, 2083, 2152, 2163, 2172, 2179, 2196,
       10, 29, 33, 34, 39, 45, 52, 56, 63, 70, 74, 80, 85, 95, 117, 148, 164, 191, 218, 227, 266, 283, 286,
-      289, 292, 297, 303, 310, 315, 320, 345, 377, 409, 461, 478, 498, 513, 520, 531, 545, 548, 551, 554, 557,
-      560, 566, 574, 583, 682, 701, 715, 718, 722, 726, 730, 738, 746, 755, 765, 778, 810, 841, 846, 850, 855,
-      862, 869, 878, 889, 901, 913, 929, 933, 936, 939, 951, 964, 998, 1006, 1013, 1022, 1029, 1050, 1090,
+      289, 292, 297, 303, 310, 315, 320, 345, 377, 409, 1079, 1096, 1116, 1131, 1138, 1149, 1163, 1166, 1169, 1172, 1175,
+      1178, 1184, 1192, 1201, 1360, 1379, 1453, 1456, 1460, 1464, 1468, 1476, 1484, 1493, 1503, 1516, 1548, 1579, 1584, 1588, 1593,
+      1600, 1607, 1616, 1627, 1639, 1651, 1667, 1671, 1674, 1677, 1689, 1702, 1736, 1744, 1751, 1760, 1767, 1788, 1828,
     ])
     const stills = location.search.includes('stills')
     const status = document.querySelector('p')
@@ -61,6 +62,7 @@
       await document.fonts.load('700 20px "Barlow Condensed"')
       const view = createScene(source),
         { scene, camera } = view
+      await view.artReady
       view.resize(1)
       view.renderer.setPixelRatio(1)
       const field = createField(scene, camera, view.worldMesh)
@@ -116,15 +118,15 @@
         remaining = 0
       }
       function look() {
-        const elapsed = frame >= 1365 ? frame - 1365 : frame - 1260
-        const combo = frame >= 711 ? frame - 711 : frame - 606
+        const elapsed = frame >= 2103 ? frame - 2103 : frame - 1998
+        const combo = frame - (frame >= 1389 ? 1389 : 1224) - 60
         yaw = [
           0.15 - 0.52 * ease(frame, 33, 61) + 0.15 * ease(frame, 65, 99),
           -0.16,
           0.1,
           0,
-          0.106 * (1 - ease(frame, 933, 956)) - 0.182 * ease(frame, 965, 999),
-          Math.PI * MathUtils.clamp((frame - 1150) / 30, 0, 1),
+          0.106 * (1 - ease(frame, 1671, 1694)) - 0.182 * ease(frame, 1703, 1737),
+          Math.PI * MathUtils.clamp((frame - 1888) / 30, 0, 1),
           Math.PI + 1.92 * ease(elapsed, 68, 106),
         ][act]
         pitch = [
@@ -133,7 +135,7 @@
           -0.022,
           -0.035 - 0.69 * ease(combo, 27, 53) + 0.68 * ease(combo, 60, 96),
           -0.003,
-          -0.06 - 0.15 * ease(frame, 1148, 1168) + 0.15 * ease(frame, 1180, 1206),
+          -0.06 - 0.15 * ease(frame, 1886, 1906) + 0.15 * ease(frame, 1918, 1944),
           -0.21 - 0.55 * ease(elapsed, 38, 67) + 0.59 * ease(elapsed, 76, 106),
         ][act]
         camera.rotation.set(pitch, yaw, 0, 'YXZ')
@@ -155,15 +157,17 @@
           }
           return
         }
-        const slot = { cloud: 0, lift: 1, wind: 2, storm: 3 }[name]
-        if (!beginSkill(skill, m, clouds, slot, r, f, yaw)) throw Error('技能未就绪 ' + frame)
+        const slot = { cloud: 0, lift: 1, tailwind: 2, wind: 2, storm: 3 }[name]
+        const kind = beginSkill(skill, m, clouds, slot, r, f, yaw)
+        if (!kind || (name === 'tailwind' && kind !== 'prime') || (name === 'wind' && kind !== 'dash'))
+          throw Error('技能未就绪 ' + frame)
       }
       function step() {
         const hold = frame < 62
         const dash = skill.dash > 0
-        const elapsed = frame >= 1365 ? frame - 1365 : frame - 1260
-        const forward = Number((act === 5 && frame > 1138 && frame <= 1190) || (act === 6 && elapsed > 20 && elapsed <= 60))
-        const ducking = frame >= 1414 && frame < 1449
+        const elapsed = frame >= 2103 ? frame - 2103 : frame - 1998
+        const forward = Number((act === 5 && frame > 1876 && frame <= 1928) || (act === 6 && elapsed > 20 && elapsed <= 60))
+        const ducking = frame >= 2152 && frame < 2187
         const result = movePlayer(
           body,
           camera.position,
@@ -190,7 +194,7 @@
         skill.drift = result.drifting
         if (result.landed) {
           cue('land')
-          if (act === 6 && Math.abs(body.floor - (frame >= 1365 ? 1.56 : 0)) > 1e-6)
+          if (act === 6 && Math.abs(body.floor - (frame >= 2103 ? 1.56 : 0)) > 1e-6)
             throw Error('箱顶落点与预期不符 ' + body.floor)
         }
         m.crouch = result.crouch
@@ -214,6 +218,17 @@
           m.equipAge = 0
         }
       }
+      function windCaption(sub) {
+        if (skill.tailwind > 0) {
+          if (!dashReady(skill)) return '第一次按 E　准备中，持续 1 秒'
+          const seconds = (Math.ceil(skill.tailwind * 10 - 1e-8) / 10).toFixed(1)
+          return '逐风就绪　' + seconds + ' 秒　' + (frame < 960 ? '等待自然结束' : '再按 E 冲刺')
+        }
+        if (act === 3) return frame < 1389 ? 'E → Q　间隔 50 毫秒' : 'Q → E　间隔 50 毫秒'
+        if (frame < 960) return sub
+        if (frame < 1000) return '倒计时结束　风声和风迹消失'
+        return frame < 1161 ? '再次按 E　向左冲刺' : '再次按 E　向右冲刺'
+      }
       function label() {
         const [start, key, name, sub] = sections[act]
         c.fillStyle = 'rgba(7,23,32,.85)'
@@ -228,8 +243,8 @@
         c.fillText(name, 70 + w, 62)
         c.font = '15px "PingFang SC",sans-serif'
         c.fillStyle = '#deecf1'
-        const caption = act === 6 ? (frame < 1365 ? '普通跳' : '空中收腿') + '     脚底 ' + body.height.toFixed(2) + ' m     视点 ' + camera.position.y.toFixed(2) + ' m'
-          : act === 3 ? (frame < 711 ? 'E → Q　间隔 50 毫秒' : 'Q → E　间隔 50 毫秒') : sub
+        const caption = act === 6 ? (frame < 2103 ? '普通跳' : '空中收腿') + '     脚底 ' + body.height.toFixed(2) + ' m     视点 ' + camera.position.y.toFixed(2) + ' m'
+          : act === 2 || act === 3 ? windCaption(sub) : sub
         c.fillText(caption, 52, 90)
         c.fillStyle = '#63f7d1'
         for (const [x, y, w, h] of [
@@ -244,7 +259,7 @@
         c.fillStyle = '#f2fbff'
         c.shadowColor = '#0d1e30'
         c.shadowBlur = 4
-        c.fillText('RANGE   16      /      0' + (act + 1) + '   OF   0' + sections.length, 1245, 55)
+        c.fillText('RANGE   18      /      0' + (act + 1) + '   OF   0' + sections.length, 1245, 55)
         c.textAlign = 'left'
         c.shadowBlur = 0
         for (const [i, [a]] of sections.entries()) {
@@ -254,9 +269,9 @@
           c.fillStyle = 'rgba(12,24,38,.6)'
           c.fillRect(x, 716, w, 4)
           c.fillStyle = '#70efdc'
-          c.fillRect(x, 716, w * MathUtils.clamp((frame - a) / (b - a), 0, 1), 4)
+          c.fillRect(x, 1454, w * MathUtils.clamp((frame - a) / (b - a), 0, 1), 4)
         }
-        const edge = Math.min(Math.abs(frame - 711), Math.abs(frame - 1365), (sections[act + 1]?.[0] ?? total) - frame, frame - start)
+        const edge = Math.min(Math.abs(frame - 1389), Math.abs(frame - 2103), (sections[act + 1]?.[0] ?? total) - frame, frame - start)
         if (edge < 5) {
           c.fillStyle = 'rgba(8,20,29,' + (1 - edge / 5) + ')'
           c.fillRect(0, 0, 1280, 720)
@@ -264,7 +279,7 @@
       }
       for (frame = 0; frame < total; frame++) {
         if (frame === sections[act + 1]?.[0]) act++
-        if (frame === sections[act][0] || frame === 711 || frame === 1365) cut()
+        if (frame === sections[act][0] || frame === 1389 || frame === 2103) cut()
         look()
         step()
         look()

@@ -1,4 +1,4 @@
-import { castTimes, dashDuration } from './controller.js'
+import { castTimes, dashDuration, tailwindDuration } from './controller.js'
 
 // Air sounds brightest at maximum speed. The last two values scale both
 // cutoff frequencies at the beginning and end of the pass.
@@ -399,6 +399,27 @@ const cues = {
     air(castTimes.liftDelay + 0.055, 0.15, 0.111, 0.148, 1520, 7260, 0.17, 0.81),
     air(castTimes.liftDelay + 0.18, 0.145, 0.093, 0.125, 330, 4200),
   ],
+  tailwind: [
+    air(0, 0.03, 0.075, 0.26, 200, 3300),
+    [0, 313, 0.073, 0.098, 138, 0.044],
+    air(0.078, 0.174, 0.118, 0.21, 100, 1750, 0.11, 0.85),
+    air(0.257, 0.625, 0.086, 0.152, 570, 3350, 0.16, 0.94),
+    bend(0.362, 321, 721, 0.45, 0.013, 0.522, 0.083),
+    // A short high accent marks the first valid recast.
+    band(castTimes.prime, 3620, 1260, 0.075, 0.021),
+    bend(castTimes.prime, 779, 1153, 0.025, 0.057, 0.006, 0.056),
+    band(castTimes.prime + 0.013, 2070, 135, 0.032, 0.049),
+    air(castTimes.prime, 0.029, 0.067, 0.24, 430, 4370),
+    // Overlap separate gusts so the sustained bed has no loop seam.
+    ...Array.from({ length: Math.ceil(tailwindDuration / 0.55) }, (_, i) =>
+      air(0.34 + 0.55 * i, 0.52, 0.49, 0.092 + 0.014 * Math.sin(i * 2.3),
+        190 + 60 * (i % 2), 1220 + 360 * Math.sin(i * 1.7), 0.66, 0.44),
+    ),
+    ...[3, 2, 1].flatMap((left) => [
+      air(tailwindDuration - left, 0.048, 0.09, 0.13, 460, 3980),
+      band(tailwindDuration - left, 1280, 134, 0.019, 0.062),
+    ]),
+  ],
   storm: summon(false),
   stormResume: summon(true),
   stormReturn: [
@@ -630,12 +651,15 @@ function synth(context, layers, seed = layers.length) {
   // Stable timbres across sessions. Rendering a new cue does not consume
   // the simulation's random stream, regardless of idle-callback order.
   const noise = noiseGenerator(seed)
-  const length = Math.max(...layers.map(([at, , , decay, , , shape]) => at + (shape?.rise ?? 0) + decay * 6))
+  const length =
+    layers === cues.tailwind
+      ? tailwindDuration
+      : Math.max(...layers.map(([at, , , decay, , , shape]) => at + (shape?.rise ?? 0) + decay * 6))
   const buffer = context.createBuffer(1, Math.ceil(length * rate), rate)
   const samples = buffer.getChannelData(0)
   for (const [at, hz, level, decay, end = hz, glide = 0.017, shape] of layers) {
     const offset = Math.floor(at * rate)
-    const count = Math.floor(((shape?.rise ?? 0) + decay * 6) * rate)
+    const count = Math.min(samples.length - offset, Math.floor(((shape?.rise ?? 0) + decay * 6) * rate))
     if (shape?.width) {
       renderBand(samples, offset, count, level, decay, hz, shape, noise)
       continue
@@ -669,6 +693,10 @@ function synth(context, layers, seed = layers.length) {
       samples[offset + i] += sample * gain * Math.min(1, i / rise, (count - i) / 128)
       if (!shape || i >= rise) gain *= amplitudeStep
     }
+  }
+  if (layers === cues.tailwind) {
+    const fade = Math.round(rate * 0.15)
+    for (let i = 0; i < fade; i++) samples[samples.length - 1 - i] *= i / fade
   }
   // Gentle saturation on the loudest transients only. Leave space for
   // simultaneous target feedback and preserve the quieter body of each tap.
@@ -859,6 +887,7 @@ const skills = [
   'bladeVolley',
 ]
 const motions = [
+  'tailwind',
   ...skills,
   ...equipment,
   ...equipment.map((name) => name + '2').filter((key) => Object.hasOwn(cues, key)),
@@ -933,13 +962,42 @@ export function createSound() {
   const buffers = new Map()
   const voices = new Map()
 
+  // The preparation bed can outlive several hand actions. One bounded
+  // source owns its complete timeline, independent of the short-voice pool.
+  let preparation
+  function tailwind(remaining) {
+    if (!context) return
+    if (preparation) {
+      if (remaining > 0) return
+      const { source, gate } = preparation
+      preparation = null
+      gate.gain.setTargetAtTime(0, context.currentTime, 0.003)
+      source.stop(context.currentTime + 0.018)
+    }
+    if (!(remaining > 0) || !active) return
+    const source = context.createBufferSource()
+    const gate = context.createGain()
+    source.buffer = cached('tailwind')
+    source.connect(gate).connect(mix)
+    source.onended = () => {
+      if (preparation?.source === source) preparation = null
+      source.disconnect()
+      gate.disconnect()
+    }
+    preparation = { source, gate }
+    source.start(0, Math.max(0, tailwindDuration - remaining))
+  }
+
   function ambience(value, outdoor = outside, drift = false) {
     const glide = !!(value && drift)
     const changed = active !== !!value || outside !== !!outdoor || drifting !== glide
     active = !!value
     outside = !!outdoor
     drifting = glide
-    if (!active) fadeVoices((v) => v.skill)
+    if (!active) {
+      tailwind(0)
+      fadeVoices((v) => v.skill)
+    }
     if (!context || (!active && !breeze) || (!changed && breeze)) return
     breeze ??= wind(context, mix)
     const intensity = (outside ? 0.074 : 0.033) + (drifting ? 0.137 : 0)
@@ -1149,6 +1207,7 @@ export function createSound() {
     },
     play,
     stopAction,
+    tailwind,
     ambience,
   }
 }

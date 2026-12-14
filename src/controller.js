@@ -34,7 +34,7 @@ export const skills = [
     key: 'E',
     name: '逐风',
     icon: 'gust',
-    detail: '按一次沿移动方向冲刺，无方向时向前。与 Q 同按或先后按都能升空冲刺。',
+    detail: '按 E 准备 1 秒，随后 7.5 秒内再按 E，沿当前移动方向冲刺。静止时向前。',
     sound: 'wind',
   },
   {
@@ -51,6 +51,7 @@ export const castTimes = Object.freeze({
   cloudReturn: 0.25,
   liftDelay: 0.045,
   lift: 0.54,
+  prime: 1,
   dash: 0.43,
   storm: 1.02,
   resume: 0.5,
@@ -59,7 +60,18 @@ export const castTimes = Object.freeze({
 })
 export const dashDuration = 0.23
 export const dashDistance = 11
+// A single clock covers the wind-up and the full recast window. It never
+// drives movement, camera FOV or the action lock.
+export const dashWindow = 7.5
+export const tailwindDuration = castTimes.prime + dashWindow
+export const dashReady = (s) => s.tailwind > 0 && s.tailwind <= dashWindow
+export function advanceTailwind(s, dt) {
+  if (!s.tailwind || !(dt > 0)) return
+  const next = s.tailwind - dt
+  s.tailwind = next <= 1e-9 ? 0 : Math.abs(next - dashWindow) < 1e-9 ? dashWindow : next
+}
 export const skillState = () => ({
+  tailwind: 0,
   dash: 0,
   dx: 0,
   dz: 0,
@@ -73,19 +85,16 @@ export const skillState = () => ({
 })
 
 export const active = (state, i) =>
-  [state.guiding || state.cloud > 0, state.lift > 0, state.dash > 0, state.armed][i]
+  [state.guiding || state.cloud > 0, state.lift > 0, state.tailwind > 0 || state.dash > 0, state.armed][i]
 
 // Horizontal and vertical movement are independent. The equipment lock is
 // the longest unfinished gesture, not an extra delay between skill presses.
 export function trigger(s, i, x = 0, z = 0, yaw = 0) {
+  if (i === 2 && dashReady(s)) return releaseDash(s, x, z, yaw)
   if (!skills[i] || active(s, i)) return false
   if (i === 2) {
-    const d = Math.hypot(x, z)
-    s.dx = d > 0.01 ? x / d : -Math.sin(yaw)
-    s.dz = d > 0.01 ? z / d : -Math.cos(yaw)
-    s.dash = dashDuration
-    s.lock = Math.max(s.lock, castTimes.dash)
-    return 'dash'
+    s.tailwind = tailwindDuration
+    return 'prime'
   }
   if (i === 1) {
     s.lift = castTimes.lift
@@ -102,12 +111,24 @@ export function trigger(s, i, x = 0, z = 0, yaw = 0) {
   s.lock = Math.max(s.lock, castTimes.cloudCommit + castTimes.cloudReturn)
   return 'cloud'
 }
+// Used immediately on a valid second press, or after a committed throw
+// finishes if the second press was already accepted inside the window.
+export function releaseDash(s, x, z, yaw) {
+  const d = Math.hypot(x, z)
+  s.dx = d > 0.01 ? x / d : -Math.sin(yaw)
+  s.dz = d > 0.01 ? z / d : -Math.cos(yaw)
+  s.tailwind = 0
+  s.dash = dashDuration
+  s.lock = Math.max(s.lock, castTimes.dash)
+  return 'dash'
+}
 export function expend(s, burst, down) {
   if (!s.armed || !s.blades) return
   s.blades = burst ? 0 : down ? 5 : s.blades - 1
   if (!s.blades) s.armed = false
 }
 export function recover(s, dt) {
+  advanceTailwind(s, dt)
   for (const k of ['lock', 'lift', 'cloud']) {
     s[k] = s[k] - dt > 1e-9 ? s[k] - dt : 0
   }

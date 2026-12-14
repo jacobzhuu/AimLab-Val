@@ -1,6 +1,6 @@
 import { portrait } from './portraits.js'
 import { icon } from './icons.js'
-import { skills, active } from './controller.js'
+import { skills, active, dashReady, dashWindow, castTimes } from './controller.js'
 import {
   devices,
   practice,
@@ -124,7 +124,7 @@ const hudTemplate = `
       ${skills
         .map(
           ({ key, icon: ico, name }, i) =>
-            `<button aria-label="${name}" data-ability="${i}">${icon(ico)}${key === 'X' ? '<em id="bladeCount"></em>' : ''}<small>${key}</small></button>`,
+            `<button aria-label="${name}" data-ability="${i}">${icon(ico)}${key === 'E' ? '<span id="windClock" aria-hidden="true"></span>' : ''}${key === 'X' ? '<em id="bladeCount"></em>' : ''}<small>${key}</small></button>`,
         )
         .join('')}
     </div>
@@ -271,7 +271,7 @@ export function createHUD(settings) {
       sub = 'F2　/　JETT'
       body = `<div class="jettHead">${portrait()}<b>决斗者</b><span>被动 · 漂移　空中按住空格缓降</span></div>
       <div class="skillList">${skills.map(({ key, icon: ico, name, detail }) => `<div>${icon(ico)}<kbd>${key}</kbd><b>${name}</b><span>${detail}</span></div>`).join('')}</div>
-      <p>靶场技能不限次数。Q 和 E 可同时按，也可按任意顺序衔接。</p>
+      <p>靶场技能不限次数。逐风就绪后，Q 和 E 可同时按或前后衔接。超时后可立即重新准备。</p>
       <footer>${call('loadout', '更换装备')}${call('back', '返回靶场', true)}</footer>`
     } else if (panel === 'loadout') {
       title = '装备选择'
@@ -415,6 +415,18 @@ export function createHUD(settings) {
   }
   const icons = [...document.querySelectorAll('.belt button')]
   const bladeCount = $('bladeCount')
+  const windClock = $('windClock')
+  function updateWind(state) {
+    const left = state?.tailwind || 0
+    const ready = left > 0 && dashReady(state)
+    icons[2].classList.toggle('gathering', left > dashWindow)
+    icons[2].classList.toggle('primed', ready)
+    if (left) {
+      const portion = ready ? left / dashWindow : 1 - (left - dashWindow) / castTimes.prime
+      icons[2].style.setProperty('--wind-arc', (portion * 360).toFixed(2) + 'deg')
+    }
+    setText(windClock, ready ? (Math.ceil(left * 10 - 1e-8) / 10).toFixed(1) : '')
+  }
   function live(state, prompt, error, motion, score) {
     setText($('prompt'), prompt)
     if (settings.graph) {
@@ -424,6 +436,7 @@ export function createHUD(settings) {
     const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
     $('crosshair').style.setProperty('--bloom', gap + 'px')
     for (let i = 0; i < icons.length; i++) icons[i].classList.toggle('active', active(state, i))
+    updateWind(state)
     setText(bladeCount, state.blades || '')
     setText($('countWin'), score.kills)
     setText(
@@ -464,6 +477,7 @@ export function createHUD(settings) {
 
       setText($('prompt'), '')
       for (const button of icons) button.classList.remove('active')
+      updateWind(null)
       setText(bladeCount, '')
     }
   }

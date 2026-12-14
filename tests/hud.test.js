@@ -87,3 +87,28 @@ test('F2 explains unlimited skills and the combined input without a cooldown swi
   assert.match(panel, /Q 和 E/)
   assert.doesNotMatch(panel, /data-setting|自动补充|充能|冷却|倒计时/)
 })
+
+test('E shows remaining seconds only after preparation, and clears on dash, expiry or reset', (t) => {
+  const { hud, nodes, buttons, score } = fixture(t)
+  const state = skillState()
+  const frame = (seconds) => {
+    state.tailwind = seconds
+    hud.live(state, '', 0, {}, score)
+    return [nodes.windClock.textContent, ...['gathering', 'primed'].map((k) => buttons[2].classList.contains(k))]
+  }
+  nodes.app.dataset.phase = 'playing'
+  assert.deepEqual(frame(8.5), ['', true, false])
+  assert.deepEqual(frame(7.501), ['', true, false])
+  assert.deepEqual(frame(7.5), ['7.5', false, true])
+  assert.deepEqual(frame(7.49), ['7.5', false, true])
+  assert.deepEqual(frame(0.001), ['0.1', false, true])
+  assert.deepEqual(frame(0), ['', false, false])
+  frame(4)
+  state.dash = 0.2
+  assert.deepEqual(frame(0), ['', false, false])
+  frame(2)
+  nodes.app.dataset.phase = 'lobby'
+  hud.update(score, state)
+  assert.equal(nodes.windClock.textContent, '')
+  assert.ok(!buttons[2].classList.contains('primed'))
+})

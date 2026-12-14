@@ -26,6 +26,11 @@ function setup(x = 0, z = 13) {
   return { body, position, skill, move }
 }
 
+function prime(skill) {
+  assert.equal(trigger(skill, 2), 'prime')
+  recover(skill, castTimes.prime)
+}
+
 test('ground acceleration and braking have no diagonal or world-axis bias', () => {
   for (const keys of [run, { right: 1, forward: 1 }, { ...forward, yaw: 0.73 }]) {
     const { move } = setup()
@@ -197,15 +202,18 @@ test('a brief grace period after leaving a ledge allows one takeoff', () => {
 
 test('a dash stops at walls, uses its exact travel budget in the open and can overlap lift', () => {
   const open = setup()
+  prime(open.skill)
   trigger(open.skill, 2, 1, 0)
   open.move(0.28)
   open.move(0.22)
   close(open.position.x, dashDistance)
   const blocked = setup()
+  prime(blocked.skill)
   trigger(blocked.skill, 2, 0, -1)
   blocked.move(0.46)
   close(blocked.position.z, 9.37)
   const both = setup()
+  prime(both.skill)
   trigger(both.skill, 1)
   trigger(both.skill, 2, 1, 0)
   both.move(castTimes.lift - 0.11)
@@ -349,6 +357,7 @@ test('both skill orders can clear the spawn desk without exceeding the horizonta
           duration -= dt
         }
       }
+      prime(skill)
       trigger(skill, delay < 0 ? 1 : 2)
       advance(Math.abs(delay))
       trigger(skill, delay < 0 ? 2 : 1)
@@ -367,6 +376,7 @@ test('late lift and full-height obstructions never bank dash distance', () => {
     [-5, 0, -6.21],
   ]) {
     const { body, skill, position, move } = setup(3, z)
+    prime(skill)
     trigger(skill, 2)
     move(delay)
     trigger(skill, 1)
@@ -382,6 +392,7 @@ test('diagonal dash retains its heading while waiting for lift above the desk', 
   for (const side of [-1, 1]) {
     for (const delay of [0, 0.075]) {
       const { position, move, skill } = setup(0, 10.34)
+      prime(skill)
       trigger(skill, 2, side, -1)
       move(delay)
       trigger(skill, 1)

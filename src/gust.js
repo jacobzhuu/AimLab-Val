@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { dashDuration } from './controller.js'
+import { castTimes, dashDuration, dashWindow, tailwindDuration } from './controller.js'
 
 // Wind is drawn in the hands pass but stays in screen space. Each stroke
 // is a quadratic ribbon. Pack the visible strokes into a single dynamic mesh
@@ -243,6 +243,48 @@ export function createGust(scene) {
     blurPass.draw(renderer, motion, strength * (quality === 2 ? 0.0063 : 0.0044))
   }
 
+  // A soft roll rises from each lower corner. The narrower edge streams
+  // continue through the wind-up, even if another cast takes over the hands.
+  function charge(remaining) {
+    const t = tailwindDuration - remaining
+    const opening = pulse(t, 0.145, 0.235, 0.44)
+    const ready = pulse(t - castTimes.prime, 0.064, 0.1, 0.28)
+    const late = remaining < 3 ? 0.24 * pulse(fract(3 - remaining), 0.075, 0.13, 0.44) : 0
+    const sustain = ease(t, 0.08, 0.38) * ease(remaining, 0, 0.15) *
+      (remaining > dashWindow ? 0.84 : 1 + late)
+    for (const s of [-1, 1]) {
+      const a = t * 2.83 + 0.74 * s
+      if (opening > 0.005) {
+        const u = ease(t, 0, 0.43)
+        const y = -0.96 + 1.43 * u
+        const bow = 0.56 + 0.13 * sin(4.3 * u + s)
+        stroke(1.09 * s, y - 1.28, bow * s, y - 0.29, 1.14 * s, y + 1.19, 0.146, opening, 0.88)
+        stroke(1.13 * s, y - 1.31, (bow - 0.13) * s, y - 0.18, 1.17 * s, y + 0.88, 0.021, opening, 0.22)
+        stroke(1.12 * s, y - 0.31, 0.59 * s, y + 0.47, 0.92 * s, y + 0.54, 0.025, opening * 0.93, 0.39)
+      }
+      const strength = sustain * (0.41 + 0.08 * sin(a)) + ready * 0.23
+      const x = 0.967 + 0.017 * sin(a)
+      stroke(s * 1.06, -1.35, s * (x - 0.08), -0.3, s * 1.04, 1.32, 0.22, strength * 0.55, 1)
+      for (let j = 0; j < 3; j++) {
+        const v = fract(t * (0.62 + j * 0.072) + j / 3 + s * 0.06)
+        const y = -1.46 + 2.94 * v
+        const bend = 0.059 * sin(a + j * 2.5)
+        const weight = strength * pulse(v, 0.19, 0.78, 1)
+        stroke(
+          s * (x + bend),
+          y - 1.01,
+          s * (x - bend),
+          y,
+          s * (x + 0.04),
+          y + 0.93,
+          j === 1 ? 0.012 : 0.079,
+          weight,
+          j === 1 ? 0.09 : 0.66,
+        )
+      }
+    }
+  }
+
   // Translate sideways, expand on approach or contract on retreat. One
   // continuous fan travels with the displacement, then clears for recovery.
   function dash(progress, strength, x, z) {
@@ -386,6 +428,7 @@ export function createGust(scene) {
     const p = m.castProgress || 0
     const t = m.castTime || 0
     const hand = m.left ? -1 : 1
+    if (m.tailwind > 0) charge(m.tailwind)
     const travel = m.dashTime ?? (m.castKind === 'dash' ? t : -1)
     if (travel >= 0) {
       const progress = travel / dashDuration

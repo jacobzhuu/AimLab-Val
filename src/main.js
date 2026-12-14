@@ -35,7 +35,7 @@ import {
 import { createBoard } from './board.js'
 import { drawMap } from './map.js'
 import { createMarker } from './marker.js'
-import { turnScale, speed, skills, expend, skillState } from './controller.js'
+import { turnScale, speed, skills, expend, skillState, advanceTailwind } from './controller.js'
 import { MathUtils as math } from 'three'
 import { createScene } from './scene.js'
 import { createHUD } from './hud.js'
@@ -247,6 +247,8 @@ async function boot() {
     Object.assign(body, locomotion())
     Object.assign(control, handling())
     skillsNow.dash = skillsNow.lift = skillsNow.cloud = 0
+    skillsNow.tailwind = motion.tailwind = 0
+    sound.tailwind(0)
     sound.stopAction()
     queuedTap = ''
     if (tide.clip !== 'draw') cancelTrack(tide)
@@ -305,6 +307,8 @@ async function boot() {
     s.strafe = !!settings.strafe
     s.error = settings.error
     Object.assign(skillsNow, skillState())
+    motion.tailwind = 0
+    sound.tailwind(0)
     fireHeld = aim = false
     $('aim').classList.remove('active')
     clouds.clear()
@@ -400,6 +404,7 @@ async function boot() {
     paint()
     canvas.focus({ preventScroll: true })
     sound.ambience(true, surface.outdoor, skillsNow.drift)
+    sound.tailwind(skillsNow.tailwind)
     if (fresh) sound.play('start')
     lastPlay = last = performance.now()
     if (resumeSkill !== null) cast(resumeSkill)
@@ -602,10 +607,15 @@ async function boot() {
     const r = buffered?.right ?? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) + stickX
     const f = buffered?.forward ?? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) + stickY
     const direction = buffered?.yaw ?? yaw
-    if (deferSkill(skillsNow, motion, i, r, f, direction)) return
+    if (!buffered && deferSkill(skillsNow, motion, i, r, f, direction)) {
+      if (i === 2) sound.tailwind(0)
+      return
+    }
     const resume = skillsNow.blades > 0
-    const kind = beginSkill(skillsNow, motion, clouds, i, r, f, direction)
+    const kind = beginSkill(skillsNow, motion, clouds, i, r, f, direction, buffered?.release)
     if (!kind) return
+    if (i === 2) sound.tailwind(skillsNow.tailwind)
+    if (kind === 'prime') return
     sound.stopAction()
     queuedTap = ''
     motion.equipAge = Infinity
@@ -1500,6 +1510,7 @@ async function boot() {
   }
   function playTo(now) {
     if (!activeInput() || now <= lastPlay) return
+    const hadWind = skillsNow.tailwind > 0
     const delta = (now - lastPlay) / 1000
     lastPlay = now
     // Long system stalls count against a challenge, but never replay a
@@ -1508,11 +1519,13 @@ async function boot() {
       // A stalled renderer cannot advance recovery past a pending contact.
       const frozen = tide.clip && s.slot === 3 ? s.cooldown : 0
       timers(delta - 0.15)
+      advanceTailwind(skillsNow, delta - 0.15)
       if (frozen && tide.clip) s.cooldown = frozen
       motion.shotAge += delta - 0.15
       control.time += delta - 0.15
     }
     playInterval(Math.min(delta, 0.15), simulate, untilReady, repeatAction)
+    if (hadWind && !skillsNow.tailwind) sound.tailwind(0)
   }
 
   let fpsFrames = 0,

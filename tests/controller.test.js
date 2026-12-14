@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {
   active,
   dashStep,
+  dashReady,
+  dashWindow,
+  tailwindDuration,
   dashDuration,
   castTimes,
   dashDistance,
@@ -84,9 +87,38 @@ test('range skills are instantly reusable once their own action finishes', () =>
   for (const key of ['charges', 'timers', 'kills', 'wind']) assert.ok(!(key in s))
 })
 
-test('one E starts movement, normalizes direction and needs no refresh on the next press', () => {
+test('E has exactly one second of preparation and a 7.5 second recast window', () => {
+  assert.equal(castTimes.prime, 1)
+  assert.equal(dashWindow, 7.5)
+  for (const fps of [20, 30, 60, 90, 144, 240]) {
+    const s = skillState()
+    assert.equal(trigger(s, 2, 1, 0), 'prime')
+    assert.equal(s.tailwind, tailwindDuration)
+    assert.ok(active(s, 2))
+    for (let i = 0; i < fps; i++) {
+      assert.equal(dashReady(s), false)
+      assert.equal(trigger(s, 2), false)
+      recover(s, 1 / fps)
+    }
+    assert.equal(s.tailwind, dashWindow)
+    for (let i = 0; i < fps * dashWindow; i++) {
+      assert.ok(dashReady(s))
+      recover(s, 1 / fps)
+    }
+    assert.equal(dashReady(s), false)
+    assert.equal(active(s, 2), false)
+    assert.deepEqual(s, skillState())
+    assert.equal(trigger(s, 2), 'prime')
+    recover(s, tailwindDuration + 1)
+    assert.deepEqual(s, skillState())
+  }
+})
+
+test('the second E uses the current direction and can be prepared again without a cooldown', () => {
   const s = skillState()
   for (let n = 0; n < 12; n++) {
+    assert.equal(trigger(s, 2, -1, 0), 'prime')
+    recover(s, castTimes.prime)
     assert.equal(trigger(s, 2, 3, 4), 'dash')
     near(s.dash, dashDuration)
     near(s.dx, 0.6)
@@ -97,6 +129,8 @@ test('one E starts movement, normalizes direction and needs no refresh on the ne
     near(total, dashDistance)
     assert.equal(s.dash, 0)
   }
+  assert.equal(trigger(s, 2, -1, 0), 'prime')
+  recover(s, castTimes.prime)
   assert.equal(trigger(s, 2, 0, 0, Math.PI / 2), 'dash')
   near(s.dx, -1)
   near(s.dz, 0)
@@ -105,6 +139,8 @@ test('one E starts movement, normalizes direction and needs no refresh on the ne
 test('E and Q preserve both components and share recovery instead of stacking it', () => {
   for (const order of [[1, 2], [2, 1]]) {
     const s = skillState()
+    assert.equal(trigger(s, 2, -1, 0), 'prime')
+    recover(s, castTimes.prime)
     for (const i of order) assert.equal(trigger(s, i, -1, 0), i === 1 ? 'lift' : 'dash')
     assert.ok(active(s, 1) && active(s, 2))
     near(s.dx, -1)

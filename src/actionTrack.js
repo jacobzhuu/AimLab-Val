@@ -132,6 +132,7 @@ export function resetCasting(m) {
     summon: 0,
     liftTime: -1,
     dashTime: -1,
+    tailwind: 0,
     cloudSteering: false,
     cloudDelay: 0,
     queuedSkill: null,

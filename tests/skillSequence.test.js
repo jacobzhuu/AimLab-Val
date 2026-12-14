@@ -24,9 +24,9 @@ function fixture() {
     () => undefined,
     () => cues.push('bloom'),
   )
-  const cast = (index, right = 0, forward = 0, yaw = 0) => {
-    if (deferSkill(state, m, index, right, forward, yaw)) return 'buffer'
-    return beginSkill(state, m, clouds, index, right, forward, yaw)
+  const cast = (index, right = 0, forward = 0, yaw = 0, release = false) => {
+    if (!release && deferSkill(state, m, index, right, forward, yaw)) return 'buffer'
+    return beginSkill(state, m, clouds, index, right, forward, yaw, release)
   }
   function run(dt, held = false) {
     playInterval(
@@ -48,7 +48,7 @@ function fixture() {
         camera.position.y = step.eyeHeight
         advanceSkills(state, m, clouds, h, held, dash, (name) => cues.push(name))
         const buffered = takeSkills(m, h)
-        if (buffered) for (const event of buffered) cast(event.index, event.right, event.forward, event.yaw)
+        if (buffered) for (const event of buffered) cast(event.index, event.right, event.forward, event.yaw, event.release)
       },
       () => Math.min(m.cloudDelay || Infinity, m.queuedSkill?.delay ?? Infinity, state.dash || Infinity),
       () => {},
@@ -112,8 +112,10 @@ test('an overlapping lift waits for cloud commitment, not a whole recovery anima
   assert.equal(state.lock, 0)
 })
 
-test('a single dash press releases a guided cloud, moves immediately and restores the hands', () => {
+test('a prepared dash releases a guided cloud, moves immediately and restores the hands', () => {
   const { cast, run, m, state, camera, cues } = fixture()
+  assert.equal(cast(2), 'prime')
+  run(castTimes.prime)
   cast(0)
   run(0.16, true)
   assert.equal(cast(2, -1), 'dash')
@@ -129,6 +131,8 @@ test('either chord order survives a pending cloud and retains the direction of t
   for (const fps of [20, 30, 60, 90, 144, 240])
     for (const order of [[1, 2], [2, 1]]) {
       const { cast, run, m, camera, state, cues, body } = fixture()
+      assert.equal(cast(2), 'prime')
+      run(castTimes.prime)
       cast(0)
       run(0.05)
       for (const index of order)
@@ -150,6 +154,8 @@ test('the front desk does not eat a simultaneous Q/E in either order', () => {
     for (const lag of [0, 0.015, 0.045, 0.09]) {
       const { cast, run, m, camera, state, body } = fixture()
       camera.position.z = 10.34
+      assert.equal(cast(2), 'prime')
+      run(castTimes.prime)
       cast(order[0])
       run(lag)
       cast(order[1])
@@ -164,6 +170,8 @@ test('the front desk does not eat a simultaneous Q/E in either order', () => {
 
 test('wall contact cuts motion immediately, without skipping hand recovery', () => {
   const { cast, run, m, state, camera, cues } = fixture()
+  assert.equal(cast(2), 'prime')
+  run(castTimes.prime)
   cast(2)
   run(0.1)
   close(camera.position.z, 9.37)
@@ -230,4 +238,64 @@ test('a burst starts quickly, does not truncate the last gesture and can flow in
   assert.equal(m.volleyCount, 0)
   assert.equal(m.stormChain, false)
   close(state.lock, castTimes.storm)
+})
+
+test('preparing E leaves guided C and its hand pose intact, with no motion or impact on expiry', () => {
+  const { cast, run, m, state, camera, cues } = fixture()
+  cast(0)
+  run(0.2, true)
+  assert.equal(cast(2, -1), 'prime')
+  run(0.2, true)
+  assert.ok(state.guiding && m.cloudSteering)
+  assert.equal(m.castKind, 'cloud')
+  close(m.tailwind, 8.3)
+  run(8.3)
+  assert.equal(m.tailwind, 0)
+  assert.equal(state.tailwind, 0)
+  assert.deepEqual(camera.position.toArray(), [0, 1.66, 12])
+  assert.deepEqual(cues, ['cloudRelease', 'bloom'])
+  assert.equal(cast(2), 'prime')
+  assert.equal(state.dash, 0)
+})
+
+test('an early tap is discarded even when C will release after E becomes ready', () => {
+  const { cast, run, m, state } = fixture()
+  cast(2)
+  run(0.95)
+  cast(0)
+  run(0.04)
+  assert.equal(cast(2), false)
+  run(0.2)
+  assert.equal(m.queuedSkill, null)
+  assert.equal(state.dash, 0)
+  assert.equal(cast(2), 'dash')
+  assert.equal(m.tailwind, 0)
+})
+
+test('a valid final 10ms tap survives a pending release and is only consumed once', () => {
+  const { cast, run, m, state, camera, cues } = fixture()
+  cast(2, -1)
+  run(8.45)
+  cast(0)
+  run(0.04)
+  assert.equal(cast(2, 1), 'buffer')
+  assert.equal(m.tailwind, 0)
+  assert.equal(cast(2, -1), 'buffer')
+  run(0.5)
+  assert.equal(state.tailwind, 0)
+  close(camera.position.x, dashDistance)
+  assert.deepEqual(cues, ['cloudRelease', 'windStop'])
+})
+
+test('preparing E does not cancel the final volley', () => {
+  const { cast, run, m, state } = fixture()
+  cast(3)
+  run(castTimes.storm)
+  startVolley(state, m, true)
+  expend(state, true, false)
+  assert.equal(cast(2), 'prime')
+  run(0.1)
+  assert.equal(m.volleyCount, 5)
+  assert.equal(m.queuedSkill, null)
+  close(state.tailwind, 8.4)
 })

@@ -14,7 +14,7 @@ import {
 } from '../src/actionTrack.js'
 import { samplePose, flourish, loosePose } from '../src/tideMotion.js'
 import { playInterval } from '../src/handling.js'
-import { skillState, dashStep, trigger, dashDistance, dashDuration, castTimes } from '../src/controller.js'
+import { skillState, dashStep, recover, trigger, dashDistance, dashDuration, castTimes } from '../src/controller.js'
 
 test('held animations follow the same beats at 30 to 240Hz and on mixed frames', () => {
   for (const name of ['light', 'heavy']) {
@@ -226,6 +226,8 @@ test('summon, last release and stow leave no stray flight states, and re-equippi
 })
 test('dash cruises and then brakes, retaining the same total distance on uneven frame times', () => {
   const s = skillState()
+  trigger(s, 2)
+  recover(s, castTimes.prime)
   trigger(s, 2, 1, 0)
   const first = dashStep(s, dashDuration * 0.5)
   assert.ok(first > dashDistance * 0.5 && first < dashDistance * 0.53)

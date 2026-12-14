@@ -2050,3 +2050,37 @@ footer {
     padding-block: 6px;
   }
 }
+
+/* E has two phases. Keep the entire countdown on its existing icon. */
+.belt button.gathering,
+.belt button.primed {
+  --wind-ink: #f4fffd;
+  color: var(--wind-ink);
+  filter: drop-shadow(0 0 4px #08232f);
+}
+.belt button.primed {
+  --wind-ink: #77ffdb;
+}
+.belt button.gathering::before,
+.belt button.primed::before {
+  content: '';
+  position: absolute;
+  width: 2.78em;
+  height: 2.78em;
+  top: calc(50% - 2.06em);
+  left: calc(50% - 1.39em);
+  border-radius: 50%;
+  background: conic-gradient(var(--wind-ink) var(--wind-arc), #cfe9ee47 0);
+  mask-image: radial-gradient(closest-side, transparent 85%, #000 89%);
+  pointer-events: none;
+}
+#windClock {
+  position: absolute;
+  bottom: calc(50% + 2.08em);
+  left: 50%;
+  transform: translateX(-50%);
+  font: 700 1.09em/1 var(--num);
+  color: #edfffb;
+  text-shadow: 0 1px 4px #05171b;
+  pointer-events: none;
+}

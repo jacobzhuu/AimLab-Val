@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from 'three'
 import { advanceCasting, resetCasting, startCasting } from '../src/actionTrack.js'
-import { dashDuration, dashStep, recover, skillState, trigger } from '../src/controller.js'
+import { castTimes, dashDuration, dashStep, recover, skillState, trigger } from '../src/controller.js'
 import { createGust } from '../src/gust.js'
 
 test('wind uses one recycled transparent batch and releases its draw when the ability ends', () => {
@@ -74,6 +74,8 @@ test('E and Q render their own ribbons even while the other gesture owns the han
     const skill = skillState()
     const m = {}
     resetCasting(m)
+    trigger(skill, 2)
+    recover(skill, castTimes.prime)
     for (const index of order) startCasting(m, trigger(skill, index, -1, 0), -1, 0)
     dashStep(skill, 0.13)
     recover(skill, 0.13)
@@ -204,5 +206,25 @@ test('single releases follow the remaining fan rows, a burst only flashes occupi
   assert.ok(lowerLeft.x < 0 && lowerRight.x > 0 && upperLeft.x < 0 && upperRight.x > 0)
   assert.ok(upperRight.y > lowerRight.y && lowerLeft.y > middle.y)
   for (let n = 1; n <= 5; n++) assert.equal(draw(n, true).n, n * middle.n)
+  gust.dispose()
+})
+
+test('preparation and ready wind use the skill clock and leave no ribbons on expiry', () => {
+  const scene = new Scene()
+  const gust = createGust(scene)
+  const [batch] = scene.children
+  const { position, style } = batch.geometry.attributes
+  for (const tailwind of [8.35, 7.8, 7.45, 4, 1.95, 0.12]) {
+    gust.update(2, { tailwind })
+    assert.ok(batch.visible)
+    const { count } = position.data.updateRanges[0]
+    const before = position.data.array.slice(0, count)
+    for (let i = 0; i < count / position.data.stride; i++) assert.ok(style.getW(i) >= 0.3)
+    gust.update(102, { tailwind })
+    assert.deepEqual(position.data.array.slice(0, count), before)
+  }
+  gust.update(103, { tailwind: 0 })
+  assert.equal(batch.geometry.drawRange.count, 0)
+  assert.equal(batch.visible, false)
   gust.dispose()
 })
