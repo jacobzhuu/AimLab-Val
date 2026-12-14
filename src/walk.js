@@ -316,11 +316,7 @@ export function surfaceAt(x, z, feet = 0) {
     return { surface: 'tile', outdoor: true }
   if (z > yard.wall) {
     const wood = z >= yard.quay && onPier(x, z)
-    return {
-      surface: wood ? 'wood' : 'stone',
-      outdoor: true,
-      checkpoint: wood ? (z < 26.16 ? 1 : z < 32.6 ? 2 : 3) : undefined,
-    }
+    return { surface: wood ? 'wood' : 'stone', outdoor: true }
   }
   const wood =
     (x >= a.left && z <= a.front) ||

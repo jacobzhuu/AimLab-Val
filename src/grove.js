@@ -297,8 +297,8 @@ function garnet(contact) {
         float cloud=.5+.26*sin(vein)+.18*cos(.11*p.y+.017*q.z+.21*time)+.06*sin(.18*q.z-.19*q.y);
         float facet=clamp(.53+.32*r.y-.19*r.x+.21*r.z,0.,1.);
         float fire=clamp(.10+.48*facet+.41*cloud+.066*ray.z,0.,1.);
-        vec3 body=mix(vec3(.18,.001,.024),vec3(.94,.009,.088),smoothstep(.11,.69,fire));
-        body=mix(body,vec3(1.,.043,.14),smoothstep(.63,.94,fire));
+        vec3 body=mix(vec3(.135,.001,.013),vec3(.81,.006,.035),smoothstep(.11,.69,fire));
+        body=mix(body,vec3(.98,.028,.075),smoothstep(.63,.94,fire));
         float scatter=dust(p,.081)+.42*dust(q,.125);
         body+=vec3(.94,.38,.44)*(scatter+.076*pow(max(0.,sin(vein)),8.)*facet);
         body+=vec3(.86,.049,.096)*flare;
@@ -349,9 +349,9 @@ function core(root, buildPart, paint) {
 function carvings(root) {
   const boughs = [],
     roots = []
-  const ash = 0xe5e5e8,
-    white = 0xefeeed,
-    pearl = 0xcfd4de,
+  const ash = 0xd6d6dd,
+    white = 0xe3e2e7,
+    pearl = 0xc2c8d4,
     fog = 0xa8b3c6
   const slate = 0x738198,
     shale = 0x46546b

@@ -11,7 +11,7 @@ const timber = 0x957556,
   strap = 0x423c41,
   steel = 0x807771
 const pi = Math.PI
-export function crate({ box, iron, shadow }, x, z, w, h, y = 0, paint = 0x99826a) {
+export function crate({ crate: { box, iron }, shadow }, x, z, w, h, y = 0, paint = 0x99826a) {
   const d = w * 0.84
   box(x, y + h / 2, z, w, h, d, new T.Color(paint).multiplyScalar(0.62), null, 0.5)
   for (const s of [-1, 1]) {
@@ -32,8 +32,8 @@ export function crate({ box, iron, shadow }, x, z, w, h, y = 0, paint = 0x99826a
   }
   shadow(x, y, z, w * 1.95, d * 1.86)
 }
-function pier({ box, iron, add }, x, z) {
-  box(x, 5.45, z, 1.03, 10.9, 0.97, oak, null, 0.32)
+function pier({ box, iron, add, wood }, x, z) {
+  wood.box(x, 5.45, z, 1.03, 10.9, 0.97, oak, null, 0.32)
   box(x, 0.56, z, 1.26, 1.12, 1.23, 0x93857a, null, 0.52)
   box(x, 0.18, z, 1.32, 0.36, 1.3, 0x75685e, null, 0.48)
   const rivet = new T.CylinderGeometry(0.085, 0.085, 0.06, 8)
@@ -184,13 +184,13 @@ function gallery(kit) {
         0.054,
         steel,
       )
-  box(cx, 2, storeEnd, inner, 4, 0.18, 0x827762)
-  box(face + 0.08, 1.98, (end + storeEnd) / 2, 0.16, 4, end - storeEnd, 0x786c56)
+  kit.partition.box(cx, 2, storeEnd, inner, 4, 0.18, 0x827762)
+  kit.partition.box(face + 0.08, 1.98, (end + storeEnd) / 2, 0.16, 4, end - storeEnd, 0x786c56)
   local(face, (start + 14.82) / 2, -pi / 2)
   const coat = facade(plaster, 22.2, 4.6, 3.8)
   const wallPanel = (u, y, w, h) => {
-    coat(u, y, w, h)
-    box(u + w / 2 - 11.1, 3.8 + y + h / 2, -0.123, w, h, 0.24, 0x897658)
+    coat(u, y, w, h).raycast = () => {} // Only the solid backing counts.
+    kit.partition.box(u + w / 2 - 11.1, 3.8 + y + h / 2, -0.123, w, h, 0.24, 0x897658)
   }
   // Subdivide at the reveals. No opaque pane behind the mullions.
   let cursor = 0
@@ -206,19 +206,19 @@ function gallery(kit) {
   wallPanel(cursor, 0, end - start - cursor, 4.6)
   local()
   for (const z of windows) {
-    for (const y of [sill, 6.31, 6.87, head]) box(face + 0.03, y, z, 0.19, 0.068, 2.42, 0x443630)
-    for (let i = -2; i <= 2; i++) box(face + 0.035, 6.52, z + i * 0.592, 0.16, 1.84, 0.075, 0x40342f)
-    for (const i of [-1, 1]) box(face + 0.083, 7.1, z + i * 0.89, 0.026, 0.5, 0.53, 0x433730, [-0.09, 0, 0])
+    for (const y of [sill, 6.31, 6.87, head]) kit.wood.box(face + 0.03, y, z, 0.19, 0.068, 2.42, 0x443630)
+    for (let i = -2; i <= 2; i++) kit.wood.box(face + 0.035, 6.52, z + i * 0.592, 0.16, 1.84, 0.075, 0x40342f)
+    for (const i of [-1, 1]) kit.wood.box(face + 0.083, 7.1, z + i * 0.89, 0.026, 0.5, 0.53, 0x433730, [-0.09, 0, 0])
   }
   for (const y of [4.16, 8.14]) box(face - 0.069, y, (start + end) / 2, 0.19, 0.46, end - start, 0x988272)
   for (const z of [start, storeEnd, end]) box(face - 0.026, 6.09, z, 0.23, 4.66, 0.26, 0x937f6d)
   // Landing partition. The closed door faces the stairwell. Access to the
   // switch room is through the clear opening at the east end of the wall.
-  box(17.26, 6.55, start, 3.08, 3.86, 0.24, 0x806a56)
-  box(17.84, 5.93, start - 0.16, 1.48, 2.56, 0.15, 0x4a3325)
-  box(17.84, 5.93, start - 0.25, 1.26, 2.36, 0.07, 0x271c18)
-  box(17.84, 6.34, start - 0.3, 0.81, 0.81, 0.054, 0x59402b)
-  box(17.84, 6.34, start - 0.34, 0.69, 0.69, 0.02, 0x957a5c)
+  kit.partition.box(17.26, 6.55, start, 3.08, 3.86, 0.24, 0x806a56)
+  kit.wood.box(17.84, 5.93, start - 0.16, 1.48, 2.56, 0.15, 0x4a3325)
+  kit.wood.box(17.84, 5.93, start - 0.25, 1.26, 2.36, 0.07, 0x271c18)
+  kit.wood.box(17.84, 6.34, start - 0.3, 0.81, 0.81, 0.054, 0x59402b)
+  kit.wood.box(17.84, 6.34, start - 0.34, 0.69, 0.69, 0.02, 0x957a5c)
   box(17.27, 5.74, start - 0.31, 0.068, 0.21, 0.047, 0x956d4d)
   box(17.27, 5.76, start - 0.37, 0.106, 0.065, 0.092, steel)
   // Upper electrical room, cabinets, cable runs and the closed doors.

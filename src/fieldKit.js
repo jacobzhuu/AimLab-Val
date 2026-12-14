@@ -293,7 +293,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
   const leftWind = windWake(support.sleeve, -1)
   const rightWind = windWake(lead.sleeve, 1)
   const compact = branch(parent, 'Solstice')
-  const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 54, specular: 0xe8c384 })
+  const trim = new T.MeshPhongMaterial({ vertexColors: true, shininess: 54, specular: 0xba9f78 })
   const crystal = new T.MeshBasicMaterial({ vertexColors: true })
   makeArc(compact, buildPart, trim, crystal)
   const pair = [buildTide(buildPart), buildTide(buildPart)]
@@ -415,9 +415,9 @@ function solsticeGold() {
   const size = 192
   const colors = new Uint8Array(size * size * 4)
   const strip = (x) => Math.exp(-x * x)
-  const base = new T.Color(0x764306),
-    body = new T.Color(0xffd938),
-    white = new T.Color(0xfff7ab)
+  const base = new T.Color(0x68391a),
+    body = new T.Color(0xf0bb4c),
+    white = new T.Color(0xfff0c6)
   const tone = new T.Color()
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {

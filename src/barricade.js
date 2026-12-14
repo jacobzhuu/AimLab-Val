@@ -1,3 +1,4 @@
+import { tagCover } from './cover.js'
 import * as T from 'three'
 
 const { sin, cos, PI } = Math
@@ -48,7 +49,8 @@ export function createBarricade(scene) {
     normals = [],
     colors = [],
     texcoords = [],
-    indices = []
+    indices = [],
+    cover = []
   const vertex = new T.Vector3(),
     normal = new T.Vector3(),
     tint = new T.Color()
@@ -145,6 +147,7 @@ export function createBarricade(scene) {
     for (let j = 1; j < n - 1; j++) faces.push(0, j, j + 1, last, last + j + 1, last + j)
     const bag = cloth(coords, uv, shade, faces)
     const browns = [0x92694b, 0x865e45, 0x886347, 0x755039, 0x966e51]
+    const start = indices.length
     append(
       bag,
       browns[Math.floor(random() * browns.length)],
@@ -155,6 +158,7 @@ export function createBarricade(scene) {
       (random() - 0.5) * 0.41,
       (random() - 0.5) * 0.068,
     )
+    tagCover(cover, start, indices.length - start, 'sack', matrix.scale(new T.Vector3(w, h, d)))
   }
 
   // Ribbed steel tool cases with recessed panels, lid lips and latches.
@@ -291,6 +295,7 @@ export function createBarricade(scene) {
     geometry.setAttribute(name, new T.Float32BufferAttribute(data, size))
   }
   geometry.setIndex(indices)
+  geometry.userData.cover = cover
   const material = new T.MeshLambertMaterial({
     map: canvasMap(random),
     vertexColors: true,

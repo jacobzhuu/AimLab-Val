@@ -1,3 +1,4 @@
+import { hitDamage, isMelee } from './damage.js'
 import { advanceReaction, reactionGap } from './reaction.js'
 export { lifetimes } from './reaction.js'
 
@@ -220,26 +221,20 @@ export function shoot(s, target, zone, unlimited = false, ads = 0) {
 
 // Special actions bypass the inventory and have their own animation times.
 // Resolve individual contacts so a volley cannot hit a removed target twice.
-export function registerHit(s, target, zone, type = 'pulse') {
+export function registerHit(s, target, zone, type = 'pulse', hit = {}) {
   if (s.finished || s.kills >= goals[s.mode]) return null
   s.shots++
   if (!target) {
     s.combo = 0
     return { hit: false }
   }
-  const head = zone === 'head'
+  const melee = isMelee(type)
+  const head = !melee && zone === 'head'
   s.hits++
-  const value =
-    type === 'heavy'
-      ? 100
-      : type === 'slash'
-        ? 55
-        : type === 'storm'
-          ? (head ? 100 : zone === 'leg' ? 42 : 50) * (s.armor && !head ? 2 / 3 : 1)
-          : type === 'burst' || type === 'side'
-            ? (head ? 78 : zone === 'leg' ? 22 : 26) * (s.armor ? 2 / 3 : 1)
-            : (head ? 160 : zone === 'leg' ? 34 : 40) * (s.armor ? 2 / 3 : 1)
-  target.hp -= value
+  const damage = hitDamage(type, zone, hit)
+  // A bot's 100 internal hp represent 150 effective points with armor.
+  const armored = s.armor && !(type === 'storm' && head)
+  target.hp -= damage * (armored ? 2 / 3 : 1)
   const down = target.hp < 0.00001
   if (down) {
     s.kills++
@@ -249,5 +244,5 @@ export function registerHit(s, target, zone, type = 'pulse') {
     if (s.mode === 'reflex') s.delay = reactionGap
     else if (goals[s.mode] || limits[s.mode]) s.delay = 0.25
   }
-  return { hit: true, down, head }
+  return { hit: true, down, head, damage, back: melee && !!hit.back, penetrated: hit.damageScale < 1 }
 }

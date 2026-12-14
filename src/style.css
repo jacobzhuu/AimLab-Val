@@ -154,11 +154,11 @@ button:active:not(:disabled) {
   background:
     radial-gradient(
       ellipse at 52% 51%,
-      transparent 30%,
-      rgba(29, 16, 8, 0.15) 66%,
-      rgba(12, 9, 7, 0.48) 116%
+      transparent 44%,
+      rgba(23, 20, 30, 0.04) 72%,
+      rgba(14, 12, 24, 0.19) 116%
     ),
-    linear-gradient(#140a0447, transparent 33%, transparent 74%, #11101d24);
+    linear-gradient(#15152515, transparent 24%, transparent 82%, #11101d14);
 }
 
 #hud {

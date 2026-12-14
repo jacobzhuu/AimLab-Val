@@ -99,7 +99,7 @@ function fixture(t) {
 test('synthesised cues are finite and cached, with distinct training tools and floor surfaces', (t) => {
   const { sound, sources, shapers } = fixture(t)
   const names =
-    'hit head down reload ready jump click start pause last end swap inspect interact cloud lift storm wind blade slash checkpoint tideLight tideHeavy tideSpin tideCatch tideDraw tideOrbit tideBoost tideThrow tideReel cloudBloom stormReturn'
+    'hit head down reload ready jump click start pause last end swap inspect interact cloud lift storm wind blade slash tideLight tideHeavy tideSpin tideCatch tideDraw tideOrbit tideBoost tideThrow tideReel cloudBloom stormReturn'
   for (const name of names.split(' ')) sound.play(name)
   for (const slot of [1, 2, 3]) sound.play('pulse', { slot })
   for (const surface of ['stone', 'wood', 'tile']) {
@@ -589,4 +589,27 @@ test('the E bed ends on time, survives other actions and resumes at the remainin
   assert.equal(sources.length, n)
   sound.tailwind(0)
   assert.ok(resumed.stopped)
+})
+
+test('takeoff ends with a scuff and the two landing contacts vary by floor', (t) => {
+  const { sound, sources } = fixture(t)
+  const buffers = new Set()
+  for (const surface of ['stone', 'wood', 'tile']) {
+    sound.play('jump', { surface })
+    const jump = sources.at(-1).buffer
+    sound.play('land', { surface })
+    const land = sources.at(-1).buffer
+    for (const [key, buffer] of [['jump', jump], ['land', land]]) {
+      buffers.add(buffer)
+      assert.deepEqual(buffer.getChannelData(0), renderSkillCue(key, { surface }).samples)
+    }
+    assert.ok(edgePower(jump, 90, 135) > 4 * edgePower(jump, 40, 65))
+    assert.ok(power(land, 0, 110) > 2 * power(jump, 0, 110))
+    for (const offset of [0, 52])
+      assert.ok(edgePower(land, offset, offset + 12) > 3 * edgePower(land, 36, 50))
+    sound.play('land', { surface, level: 0.55 })
+    assert.equal(sources.at(-1).buffer, land)
+    assert.equal(sources.at(-1).outputs[0].gain.value, 0.55)
+  }
+  assert.equal(buffers.size, 6)
 })

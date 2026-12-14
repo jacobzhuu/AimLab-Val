@@ -1,3 +1,4 @@
+import { hitDamage, isMelee, meleeReach, rearHit } from './damage.js'
 import * as T from 'three'
 import { bench, crates, dial, selector, yard } from './layout.js'
 import { aerialModels, carrierModel, updateAircraft } from './outdoorTargets.js'
@@ -145,7 +146,7 @@ function fragments(hall) {
   }
 }
 
-export function createBoard(hall, trace) {
+export function createBoard(hall, trace, scaleTo) {
   const root = new T.Group()
   hall.add(root)
   const art = hall.userData.jetty || new T.MeshBasicMaterial()
@@ -248,7 +249,7 @@ export function createBoard(hall, trace) {
       inYard(camera) && Math.hypot(origin.x - selector.x, origin.y - selector.y, origin.z - selector.z) < 6.85
     )
   }
-  function hit(camera, dx = 0, dy = 0) {
+  function hit(camera, dx = 0, dy = 0, type = 'pulse') {
     const atDock = inYard(camera)
     if (!atDock && (!hall.visible || origin.y < 7.5 || !trace)) return null
     root.updateWorldMatrix(false, true)
@@ -259,12 +260,21 @@ export function createBoard(hall, trace) {
     for (const a of aircraft) if (!a.delay) ray.intersectObject(a.group, true, hits)
     const first = hits[0]
     if (!first || first.object === history.mesh) return null
+    const zone = first.object.userData.zone
+    const melee = isMelee(type)
+    if (melee && (!zone || first.distance > meleeReach)) return null
+    if (melee) first.back = rearHit(ray.ray.origin, bot.group)
     const a = aircraft.find((p) => first.object.parent === p.group)
     if ((!atDock || origin.z < yard.quay - 0.3) && !a) return null
-    if (a && trace?.(ray.ray.origin, ray.ray.direction, first.distance - 0.001)) return null
-    const line = ray.ray.applyMatrix4(local)
-    for (const b of blockers) {
-      if (line.intersectBox(b, block) && block.distanceTo(origin) < first.distance) return null
+    if (scaleTo && (a || zone)) {
+      first.damageScale = scaleTo(ray.ray.origin, ray.ray.direction, first.distance - 0.001, type)
+      if (!first.damageScale) return null
+    } else {
+      if (a && trace?.(ray.ray.origin, ray.ray.direction, first.distance - 0.001)) return null
+      const line = ray.ray.applyMatrix4(local)
+      for (const b of blockers) {
+        if (line.intersectBox(b, block) && block.distanceTo(origin) < first.distance) return null
+      }
     }
     if (first.object === panel.mesh) {
       const row = Math.round(3 + (0.5 - first.uv.y) / 0.136)
@@ -289,8 +299,8 @@ export function createBoard(hall, trace) {
       fx.start(a)
       return { kind: a.group.name }
     }
-    const zone = first.object.userData.zone
-    damage += zone === 'head' ? 160 : zone === 'body' ? 40 : 34
+    const points = hitDamage(type, zone, first)
+    damage += points
     combo++
     timeout = 2
     label.mesh.visible = true
@@ -305,7 +315,10 @@ export function createBoard(hall, trace) {
       g.font = '102px sans-serif'
       g.fillText('(' + combo + ')', w / 2, 252)
     })
-    return { kind: 'robot', zone, damage, combo }
+    return {
+      kind: 'robot', zone, damage, combo,
+      feedback: { hit: true, damage: points, back: first.back, penetrated: first.damageScale < 1 },
+    }
   }
   function update(dt, clock) {
     const gap = dial.x + distance - 5 - group.position.x

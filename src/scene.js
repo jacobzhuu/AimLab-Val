@@ -1,5 +1,4 @@
 import { startView } from './layout.js'
-import { createSurfacePrint } from './surfacePrint.js'
 import { renderCatalog } from './catalogArt.js'
 import * as T from 'three'
 import { createGust } from './gust.js'
@@ -49,18 +48,22 @@ export function createScene(canvas, lowLatency = false) {
   sun.shadow.mapSize.set(2048, 2048)
   sun.shadow.bias = -0.00016
   sun.shadow.normalBias = 0.023
-  const fill = new T.HemisphereLight(0xefeaff, 0xe8c3a3, 1.29)
+  const fill = new T.HemisphereLight(0xeef3ff, 0xf2ddc6, 1.58)
   scene.add(fill, sun, sun.target)
   const hall = new T.Group()
   scene.add(hall)
   hall.rotation.y = hallYaw
   hall.position.set(hallX, 0, hallZ)
-  const ambient = new T.PointLight(0xffdfb6, 68, 24, 1.48)
+  const ambient = new T.PointLight(0xffe3be, 56, 24, 1.48)
   ambient.position.set(0, 4.6, -5.4)
   const cyan = new T.PointLight(0xc0f5ff, 2.7, 3, 1.7)
   cyan.position.set(0, 1.5, 9.23)
   hall.add(ambient, cyan)
-  const arena = createArena(hall)
+  const manager = new T.LoadingManager()
+  const artReady = new Promise((resolve) => {
+    manager.onLoad = resolve
+  })
+  const arena = createArena(hall, manager)
   const quayView = new T.Frustum()
   const clip = new T.Matrix4()
   scene.onBeforeRender = (renderer, scene, camera) => {
@@ -109,7 +112,6 @@ export function createScene(canvas, lowLatency = false) {
   const rim = new T.DirectionalLight(0xb1daff, 1.05)
   rim.position.set(2, 1, -3)
   const prop = createViewmodel()
-  const prints = createSurfacePrint(prop)
   const handed = new T.Group()
   handed.add(prop.group)
   hands.add(handed, new T.HemisphereLight(0xeaf5ff, 0xd7ad98, 1.9), key, rim)
@@ -151,7 +153,6 @@ export function createScene(canvas, lowLatency = false) {
     } else {
       exit = 0
       prop.update(dt, time, motion, handFovScale)
-      prints.update(motion)
     }
     handed.position.y = -0.79 * exit
     handed.rotation.x = -0.41 * exit
@@ -238,6 +239,7 @@ export function createScene(canvas, lowLatency = false) {
   }
   return {
     scene,
+    artReady,
     camera,
     renderer,
     render,
@@ -247,7 +249,6 @@ export function createScene(canvas, lowLatency = false) {
     replace,
     refresh,
     preview,
-    artReady: prints.ready,
     worldMesh: hall,
   }
 }

@@ -140,3 +140,25 @@ test('a timed primary impulse preserves scoped centering and does not move other
     assert.ok(prop.group.quaternion.equals(rotation))
   }
 })
+
+test('draw, ready, inspection and zoom use the same meshes and finishes in both slots', () => {
+  const prop = createRig()
+  for (const slot of [1, 2]) {
+    const model = prop.equipped()[slot - 1]
+    const parts = []
+    model.traverse((node) => {
+      if (node.isMesh) parts.push([node, node.geometry, node.material])
+    })
+    assert.ok(parts.length > 0)
+    for (const equipAge of [0.12, 0.28, 0.47, 0.61, 0.78, 0.95, Infinity]) {
+      for (const extra of [{}, { inspect: 0.4 }, { ads: 1 }]) {
+        prop.update(1 / 60, 1.25, { slot, equipAge, ...extra })
+        assert.equal(prop.equipped()[slot - 1], model)
+        for (const [mesh, geometry, material] of parts) {
+          assert.equal(mesh.geometry, geometry)
+          assert.equal(mesh.material, material)
+        }
+      }
+    }
+  }
+})

@@ -136,6 +136,7 @@ test('releasing movement in the air preserves momentum, steering is limited, lan
   assert.ok(body.vx > 0 && braking.speed < 2)
   const contact = move(0.24)
   assert.ok(contact.landed && body.grounded && contact.speed < braking.speed)
+  close(contact.landingSpeed, 6.8)
   close(body.height, 0)
   close(move(0.1).speed, 0)
 })
@@ -177,6 +178,7 @@ test('glide caps the descent and does not cause an automatic jump', () => {
   close(body.dy, -2.65)
   const result = move(0.8, { glide: true })
   assert.ok(result.landed && body.grounded && !result.drifting && !result.jumped)
+  close(result.landingSpeed, 1.65)
 })
 
 test('a normal jump climbs the central divider from spawn, at a run or flush against its side', () => {

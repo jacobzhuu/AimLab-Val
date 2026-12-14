@@ -39,6 +39,43 @@ test('storm and close-range actions share the round score without using slot amm
   assert.equal(s.delay, 0.54)
   assert.equal(s.ammo, 25)
   assert.equal(registerHit(s, { hp: 100 }, 'head', 'storm').down, true)
-  assert.equal(registerHit(s, { hp: 100 }, 'body', 'heavy').down, true)
+  assert.equal(registerHit(s, { hp: 100 }, 'body', 'heavy', { back: true }).down, true)
   assert.deepEqual([s.shots, s.hits, s.kills, s.heads], [5, 5, 3, 1])
+})
+
+test('melee scores the facing bonus without awarding a headshot, including armored targets', () => {
+  for (const [type, front, rear] of [['slash', 50, 100], ['heavy', 75, 150]]) {
+    for (const back of [false, true]) {
+      for (const armor of [0, 1]) {
+        const round = session('free')
+        round.armor = armor
+        const damage = back ? rear : front
+        const result = registerHit(round, { hp: 100 }, 'head', type, { back })
+        assert.equal(result.damage, damage)
+        assert.equal(result.back, back)
+        assert.equal(result.down, damage >= (armor ? 150 : 100))
+        assert.equal(result.head, false)
+        assert.equal(round.heads, 0)
+      }
+    }
+  }
+})
+
+test('direct damage uses the game distance bands before cover loss and armor', () => {
+  const round = session('free')
+  round.armor = 1
+  const values = (type, distance) => ['head', 'body', 'leg'].map(
+    zone => registerHit(round, { hp: 100 }, zone, type, { distance }).damage,
+  )
+  for (const type of ['side', 'burst']) {
+    assert.deepEqual(values(type, 29.99), [78, 26, 22])
+    assert.deepEqual(values(type, 30), [66, 22, 18])
+    assert.deepEqual(values(type, 50), [66, 22, 18])
+  }
+  assert.deepEqual(values('pulse', 50), [160, 40, 34])
+  const bot = { hp: 100 }
+  const result = registerHit(round, bot, 'head', 'pulse', { damageScale: 0.75 })
+  assert.ok(result.penetrated && !result.down)
+  assert.equal(result.damage, 120)
+  assert.equal(bot.hp, 20)
 })

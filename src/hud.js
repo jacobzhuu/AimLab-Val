@@ -385,9 +385,16 @@ export function createHUD(settings) {
       animation.currentTime = 0
     })
   }
-  function feedback(result, combo) {
+  function hitLabel(text) {
     clearTimeout(hitId)
-    $('hitname').textContent = ''
+    setText($('hitname'), text)
+    if (text) hitId = setTimeout(() => {
+      $('hitname').textContent = ''
+    }, 320)
+  }
+  function feedback(result, combo) {
+    const label = result.back ? '背击 ' : result.penetrated ? '穿透 ' : ''
+    hitLabel(label ? label + result.damage : '')
     if (!result.down) {
       pulse($('marker'), result.head ? 'hit high' : 'hit')
       return
@@ -402,10 +409,7 @@ export function createHUD(settings) {
   }
   function ring(r) {
     feedback({ hit: true }, 0)
-    setText($('hitname'), r.points + ' 环')
-    hitId = setTimeout(() => {
-      $('hitname').textContent = ''
-    }, 320)
+    hitLabel(r.points + ' 环')
   }
   function showSlot(slot) {
     clearTimeout(slotTimer)

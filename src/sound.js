@@ -177,6 +177,41 @@ const steps = {
   ...footfalls('stepTile', 326, 2570, 1210),
 }
 
+// Take-off has a soft push followed by a brushing release. On landing
+// the two contacts are about 55 ms apart in the supplied range clip.
+function jumpPair(floor, body, ring, grit) {
+  return {
+    ['jump' + floor]: [
+      band(0, 105, 62, 0.015, 0.038, 0.006),
+      band(0.003, body, 131, 0.0085, 0.025, 0.005),
+      band(0.015, ring, 346, 0.004, 0.023),
+      band(0.078, 275, 182, 0.0062, 0.026, 0.031),
+      band(0.094, grit, 1180, 0.006, 0.026, 0.022),
+      band(0.115, 6390, 3380, 0.0017, 0.021, 0.009),
+      band(0.096, 109, 56, 0.019, 0.03, 0.029),
+      air(0.071, 0.05, 0.03, 0.016, 930, 4100),
+    ],
+    ['land' + floor]: [
+      band(0, grit, 1700, 0.019, 0.012),
+      band(0.001, 5620, 2750, 0.011, 0.01),
+      band(0.002, ring, 318, 0.037, 0.013),
+      band(0.003, body, 148, 0.052, 0.017, 0.004),
+      bend(0.004, 118, 86, 0.04, 0.046, 0.006, 0.026),
+      band(0.052, ring * 1.27, 261, 0.04, 0.02),
+      band(0.054, grit * 0.93, 1170, 0.016, 0.011),
+      band(0.056, body * 0.89, 115, 0.048, 0.019, 0.003),
+      band(0.061, 103, 82, 0.022, 0.031, 0.005),
+      band(0.083, 642, 327, 0.012, 0.021, 0.008),
+      air(0.097, 0.032, 0.045, 0.021, 660, 4300),
+    ],
+  }
+}
+const jumps = {
+  ...jumpPair('', 259, 810, 2110),
+  ...jumpPair('Wood', 186, 608, 1490),
+  ...jumpPair('Tile', 294, 1028, 2890),
+}
+
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
 // Negative Hz selects filtered noise. All times are in seconds.
 const cues = {
@@ -310,26 +345,7 @@ const cues = {
   ],
   reloadReturn2: [...brush(0, 0.76, 1.26), ...links(0.054, 0.49, 1.22), band(0.12, 8360, 670, 0.049, 0.038)],
   ready: [...brush(0, 0.48, 0.95, 0.036), band(0.021, 1370, 493, 0.021, 0.016)],
-  jump: [
-    [0, -850, 0.19, 0.08, 180],
-    [0, 102, 0.065, 0.043, 199, 0.052],
-  ],
-  land: [
-    [0, 145, 0.18, 0.052, 60],
-    [0.015, -1000, 0.28, 0.055, 125],
-  ],
-  landWood: [
-    [0, 121, 0.16, 0.079, 71],
-    [0.003, 208, 0.12, 0.089, 192],
-    [0.014, -2100, 0.23, 0.058, 160],
-    [0.051, 519, 0.053, 0.075, 394, 0.086],
-  ],
-  landTile: [
-    [0, 174, 0.15, 0.057, 81],
-    [0.002, -3600, 0.18, 0.025, 560],
-    [0.023, -1590, 0.24, 0.073, 138],
-    [0.038, 835, 0.043, 0.04, 772],
-  ],
+  ...jumps,
   ...steps,
   // Materialisation: a metallic latch, a falling low pulse under a
   // widening hiss, then a much quieter release in the midrange.
@@ -590,13 +606,6 @@ const cues = {
     [0, -2900, 0.19, 0.12, 250],
     [0.052, -6100, 0.14, 0.047, 1400],
     [0.08, 1420, 0.08, 0.16, 780, 0.085],
-  ],
-  checkpoint: [
-    [0, 587, 0.104, 0.128],
-    [0.071, 740, 0.084, 0.155],
-    [0.144, 880, 0.078, 0.19],
-    [0.198, 1175, 0.058, 0.224],
-    [0.2, 294, 0.078, 0.192],
   ],
   click: [
     [0, 960, 0.08, 0.021, 580],
@@ -954,7 +963,7 @@ const motions = [
   'tideThrow',
   'tideReel',
 ]
-const warmCues = ['spawn', ...Object.keys(steps), ...motions]
+const warmCues = ['spawn', ...Object.keys(steps), ...Object.keys(jumps), ...motions]
 const maxVoices = 24
 const breakSteps = [1, 1.06, 1.12, 1.19, 1.26]
 const lightKeys = ['tideLight', 'tideLightBack', 'tideLightCross']
@@ -963,7 +972,7 @@ const orbitKeys = ['tideOrbit', 'tideOrbitBack', 'tideOrbitLift']
 function cueKey(event, details, foot = 0) {
   if (event === 'storm' && details.resume) return 'stormResume'
   if (event === 'blade' && details.burst && details.count !== 1) return 'bladeVolley'
-  if (event === 'step' || event === 'land') {
+  if (event === 'step' || event === 'land' || event === 'jump') {
     const floor = details.surface === 'wood' ? 'Wood' : details.surface === 'tile' ? 'Tile' : ''
     const variant = Number.isInteger(details.variant) ? details.variant : foot
     if (event === 'step' && variant > 0 && variant < gait.length) return event + floor + variant
@@ -1128,10 +1137,10 @@ export function createSound() {
       source.buffer = pulses[nextPulse]
       nextPulse = (nextPulse + 1) % pulses.length
     } else source.buffer = cached(key)
-    if (event === 'step') {
+    if (event === 'step' || event === 'jump' || event === 'land') {
       source.playbackRate.value = 1 + inflection() * 0.026
-    } else if (event === 'pulse' || event === 'land') {
-      const spread = event === 'land' ? 0.089 : key === 'pulse' ? 0.016 : 0.028
+    } else if (event === 'pulse') {
+      const spread = key === 'pulse' ? 0.016 : 0.028
       source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
     } else if (key === 'bladeHit') {
       source.playbackRate.value = details.fx === 'heavy' ? 0.81 : 1

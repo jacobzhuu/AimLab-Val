@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { tagCover } from '../src/cover.js'
 import { createField } from '../src/field.js'
 import { createPanels } from '../src/panels.js'
 import { advance, lanes, session, shoot } from '../src/training.js'
@@ -288,4 +289,62 @@ test('a timed target has a full-sized hit region on its first frame', () => {
   field.update(0.13, 0.13, 0.13)
   const settled = field.cast(aim.x, aim.y)
   assert.ok(Math.abs(settled.object.matrixWorld.determinant() - width) < 1e-8)
+})
+
+test('a practice bot keeps its facing when circled, with side hits outside the rear sector', () => {
+  const { field, camera } = fieldAtEntry()
+  field.reset('free', { count: 1 })
+  const [[x, z]] = field.obstacles()
+  for (const [angle, back] of [[0, false], [90, false], [135, true], [180, true], [270, false]]) {
+    const radians = angle * Math.PI / 180
+    camera.position.set(x + 1.4 * Math.sin(radians), 1.66, z + 1.4 * Math.cos(radians))
+    camera.lookAt(x, 1.66, z)
+    field.update(1, angle, angle)
+    for (const type of ['slash', 'heavy']) {
+      assert.equal(field.cast(0, 0, 2.2, type)?.back, back)
+    }
+  }
+})
+
+test('cover distinguishes tiers, oblique paths, stacked pieces and untagged surfaces', () => {
+  function layout(...specs) {
+    const hall = new Group()
+    for (const [depth, angle = 0, kind = 'wood'] of specs) {
+      const mesh = new Mesh(new BoxGeometry(1, 1, 1, 8, 8, 8), new MeshBasicMaterial())
+      mesh.position.set(0, 1.66, 6 - hall.children.length * 3)
+      mesh.rotation.y = angle
+      mesh.scale.set(5, 3, depth)
+      if (kind) {
+        mesh.geometry.userData.cover = []
+        tagCover(mesh.geometry.userData.cover, 0, mesh.geometry.index.count, kind, new Matrix4())
+      }
+      hall.add(mesh)
+    }
+    const { field, camera } = fieldAtEntry(hall)
+    field.reset('free', { count: 1 })
+    const cast = (type) => field.cast(0, 0, 50, type)?.damageScale ?? 0
+    return { cast, field, hall, camera }
+  }
+  const thin = layout([0.35])
+  const { field, camera } = thin
+  const direction = new Vector3(0, 0, -1)
+  const direct = thin.cast('pulse')
+  assert.ok(direct < 1 && direct > thin.cast('side') && thin.cast('side') > 0)
+  assert.equal(thin.cast('burst'), thin.cast('side'))
+  for (const type of ['storm', 'slash', 'heavy']) assert.equal(thin.cast(type), 0)
+  assert.ok(field.trace(camera.position, direction, 20))
+  assert.equal(field.scaleTo(camera.position, direction, 20, 'pulse'), direct)
+  assert.equal(field.scaleTo(camera.position, direction, 2, 'pulse'), 1)
+  const tilted = layout([0.35, Math.PI / 3])
+  assert.ok(tilted.cast('pulse') < direct)
+  assert.equal(tilted.cast('side'), 0)
+  assert.ok(Math.abs(layout([0.35], [0.35]).cast('pulse') - tilted.cast('pulse')) < 1e-6)
+  assert.equal(layout([0.35], [1]).cast('pulse'), 0)
+  assert.equal(layout([0.35], [0.01, 0, null]).cast('pulse'), 0)
+  assert.equal(layout([0.24, 0, 'partition']).cast('side'), 0)
+  assert.ok(layout([0.24, 0, 'partition']).cast('pulse') > 0)
+  assert.ok(layout([1.6, 0, 'crate']).cast('pulse') > 0)
+  assert.ok(layout([0.55, 0, 'sack']).cast('pulse') > 0)
+  field.setMap(thin.hall)
+  assert.equal(thin.cast('pulse'), 0)
 })

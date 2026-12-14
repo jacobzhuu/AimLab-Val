@@ -144,6 +144,7 @@ export function movePlayer(body, p, skill, input, dt) {
   const takeoffSpeed = analog * maxSpeed
   let jumped = false,
     landed = false,
+    landingSpeed = 0,
     sinceLanding = 0,
     distance = 0,
     dashSpeed = 0,
@@ -319,6 +320,7 @@ export function movePlayer(body, p, skill, input, dt) {
       const retain = 1 - Math.min(0.22, Math.max(0, (-body.dy - 1) * 0.035))
       body.vx *= retain
       body.vz *= retain
+      landingSpeed = -body.dy
       body.grounded = landed = true
       sinceLanding = Math.max(0, remaining - h)
       body.height = next.floor
@@ -341,6 +343,7 @@ export function movePlayer(body, p, skill, input, dt) {
     speed: skill.dash ? dashSpeed : Math.hypot(body.vx, body.vz),
     jumped,
     landed,
+    landingSpeed,
     sinceLanding,
     dashStopped,
     dashResumed,

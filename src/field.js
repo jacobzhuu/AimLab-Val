@@ -1,3 +1,6 @@
+import { isMelee, rearHit } from './damage.js'
+import { coverScale } from './cover.js'
+import { startView } from './layout.js'
 import * as T from 'three'
 import { createContactFx, createBreakFx } from './contactFx.js'
 import { batchBots, createBot } from './bots.js'
@@ -166,6 +169,7 @@ function hallSurfaces(root) {
       const part = new T.BufferGeometry()
       part.setAttribute('position', pos)
       part.setIndex(index)
+      part.userData = geometry.userData
       part.setDrawRange(i, end - i)
       part.boundingBox = new T.Box3()
       for (let k = i; k < end; k++)
@@ -234,7 +238,7 @@ export function createField(scene, camera, worldMesh) {
     seaFx.clear()
   }
   function miss(type, side) {
-    if (!contact || contact.distance > 49) return
+    if (!contact || contact.distance > 50) return
     if (type) return seaFx.play(contact, type, side)
     const n = surfaceNormal(contact)
     // Keep the readout legible after repeated impacts.
@@ -330,6 +334,10 @@ export function createField(scene, camera, worldMesh) {
       const [x, z] = layout[i]
       b.appeared = b.group.visible = true
       b.group.position.set(x, 0, z)
+      // Keep a stable front while the player walks around the target.
+      b.group.rotation.y = single
+        ? Math.atan2(camera.position.x - x, camera.position.z - z)
+        : Math.atan2(-x, startView.z - z)
       b.hp = 100
       b.timer = b.speed = b.flinch = 0
       b.pace = 2
@@ -391,6 +399,7 @@ export function createField(scene, camera, worldMesh) {
       if (Math.cos(delta) < Math.cos(0.13)) break
     }
     pos.set(x, 0, z)
+    b.group.rotation.y = Math.atan2(eye.x - x, eye.z - z)
     b.appeared = b.group.visible = true
     b.hp = 100
     b.age = b.rest = b.speed = b.flinch = 0
@@ -444,10 +453,6 @@ export function createField(scene, camera, worldMesh) {
     } else p.x = clamp(old + b.speed * dt, Math.min(low, old), Math.max(high, old))
   }
   function pose(b, dt, time) {
-    const p = b.group.position
-    const heading = Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
-    const diff = heading - b.group.rotation.y
-    b.group.rotation.y += dt ? Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-12 * dt)) : diff
     // Timed targets must be full-width on the very first hittable frame.
     // Reserve the materialisation effect for untimed practice.
     const spawn = single ? 1 : Math.min(1, b.age * 8)
@@ -508,7 +513,14 @@ export function createField(scene, camera, worldMesh) {
     smokeRay.far = distance
     return smokeRay.intersectObjects(map ? mapMeshes : hallMeshes, false)[0]
   }
-  function cast(dx = 0, dy = 0, maxDistance = 49) {
+  function scaleTo(origin, direction, distance, type) {
+    ray.set(origin, direction)
+    ray.far = distance
+    const contacts = ray.intersectObjects(map ? mapMeshes : hallMeshes, false)
+    ray.far = Infinity
+    return coverScale(ray.ray, contacts, map ? null : type, distance)
+  }
+  function cast(dx = 0, dy = 0, maxDistance = 50, type) {
     ray.far = maxDistance
     camera.updateMatrixWorld()
     ray.setFromCamera(center.set(dx, dy), camera)
@@ -520,10 +532,14 @@ export function createField(scene, camera, worldMesh) {
     }
     const hit = hits[0]
     ray.far = hit?.distance ?? maxDistance
-    contact = ray.intersectObjects(map ? mapMeshes : hallMeshes, false)[0]
+    const contacts = ray.intersectObjects(map ? mapMeshes : hallMeshes, false)
+    contact = contacts[0]
     ray.far = Infinity
-    if (contact || !hit) return
+    if (!hit) return
+    hit.damageScale = coverScale(ray.ray, contacts, map ? null : type, hit.distance)
+    if (!hit.damageScale) return
     const b = hit.object.userData.bot
+    if (isMelee(type)) hit.back = rearHit(ray.ray.origin, b.group)
     if (b.model) {
       const ratio = (hit.point.y - b.group.position.y) / botHeight
       hit.object.userData.zone = ratio >= 0.81 ? 'head' : ratio < 0.43 ? 'leg' : 'body'
@@ -536,9 +552,12 @@ export function createField(scene, camera, worldMesh) {
       b.timer = 0.92
       b.group.visible = false
     } else b.flinch = 1
+    if (hit.damageScale < 1) miss()
     if (type) seaFx.play(hit, type, side)
-    if (down) fx.defeat(hit.point, b.group.position, hit.object.userData.zone === 'head')
-    else if (!type) fx.burst(hit.point, surfaceNormal(hit))
+    if (down) {
+      const head = !isMelee(type) && hit.object.userData.zone === 'head'
+      fx.defeat(hit.point, b.group.position, head)
+    } else if (!type) fx.burst(hit.point, surfaceNormal(hit))
   }
   return {
     reset,
@@ -546,6 +565,7 @@ export function createField(scene, camera, worldMesh) {
     obstacles,
     takeSpawnCue,
     trace,
+    scaleTo,
     cast,
     deskCommand: () => (map ? undefined : deskCommand(contact)),
     spawn,

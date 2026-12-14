@@ -1,3 +1,4 @@
+import { tagCover } from './cover.js'
 import * as T from 'three'
 import { createBarricade } from './barricade.js'
 import { createPanels } from './panels.js'
@@ -17,14 +18,14 @@ const graphite = 0x25333b,
   timber = 0x745039,
   lightWood = 0xab805c,
   umber = 0x574039
-export function createArena(scene) {
+export function createArena(scene, manager) {
   let seed = 59328
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
     return seed / 4294967296
   }
   const V = (...a) => new T.Vector3(...a)
-  const batch = () => ({ positions: [], normals: [], colors: [], uvs: [], indices: [] })
+  const batch = () => ({ positions: [], normals: [], colors: [], uvs: [], indices: [], cover: [] })
   const solid = batch(),
     boards = batch()
   const ceilingTones = [0x664939, 0x62402e, 0x684131, 0x695139, 0x5d4032]
@@ -62,9 +63,9 @@ export function createArena(scene) {
     basis.makeRotationY(yaw)
     basis.setPosition(x, 0, z)
   }
-  function add(geo, x, y, z, sx, sy, sz, color, rot, occlude = 0) {
+  function add(geo, x, y, z, sx, sy, sz, color, rot, occlude = 0, kind) {
     const grain = geo === cube && woodTones.has(color)
-    const { positions, normals, colors, uvs, indices } = grain ? boards : solid
+    const { positions, normals, colors, uvs, indices, cover } = grain ? boards : solid
     if (rot?.isQuaternion) q.copy(rot)
     else q.setFromEuler(new T.Euler(...(rot || [0, 0, 0])))
     geoMat.compose(V(x, y, z), q, V(sx, sy, sz)).premultiply(basis)
@@ -76,6 +77,7 @@ export function createArena(scene) {
     // Each shared corner is transformed once in both colour and depth passes.
     const base = positions.length / 3
     const count = geo.index?.count ?? attr.position.count
+    if (kind) tagCover(cover, indices.length, count, kind, geoMat)
     for (let i = 0; i < count; i++) indices.push(base + (geo.index ? geo.index.getX(i) : i))
     for (let id = 0; id < attr.position.count; id++) {
       p.fromBufferAttribute(attr.position, id)
@@ -89,7 +91,7 @@ export function createArena(scene) {
       n.fromBufferAttribute(attr.normal, id).applyMatrix3(nm).normalize()
       // The outdoor plaster and jetty receive an unobstructed sky fill.
       const sunlit = Math.min(1, Math.max(0, (p.z - 17.2) / 3.7))
-      shade *= 1 + sunlit * (n.y > 0.45 ? 0.66 : 1.13)
+      shade *= 1 + sunlit * (n.y > 0.45 ? 0.47 : 0.81)
       col.setRGB(red, green, blue)
       if (p.z > 23.4) {
         // Cooler shade along the boat shed and beneath the bridge.
@@ -103,7 +105,7 @@ export function createArena(scene) {
       // Recesses between the paired rafters and the wall ends are shaded.
       if (p.y > 7.6 && p.z < 14) {
         const ceiling = Math.min(1, (p.y - 7.6) / 2)
-        shade *= 1 - ceiling * (n.y < -0.1 ? 0.51 : 0.17)
+        shade *= 1 - ceiling * (n.y < -0.1 ? 0.39 : 0.14)
       }
       if (p.z > -0.5 && p.z < 7.9 && p.x > 15.9 && p.y < 3.6) shade *= 1.4
       if (p.z > 42) {
@@ -123,12 +125,12 @@ export function createArena(scene) {
   }
   const box = (x, y, z, w, h, d, c, rot, ao) => add(cube, x, y, z, w, h, d, c, rot, ao)
   const dot = (x, y, z, r, h, c) => add(prism, x, y, z, r, h, r, c)
-  function beam(a, b, r, c, square = false) {
+  function beam(a, b, r, c, square = false, kind) {
     const A = V(...a),
       B = V(...b),
       mid = A.clone().lerp(B, 0.5)
     const spin = new T.Quaternion().setFromUnitVectors(up, B.clone().sub(A).normalize())
-    add(square ? cube : prism, mid.x, mid.y, mid.z, r, A.distanceTo(B), r, c, spin)
+    add(square ? cube : prism, mid.x, mid.y, mid.z, r, A.distanceTo(B), r, c, spin, 0, kind)
   }
   function wire(a, b, sag, r = 0.026) {
     let prev = a
@@ -180,7 +182,7 @@ export function createArena(scene) {
         g.translate(u, v)
         g.scale(1, 0.13 + rand() * 0.34)
         const cloud = g.createRadialGradient(0, 0, 0, 0, 0, radius)
-        cloud.addColorStop(0, '#fff9ef49')
+        cloud.addColorStop(0, '#fff9ef36')
         cloud.addColorStop(1, '#fffaf100')
         g.fillStyle = cloud
         g.fillRect(-radius, -radius, radius * 2, radius * 2)
@@ -213,6 +215,7 @@ export function createArena(scene) {
     new T.SphereGeometry(240, 48, 32),
     new T.MeshBasicMaterial({
       map: horizon,
+      color: 0xf8f9ff,
       side: T.BackSide,
       transparent: true,
       depthWrite: false,
@@ -225,7 +228,7 @@ export function createArena(scene) {
   scene.add(sky)
   // Transparent horizon details on the same sky shell. Their apparent
   // directions come from the 10 m view, landing and left hand console.
-  const skyMap = new T.TextureLoader().load(haze)
+  const skyMap = new T.TextureLoader(manager).load(haze)
   skyMap.colorSpace = T.SRGBColorSpace
   const skyArt = new T.MeshBasicMaterial({ map: skyMap, transparent: true, depthWrite: false, fog: false })
   for (const [tile, yaw, elev, w, h] of [
@@ -335,6 +338,10 @@ export function createArena(scene) {
     const chunks = [solid, boards].map((data, i) => {
       const geo = new T.BufferGeometry()
       geo.setIndex(data.indices)
+      if (data.cover.length) {
+        geo.userData.cover = data.cover
+        data.cover = []
+      }
       data.indices.length = 0
       for (const [name, attr, size] of [
         ['position', 'positions', 3],
@@ -357,7 +364,7 @@ export function createArena(scene) {
 
   // Sample the surveyed wall and floor surfaces in metres. Sub-rectangles
   // share the original UV frame, e.g. on both sides of a real window opening.
-  const loader = new T.TextureLoader()
+  const loader = new T.TextureLoader(manager)
   function facade(url, w, h, base = 0) {
     const map = loader.load(url)
     map.colorSpace = T.SRGBColorSpace
@@ -377,9 +384,22 @@ export function createArena(scene) {
       )
       mesh.applyMatrix4(basis)
       scene.add(mesh)
+      return mesh
     }
   }
-  const kit = { box, beam, iron, wire, local, add, dot, shadow, panel, texture, facade, random, pick }
+  // Reuse the exact dimensions and transforms used to draw each prop.
+  // The tag is local to these constructors, never inferred from paint.
+  function cover(kind) {
+    return {
+      box: (x, y, z, w, h, d, c, rot, ao) => add(cube, x, y, z, w, h, d, c, rot, ao, kind),
+      iron: (a, b, r, c = metal) => beam(a, b, r, c, true, kind),
+    }
+  }
+  const wood = cover('wood')
+  const kit = {
+    wood, crate: cover('crate'), partition: cover('partition'),
+    box, beam, iron, wire, local, add, dot, shadow, panel, texture, facade, random, pick,
+  }
   createHall(kit)
   const wallMesh = flush(true)
   const atlas = loader.load(jetty)
@@ -457,7 +477,7 @@ export function createArena(scene) {
   box(0, -0.16, 10.52, 42, 0.31, 6.39, 0x544644)
   for (let i = -7; i < 7; i++)
     for (let j = 0; j < 20; j++) {
-      const c = Math.abs(i + 0.5) < 4 ? 0x786c68 : 0x645551
+      const c = Math.abs(i + 0.5) < 4 ? 0x838080 : 0x6a6060
       box((i + 0.5) * 0.47, -0.033, 7.59 + j * 0.47, 0.466, 0.075, 0.466, c)
     }
   const spill = texture(128, 128, (g) => {
@@ -481,8 +501,8 @@ export function createArena(scene) {
       const mid = (s * (start + end)) / 2,
         width = end - start
       local(mid, 7.8, PI)
-      box(0, 0.346, 0, width, 0.64, 0.48, 0x231e20, null, 0.55)
-      for (const z of [-0.13, 0.1]) box(0, 0.685, z, width, 0.053, 0.21, 0x5b4033)
+      wood.box(0, 0.346, 0, width, 0.64, 0.48, 0x231e20, null, 0.55)
+      for (const z of [-0.13, 0.1]) wood.box(0, 0.685, z, width, 0.053, 0.21, 0x5b4033)
       for (const k of [-1, 1]) box(k * (width / 2 - 0.07), 0.39, 0, 0.16, 0.78, 0.55, 0x241f26)
       panel(lamp, 0, 0.377, 0.26, width - 0.38, 0.39, false, true)
       local()

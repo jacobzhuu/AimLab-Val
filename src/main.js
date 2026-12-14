@@ -35,6 +35,7 @@ import {
   calibratedSensitivity,
 } from './handling.js'
 import { createBoard } from './board.js'
+import { meleeReach } from './damage.js'
 import { drawMap } from './map.js'
 import { createMarker } from './marker.js'
 import { turnScale, speed, stepLength, skills, expend, skillState, advanceTailwind } from './controller.js'
@@ -110,7 +111,7 @@ async function boot() {
   const hud = createHUD(settings)
   const field = createField(scene, camera, view.worldMesh)
   const clouds = createClouds(scene, camera, field.trace, () => sound.play('cloudBloom'))
-  const board = createBoard(view.worldMesh, field.trace)
+  const board = createBoard(view.worldMesh, field.trace, field.scaleTo)
   const marker = createMarker(scene, view.prop)
   const pressed = new Set()
   const freeMode = () => (settings.strafe ? 'move' : 'free')
@@ -122,7 +123,6 @@ async function boot() {
   const body = locomotion()
   const control = handling()
   let quietStep = false,
-    checkpoint = 0,
     report = null
   let swapTime = 0,
     queuedTap = '',
@@ -339,7 +339,6 @@ async function boot() {
     motion.slot = 1
     windowed = false
     panel = ''
-    checkpoint = 0
     board.restart()
     reset(freeMode(), { reposition: true })
   }
@@ -1041,9 +1040,18 @@ async function boot() {
     // Use the view and targets at the animated crossing, not at button-down.
     syncCamera()
     const type = clip === 'heavy' ? 'heavy' : 'slash'
-    const hit = field.cast(0, 0, 2.2)
+    const dock = surface.outdoor && !hud.imported.map && board.hit(camera, 0, 0, type)
+    if (dock) {
+      s.shots++
+      s.hits++
+      sound.play('hit', { fx: type })
+      hud.feedback(dock.feedback, s.combo)
+      hud.update(s, skillsNow, motion)
+      return
+    }
+    const hit = field.cast(0, 0, meleeReach, type)
     const target = hit?.object?.userData.bot
-    const result = registerHit(s, target, hit?.object?.userData.zone, type)
+    const result = registerHit(s, target, hit?.object?.userData.zone, type, hit)
     if (result) feedback(result, hit, type, pan)
     hud.update(s, skillsNow, motion)
   }
@@ -1131,8 +1139,8 @@ async function boot() {
         kick.dx + spread * Math.cos(phi),
         kick.dy + spread * Math.sin(phi),
       )
-      const ring = surface.outdoor && !hud.imported.map && board.hit(camera, dx, dy)
-      const hit = !ring && field.cast(dx, dy, 49)
+      const ring = surface.outdoor && !hud.imported.map && board.hit(camera, dx, dy, type)
+      const hit = !ring && field.cast(dx, dy, 50, type)
       // Use the nearest surface along the spread-adjusted ray. Complete
       // the entire volley before applying at most one panel command.
       const button = !storm && !ring && !hit && field.deskCommand()
@@ -1143,12 +1151,13 @@ async function boot() {
       }
       const bot = hit?.object?.userData.bot,
         zone = hit?.object?.userData.zone
-      const result = registerHit(s, bot, zone, type)
+      const result = registerHit(s, bot, zone, type, hit)
       if (!result) break
       if (ring) {
         s.hits++
         sound.play('hit')
         if (!ring.kind) hud.ring(ring)
+        else if (ring.feedback) hud.feedback(ring.feedback, s.combo)
       } else {
         feedback(result, hit, storm ? 'storm' : undefined, motion.volleySide * mirror())
         if (result.down) down = true
@@ -1383,11 +1392,11 @@ async function boot() {
     motion.airborne = math.damp(motion.airborne, body.grounded ? 0 : 1, 15, dt)
     skillsNow.drift = result.drifting
     p.y = result.eyeHeight
+    if (result.jumped) sound.play('jump', surface)
     surface = surfaceAt(p.x, p.z, body.height)
     sound.ambience(true, surface.outdoor, skillsNow.drift)
-    if (result.jumped) sound.play('jump')
     if (result.landed) {
-      sound.play('land', surface)
+      sound.play('land', { ...surface, level: math.clamp(0.45 + result.landingSpeed * 0.067, 0.55, 1) })
       step = 0
     }
     if (body.grounded && !boost && !result.landed) {
@@ -1400,11 +1409,6 @@ async function boot() {
         sound.play('step', { ...surface, quiet: quietStep })
       }
     }
-    if (surface.checkpoint && body.grounded && surface.checkpoint === checkpoint + 1) {
-      checkpoint++
-      sound.play('checkpoint')
-      hud.toast(checkpoint === 3 ? '庭院路线完成 · 3 / 3' : '庭院检查点　' + checkpoint + ' / 3')
-    } else if (!surface.outdoor) checkpoint = 0
   }
 
   function timers(dt) {

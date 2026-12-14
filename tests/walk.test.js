@@ -106,14 +106,13 @@ test('the west ramp climbs gradually and the tall lip blocks side entry', () => 
   close(advance([-17, 3.5], -3, 0)[0], loading.lip)
   close(advance([-17, 3.5], -3, 0, 1.3)[2], loading.height)
 })
-test('wooden walkways join at corners, support three milestones and stop at the water', () => {
-  for (const [i, [x, z]] of [
+test('wooden walkways join at corners and stop at the water', () => {
+  for (const [x, z] of [
     [4.37, 25],
     [1, 27],
     [4.37, 35],
-  ].entries()) {
-    assert.equal(surfaceAt(x, z).surface, 'wood')
-    assert.equal(surfaceAt(x, z).checkpoint, i + 1)
+  ]) {
+    assert.deepEqual(surfaceAt(x, z), { surface: 'wood', outdoor: true })
   }
   close(advance([4.37, 25], -1, 0)[0], 3.37)
   close(advance([2.5, 25], -0.2, 0)[0], 2.5)

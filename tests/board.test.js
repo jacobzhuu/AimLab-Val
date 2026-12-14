@@ -50,9 +50,9 @@ function fixture(t) {
       .project(camera)
     return board.hit(camera, ndc.x, ndc.y)
   }
-  function aim(x, y, z) {
+  function aim(x, y, z, type) {
     const point = hall.localToWorld(new Vector3(x, y, z)).project(camera)
-    return board.hit(camera, point.x, point.y)
+    return board.hit(camera, point.x, point.y, type)
   }
   const press = (row) => aim(selector.x, selector.y + (3 - row) * selector.h * 0.136, selector.z)
   return { board, camera, hall, place, hit, aim, press }
@@ -181,4 +181,35 @@ test('the moving drone, its selectable mesh and its respawn stay in sync', (t) =
   board.update(0.51, 4.51)
   assert.equal(drone.visible, true)
   assert.equal(aim(...drone.position.toArray())?.kind, 'drone')
+})
+
+test('the carriage counts the selected mode and range instead of assuming primary damage', (t) => {
+  const { board, place, press, aim } = fixture(t)
+  place(10.35, 1.66, 37.95)
+  press(6)
+  const bot = (d, type) => aim(dial.x + d - 5 - 0.58, 1.85, dial.z + 2.66, type)
+  assert.equal(bot(5, 'side').damage, 78)
+  assert.equal(bot(5, 'burst').damage, 156)
+  press(4)
+  board.update(2.2, 3)
+  assert.equal(bot(50, 'side').damage, 66)
+  assert.equal(bot(50, 'pulse').damage, 226)
+})
+
+test('nearby melee hits respect carriage facing without activating distant controls', (t) => {
+  const { place, press, aim, camera, hall } = fixture(t)
+  place(10.35, 1.66, 37.95)
+  press(6)
+  const x = dial.x - 0.58
+  const z = dial.z + 2.66
+  const bot = () => aim(x, 1.85, z, 'heavy')
+  assert.equal(bot(), null)
+  place(x - 1.45, 1.66, z)
+  assert.equal(bot().damage, 75)
+  place(x + 0.4, 1.66, z)
+  camera.lookAt(hall.localToWorld(new Vector3(x, 1.85, z)))
+  camera.updateMatrixWorld()
+  assert.equal(bot().damage, 225)
+  place(selector.x - 1, selector.y, selector.z)
+  assert.equal(aim(selector.x, selector.y, selector.z, 'slash'), null)
 })
