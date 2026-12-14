@@ -6,12 +6,12 @@
 <script type="module">
 import '../../src/style.css'
 import {createScene} from '../../src/scene.js'
-import {createField} from '../../src/field.js'
-import {defaults,session,devices} from '../../src/training.js'
-import {createTrack,advanceTrack,startTrack,cancelTrack,projectTrack} from '../../src/actionTrack.js'
-import {projectEquip} from '../../src/equipMotion.js'
+import {createField} from '../../src/targets/field.js'
+import {defaults,session,devices} from '../../src/gameplay/training.js'
+import {createTrack,advanceTrack,startTrack,cancelTrack,projectTrack} from '../../src/gameplay/actionTrack.js'
+import {projectEquip} from '../../src/viewmodel/equipMotion.js'
 
-import {handling,impulse,offsets} from '../../src/handling.js'
+import {handling,impulse,offsets} from '../../src/gameplay/handling.js'
 const status=document.querySelector('p')
 const frames=new Set([13,18,23,25,30,37,47,57,70,98,162,263,375,440,488,500,515,519,523,526,529,534,540,545,549,570,731,741,750,758,764,780,820,893,938,978,1020,1022,1048,1065,1080,1098,1124,1134,1140,1145,1150,1155,1170,1173,1193,1202,1209,1215,1223,1269,1291,1310,1342,1400,1430,1457,1482,1518,1532,1540,1551,1573,1589,1609,1622,1636,1648,1678])
 const test=location.search.includes('stills')
@@ -24,7 +24,7 @@ let pic=0
 const source=document.querySelector('#source'),out=document.querySelector('#demo'),ctx=out.getContext('2d',{alpha:false})
 const controls=[[.1,'equip',3],[1,'light'],[1.49,'light'],[3.21,'light'],[3.70,'light'],[4.19,'light'],[5.91,'heavy'],[8,'spin'],[9.55,'spin'],[10.82,'spin'],[12,'equip',1],[13.18,'pulse'],[13.60,'pulse'],[13.83,'pulse'],[14.33,'reload'],[17.09,'inspect'],[20.95,'equip',2],[21.86,'pulse'],[22.20,'burst'],[22.88,'reload'],[24.83,'inspect']]
 const labels=[[0,'03',devices[2].name,'交叉切出'],[.984,'03',devices[2].name,'两次轻击  /  左手接回'],[3.125,'03',devices[2].name,'三次轻击  /  反向横扫'],[5.8,'03',devices[2].name,'重击  /  停顿与回卷'],[7.92,'03',devices[2].name,'检视  /  起转'],[9.55,'03',devices[2].name,'检视  /  二档'],[10.82,'03',devices[2].name,'检视  /  三档'],[12,'01',devices[0].name,'切出  /  点按'],[14.33,'01',devices[0].name,'装填'],[17.09,'01',devices[0].name,'检视  /  翻面'],[20.95,'02',devices[1].name,'切出  /  单点与连发'],[22.88,'02',devices[1].name,'装填'],[24.83,'02',devices[1].name,'检视  /  翻面']]
-import {inspectDuration} from '../../src/equipMotion.js'
+import {inspectDuration} from '../../src/viewmodel/equipMotion.js'
 try{
  if(!location.hash.startsWith('#/render-'))throw new Error('请使用 node scripts/audit/render.mjs 输出的本机地址。')
  await Promise.all([document.fonts.load('700 32px "Barlow Condensed"'),document.fonts.load('400 20px "Rajdhani Light"')])

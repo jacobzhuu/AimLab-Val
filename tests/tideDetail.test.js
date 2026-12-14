@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Mesh, Vector3 } from 'three'
-import { buildTide } from '../src/tides.js'
+import { buildTide } from '../src/viewmodel/tides.js'
 
 // Retain the individual custom surfaces before the viewmodel merges them.
 // The stock panels, cylinders and torus are unrelated to these checks.

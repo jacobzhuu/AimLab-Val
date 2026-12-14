@@ -39,7 +39,7 @@
 python scripts/skills/analyze.py /path/to/clips /path/to/results
 ```
 
-CSV 的 frame 为原片帧号，t 为时间戳（秒）。将每帧按面积采样至 320 × 180，delta 为全画面 RGB 通道相邻帧绝对差均值。world、periphery、bottom 分别取中上部、左边缘与下部横带。cyan 记录亮青色像素数量。背景、切镜和界面都会影响读数，这些数据只用于定位变化区间。
+[data/](data/) 保存四段演示的测量结果。CSV 的 frame 为原片帧号，t 为时间戳（秒）。将每帧按面积采样至 320 × 180，delta 为全画面 RGB 通道相邻帧绝对差均值。world、periphery、bottom 分别取中上部、左边缘与下部横带。cyan 记录亮青色像素数量。背景、切镜和界面都会影响读数，这些数据只用于定位变化区间。
 
 ## 重新生成项目预览
 

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { castTimes, dashDistance, recover, skillState, trigger } from '../src/controller.js'
-import { locomotion, movePlayer, requestJump } from '../src/locomotion.js'
-import { yard, stairs } from '../src/layout.js'
+import { castTimes, dashDistance, recover, skillState, trigger } from '../src/gameplay/controller.js'
+import { locomotion, movePlayer, requestJump } from '../src/gameplay/locomotion.js'
+import { yard, stairs } from '../src/arena/layout.js'
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b)
 const run = { right: 1 }

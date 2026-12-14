@@ -1,5 +1,5 @@
 import { interpolate } from './curves.js'
-import { tideTimings } from './actionTrack.js'
+import { tideTimings } from '../gameplay/actionTrack.js'
 // Wrist keyframes in seconds, view-space mm and degrees. A separate
 // orientation for the loose prop lets the fist lead and the edge trail.
 const L = [-313, -210, -690, 24, 32.5, -33]

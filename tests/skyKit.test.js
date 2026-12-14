@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { castTimes } from '../src/controller.js'
-import { createViewmodel } from '../src/viewmodel.js'
-import { skyHands, castDrop } from '../src/skyKit.js'
+import { castTimes } from '../src/gameplay/controller.js'
+import { createViewmodel } from '../src/viewmodel/viewmodel.js'
+import { skyHands, castDrop } from '../src/viewmodel/skyKit.js'
 
 function createRig() {
   const previous = globalThis.document

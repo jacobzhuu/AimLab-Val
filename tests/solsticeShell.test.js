@@ -8,8 +8,8 @@ import {
   Raycaster,
   Vector3,
 } from 'three'
-import { solsticeShell } from '../src/solsticeShell.js'
-import { createViewmodel } from '../src/viewmodel.js'
+import { solsticeShell } from '../src/viewmodel/solsticeShell.js'
+import { createViewmodel } from '../src/viewmodel/viewmodel.js'
 
 test('the two enamel halves, gold bands and end faces close without gaps or reversed seams', () => {
   const shell = solsticeShell()

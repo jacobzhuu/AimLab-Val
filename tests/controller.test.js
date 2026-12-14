@@ -17,7 +17,7 @@ import {
   trigger,
   turnScale,
   verticalFov,
-} from '../src/controller.js'
+} from '../src/gameplay/controller.js'
 import {
   advance,
   beginReload,
@@ -28,7 +28,7 @@ import {
   session,
   shoot,
   switchSlot,
-} from '../src/training.js'
+} from '../src/gameplay/training.js'
 
 const near = (actual, expected) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, `Expected ${expected}, got ${actual}`)

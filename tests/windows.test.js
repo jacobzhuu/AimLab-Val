@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Scene } from 'three'
-import { hallDepth, isWindows, setDragListener } from '../src/windows.js'
+import { hallDepth, isWindows, setDragListener } from '../src/input/windows.js'
 
 test('the Windows path requires a positive platform match', () => {
   for (const platform of ['Win32', 'Win64', 'Windows']) assert.ok(isWindows({ platform }))

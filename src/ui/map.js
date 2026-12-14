@@ -10,9 +10,9 @@ import {
   divider,
   bench,
   floaters,
-} from './layout.js'
-import { roof, roofRows, shed, warehouse } from './structure.js'
-import { hallX, hallYaw, hallZ } from './walk.js'
+} from '../arena/layout.js'
+import { roof, roofRows, shed, warehouse } from '../arena/structure.js'
+import { hallX, hallYaw, hallZ } from '../arena/walk.js'
 
 const size = 1024
 const ink = '#0b1b29'

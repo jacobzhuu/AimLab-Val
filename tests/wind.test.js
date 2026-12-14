@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
-import { createClouds } from '../src/wind.js'
-import { verticalFov } from '../src/controller.js'
+import { createClouds } from '../src/viewmodel/wind.js'
+import { verticalFov } from '../src/gameplay/controller.js'
 
 const close = (actual, expected, epsilon = 1e-7) =>
   assert.ok(Math.abs(actual - expected) < epsilon, actual + ' vs ' + expected)

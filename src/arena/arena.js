@@ -1,4 +1,4 @@
-import { tagCover } from './cover.js'
+import { tagCover } from '../gameplay/cover.js'
 import * as T from 'three'
 import { createBarricade } from './barricade.js'
 import { createPanels } from './panels.js'
@@ -6,10 +6,10 @@ import { createPanels } from './panels.js'
 import { score, hall, divider } from './layout.js'
 import { createHall, createRoof } from './architecture.js'
 import { createArcade, createTerrace } from './terrace.js'
-import haze from './art/haze.webp?inline'
-import jetty from './art/jetty.webp?inline'
+import haze from '../art/haze.webp?inline'
+import jetty from '../art/jetty.webp?inline'
 import { jettyPatch } from './jettyArt.js'
-import paving from './art/paving.webp?inline'
+import paving from '../art/paving.webp?inline'
 
 const PI = Math.PI
 const graphite = 0x25333b,

@@ -1,8 +1,8 @@
-import { dial, selector, floaters } from '../src/layout.js'
+import { dial, selector, floaters } from '../src/arena/layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
-import { createBoard } from '../src/board.js'
+import { createBoard } from '../src/targets/board.js'
 
 // Only the drawing surface is stubbed. Projections, the screen and the dock crate
 // intersections use the same Three.js classes as the game.

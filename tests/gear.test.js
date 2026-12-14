@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Scene, Vector3 } from 'three'
-import { advanceTrack, createTrack, projectTrack, startTrack } from '../src/actionTrack.js'
-import { createMarker } from '../src/marker.js'
-import { createViewmodel } from '../src/viewmodel.js'
-import { session, advance, beginReload, shoot, switchSlot, devices, refill } from '../src/training.js'
+import { advanceTrack, createTrack, projectTrack, startTrack } from '../src/gameplay/actionTrack.js'
+import { createMarker } from '../src/viewmodel/marker.js'
+import { createViewmodel } from '../src/viewmodel/viewmodel.js'
+import { session, advance, beginReload, shoot, switchSlot, devices, refill } from '../src/gameplay/training.js'
 
 function rig() {
   const previous = globalThis.document

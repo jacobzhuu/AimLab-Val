@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { floorStep, surfaceAt, hallYaw, hallX, hallZ } from '../src/walk.js'
-import { loading, yard, stairs, loft, dial } from '../src/layout.js'
-import { lanes } from '../src/training.js'
+import { floorStep, surfaceAt, hallYaw, hallX, hallZ } from '../src/arena/walk.js'
+import { loading, yard, stairs, loft, dial } from '../src/arena/layout.js'
+import { lanes } from '../src/gameplay/training.js'
 
 const c = Math.cos(hallYaw),
   s = Math.sin(hallYaw)

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
-import { buildTide } from '../src/tides.js'
-import { linkGeometry } from '../src/tideFinish.js'
+import { buildTide } from '../src/viewmodel/tides.js'
+import { linkGeometry } from '../src/viewmodel/tideFinish.js'
 
 test('the split chevron stays open through both faces and closes only at its far point', () => {
   const { node } = buildTide((root, material, draw) => {

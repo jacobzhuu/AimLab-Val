@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSound, renderGlide, renderSkillCue } from '../src/sound.js'
-import { castTimes, dashDuration } from '../src/controller.js'
-import { tideTimings } from '../src/actionTrack.js'
+import { castTimes, dashDuration } from '../src/gameplay/controller.js'
+import { tideTimings } from '../src/gameplay/actionTrack.js'
 
 // A graph-only audio context keeps tests independent of the user's audio device.
 function fixture(t) {

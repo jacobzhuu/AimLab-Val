@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene, Vector3 } from 'three'
-import { createClouds } from '../src/wind.js'
-import { registerHit, session } from '../src/training.js'
+import { createClouds } from '../src/viewmodel/wind.js'
+import { registerHit, session } from '../src/gameplay/training.js'
 
 test('guided smoke turns, releases into gravity, expands on surface and clears', () => {
   const scene = new Scene(),

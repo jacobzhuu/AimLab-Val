@@ -1,6 +1,6 @@
-import { hitDamage, isMelee, meleeReach, rearHit } from './damage.js'
+import { hitDamage, isMelee, meleeReach, rearHit } from '../gameplay/damage.js'
 import * as T from 'three'
-import { bench, crates, dial, selector, yard } from './layout.js'
+import { bench, crates, dial, selector, yard } from '../arena/layout.js'
 import { aerialModels, carrierModel, updateAircraft } from './outdoorTargets.js'
 
 export const distances = [5, 10, 20, 30, 50]

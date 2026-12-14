@@ -1,5 +1,5 @@
 import { interpolate } from './curves.js'
-import { devices } from './training.js'
+import { devices } from '../gameplay/training.js'
 
 // All time stamps include the short exit of the previous pose. The input
 // deadline and the view are driven by the same simulated time in main.

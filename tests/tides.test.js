@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, MathUtils, PerspectiveCamera, Vector3 } from 'three'
-import { buildTide } from '../src/tides.js'
-import { createViewmodel } from '../src/viewmodel.js'
-import { clipLength } from '../src/tideMotion.js'
+import { buildTide } from '../src/viewmodel/tides.js'
+import { createViewmodel } from '../src/viewmodel/viewmodel.js'
+import { clipLength } from '../src/viewmodel/tideMotion.js'
 
 // Skip the static metal fittings. These checks exercise the actual indexed
 // surface, uniforms and all instance matrices of the animated ornaments.

@@ -2,6 +2,16 @@
 
 [返回首页](../README.md) · [外观对照](../scripts/audit/README.md) · [动作回放](../scripts/skills/README.md)
 
+## 运行入口
+
+| 用途 | 入口 |
+| --- | --- |
+| 开发调试 | `npm run dev` 输出的本地地址 |
+| 离线运行 | `npm run build` 生成的 `dist/IndoorRange.html` |
+| Windows 独立 Chrome 窗口 | 在 Windows 上构建后，双击 `dist/Play-Windows.cmd`，保留同目录下的 HTML |
+
+首次安装和换机步骤见[首页](../README.md)。清理构建输出时可移除 `dist/`，下一次构建会重新生成。请在仓库内维护唯一一份源码。
+
 ## 工作区
 
 本机的 Git 仓库位于 `AimLab-Val/app/`。从外层工作区执行 `git -C app status`，或进入 `app/` 再运行 Git 和 npm 命令。其他位置克隆的仓库直接以包含 `package.json` 的目录为根目录。以下路径均相对于仓库根目录。
@@ -28,6 +38,29 @@ git show v19:src/main.js
 
 ## 源码索引
 
-鼠标锁定流程位于 `src/mouseLock.js`，网页默认行为屏蔽位于 `src/gameKeys.js`，输入事件与模拟时钟位于 `src/main.js`，移动和碰撞位于 `src/locomotion.js`，误差、反馈与校准位于 `src/handling.js`，反应测试位于 `src/reaction.js`。技能状态和输入衔接位于 `src/controller.js`、`src/skillSequence.js`，烟幕、气流及技能手势分别位于 `src/wind.js`、`src/gust.js`、`src/skyKit.js`。主副装备的切换姿态和声音节点在 `src/equipMotion.js`，插值在 `src/curves.js`。双刃动作时序和轨迹分别位于 `src/actionTrack.js` 和 `src/tideMotion.js`。手部和装备位于 `src/viewmodel.js`、`src/fieldKit.js`、`src/grove.js`、`src/grips.js` 和 `src/tides.js`，命中特效和声音位于 `src/contactFx.js` 和 `src/sound.js`，机器人位于 `src/bots.js`。
+[src/main.js](../src/main.js) 负责启动、事件分发与主循环。[scene.js](../src/scene.js) 管理场景和渲染，[sound.js](../src/sound.js) 合成和播放音效，[imports.js](../src/imports.js) 处理本地模型导入。[style.css](../src/style.css) 定义页面和训练界面的样式。
 
-构建会生成多文件网页及单文件 `dist/IndoorRange.html`。测试覆盖视野换算、输入、技能、装备、第一人称姿态、控制台投影、机器人、场地碰撞、计分、环靶、音效和 GLB 校验。
+| 模块 | 主要职责 | 常用文件 |
+| --- | --- | --- |
+| [arena](../src/arena/) | 大厅、屋顶、庭院、栈桥、控制台与通行边界 | `layout.js`、`arena.js`、`structure.js`、`walk.js` |
+| [gameplay](../src/gameplay/) | 训练规则、计分、移动、技能时序与命中判定 | `training.js`、`locomotion.js`、`controller.js`、`cover.js`、`damage.js` |
+| [input](../src/input/) | 键盘、鼠标锁定、Windows 输入和渲染优化 | `gameKeys.js`、`mouseLock.js`、`windows.js` |
+| [targets](../src/targets/) | 练习机器人、靶车、空中目标及命中特效 | `field.js`、`bots.js`、`board.js`、`outdoorTargets.js` |
+| [ui](../src/ui/) | 训练面板、设置、装备目录、图标和俯视图 | `hud.js`、`catalog.js`、`map.js` |
+| [viewmodel](../src/viewmodel/) | 第一人称手部、装备模型、动作与技能特效 | `viewmodel.js`、`fieldKit.js`、`equipMotion.js`、`skyKit.js` |
+| [art](../src/art/) | 运行时引用的场景纹理和菜单图片 | WebP 文件 |
+
+场景维护细节见[场景校准](range.md#维护位置)。外观与技能的逐帧测量表分别位于 [audit/data](../scripts/audit/data/) 和 [skills/data](../scripts/skills/data/)。文件名中的版本号对应测量时所用的历史预览。
+
+## 提交前检查
+
+在仓库根目录运行以下命令。测试覆盖输入、技能、第一人称姿态、控制台、目标、碰撞、计分、音效和 GLB 校验。
+
+```sh
+npm test
+npm run build
+git diff --check
+git status --short
+```
+
+构建产物、依赖、原始视频和个人备份留在本地。提交时只选择本次相关的源码、测试、文档和必要资源。

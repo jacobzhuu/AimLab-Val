@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { drawSheet, profiles, showCatalog } from '../src/catalog.js'
-import { devices } from '../src/training.js'
+import { drawSheet, profiles, showCatalog } from '../src/ui/catalog.js'
+import { devices } from '../src/gameplay/training.js'
 
 // Derive the decoded size from the supplied WebP's extended canvas header.
 // This also checks that the assets still fit the original sheet rectangles.

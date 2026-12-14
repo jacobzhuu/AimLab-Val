@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group } from 'three'
-import { createViewmodel } from '../src/viewmodel.js'
+import { createViewmodel } from '../src/viewmodel/viewmodel.js'
 
 test('the side display opens four fingers, lifts only the index on the turn, and resets on interruption', () => {
   const previous = globalThis.document

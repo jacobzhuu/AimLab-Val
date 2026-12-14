@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { castTimes, dashDuration, dashWindow, tailwindDuration } from './controller.js'
+import { castTimes, dashDuration, dashWindow, tailwindDuration } from '../gameplay/controller.js'
 
 // Wind is drawn in the hands pass but stays in screen space. Each stroke
 // is a quadratic ribbon. Pack the visible strokes into a single dynamic mesh

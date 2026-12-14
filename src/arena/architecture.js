@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { hall, stairs as a, loft, loading, crates, score } from './layout.js'
 import { roof, roofRows, remnants, trusses, girders } from './structure.js'
-import masonry from './art/masonry.webp?inline'
-import west from './art/loading.webp?inline'
-import plaster from './art/loft.webp?inline'
+import masonry from '../art/masonry.webp?inline'
+import west from '../art/loading.webp?inline'
+import plaster from '../art/loft.webp?inline'
 
 const timber = 0x957556,
   oak = 0x9e7046,

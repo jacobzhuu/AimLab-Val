@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Box3, Raycaster, Vector3 } from 'three'
-import { createGrove } from '../src/grove.js'
+import { createGrove } from '../src/viewmodel/grove.js'
 
 // Evaluate the custom shell separately from the other painted parts. These
 // checks don't need a browser, a canvas or the rest of the view model.

@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { sheets } from '../../src/catalog.js'
+import { sheets } from '../../src/ui/catalog.js'
 
 const media = fileURLToPath(new URL('../../../media/', import.meta.url))
 const [before, after, frame = '117', output = join(media, '外观对照.html')] = process.argv.slice(2)

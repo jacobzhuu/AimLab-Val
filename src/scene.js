@@ -1,14 +1,14 @@
-import { startView } from './layout.js'
-import { renderCatalog } from './catalogArt.js'
+import { startView } from './arena/layout.js'
+import { renderCatalog } from './ui/catalogArt.js'
 import * as T from 'three'
-import { createGust } from './gust.js'
-import { hallYaw, hallX, hallZ } from './walk.js'
-import { verticalFov } from './controller.js'
-import { createArena } from './arena.js'
+import { createGust } from './viewmodel/gust.js'
+import { hallYaw, hallX, hallZ } from './arena/walk.js'
+import { verticalFov } from './gameplay/controller.js'
+import { createArena } from './arena/arena.js'
 import { disposeLocalModel } from './imports.js'
-import { stowDuration } from './equipMotion.js'
-import { createViewmodel } from './viewmodel.js'
-import { hallDepth, isWindows } from './windows.js'
+import { stowDuration } from './viewmodel/equipMotion.js'
+import { createViewmodel } from './viewmodel/viewmodel.js'
+import { hallDepth, isWindows } from './input/windows.js'
 
 export function createScene(canvas, lowLatency = false) {
   const attributes = { antialias: true, alpha: false, powerPreference: 'high-performance' }

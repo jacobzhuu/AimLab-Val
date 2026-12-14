@@ -1,5 +1,5 @@
 import { interpolate } from './curves.js'
-import { castTimes } from './controller.js'
+import { castTimes } from '../gameplay/controller.js'
 import { MathUtils } from 'three'
 
 // Wrist positions in the view rig, followed by pitch, inward turn,

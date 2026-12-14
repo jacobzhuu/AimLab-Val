@@ -1,4 +1,4 @@
-import { castTimes, dashDuration, tailwindDuration } from './controller.js'
+import { castTimes, dashDuration, tailwindDuration } from './gameplay/controller.js'
 
 // Air sounds brightest at maximum speed. The last two values scale both
 // cutoff frequencies at the beginning and end of the pass.

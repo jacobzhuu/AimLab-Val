@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHUD } from '../src/hud.js'
-import { skillState, skills } from '../src/controller.js'
-import { defaults, session } from '../src/training.js'
+import { createHUD } from '../src/ui/hud.js'
+import { skillState, skills } from '../src/gameplay/controller.js'
+import { defaults, session } from '../src/gameplay/training.js'
 
 // Only register elements declared by the HUD, so accidental writes to a removed
 // overlay still fail here as they would in a browser.

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { castTimes } from './controller.js'
+import { castTimes } from '../gameplay/controller.js'
 import { createStormGesture, createSummonGesture } from './stormGesture.js'
 import { createDashGesture } from './dashGesture.js'
 import { fingertip as shapeTip } from './fingers.js'

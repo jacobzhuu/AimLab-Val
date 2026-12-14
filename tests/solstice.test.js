@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Float32BufferAttribute, Mesh, MeshPhongMaterial, Vector3 } from 'three'
-import { cutSolsticePrism, polishSolsticePrism } from '../src/solsticePrism.js'
+import { cutSolsticePrism, polishSolsticePrism } from '../src/viewmodel/solsticePrism.js'
 
 test('the removable prism stays closed across its tips and tinted facet seams', () => {
   const edges = new Map()

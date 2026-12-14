@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
-import { tagCover } from '../src/cover.js'
-import { createField } from '../src/field.js'
-import { createPanels } from '../src/panels.js'
-import { advance, lanes, session, shoot } from '../src/training.js'
+import { tagCover } from '../src/gameplay/cover.js'
+import { createField } from '../src/targets/field.js'
+import { createPanels } from '../src/arena/panels.js'
+import { advance, lanes, session, shoot } from '../src/gameplay/training.js'
 
 // The field only needs canvases for procedural particle and shadow textures.
 // Leave the scene graph, ray queries, mesh buffers and pose code unmocked.

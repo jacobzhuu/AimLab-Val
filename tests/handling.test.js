@@ -12,10 +12,10 @@ import {
   releaseKick,
   deadzone,
   playInterval,
-} from '../src/handling.js'
-import { locomotion, movePlayer } from '../src/locomotion.js'
-import { turnScale, speed, skillState, verticalFov } from '../src/controller.js'
-import { session, shoot, advance, devices, beginReload, switchSlot, defaults } from '../src/training.js'
+} from '../src/gameplay/handling.js'
+import { locomotion, movePlayer } from '../src/gameplay/locomotion.js'
+import { turnScale, speed, skillState, verticalFov } from '../src/gameplay/controller.js'
+import { session, shoot, advance, devices, beginReload, switchSlot, defaults } from '../src/gameplay/training.js'
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, actual + ' vs ' + expected)
 const rad = Math.PI / 180
@@ -264,7 +264,7 @@ test('holding through reload or equip uses the correct remaining time and slot',
 })
 
 test('manual calibration matches either swipe direction and never applies invalid measurements', async () => {
-  const { calibratedSensitivity } = await import('../src/handling.js')
+  const { calibratedSensitivity } = await import('../src/gameplay/handling.js')
   close(calibratedSensitivity(0.4, 120, 90), 0.3)
   close(calibratedSensitivity(0.4, -120, 90), 0.3)
   close(calibratedSensitivity(0.35, 95, 90), 0.332)

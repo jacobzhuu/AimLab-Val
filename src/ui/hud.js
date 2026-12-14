@@ -1,6 +1,6 @@
 import { portrait } from './portraits.js'
 import { icon } from './icons.js'
-import { skills, active, dashReady, dashWindow, castTimes } from './controller.js'
+import { skills, active, dashReady, dashWindow, castTimes } from '../gameplay/controller.js'
 import {
   devices,
   practice,
@@ -11,7 +11,7 @@ import {
   difficulty,
   limits,
   second,
-} from './training.js'
+} from '../gameplay/training.js'
 
 const $ = (id) => document.getElementById(id)
 const symbols = ['#62ffd9', '#ffffff', '#ffe240', '#ff60bc']

@@ -1,6 +1,6 @@
 import { consoleFace } from './layout.js'
 import * as T from 'three'
-import { limits, second, formatTime, goals, percent } from './training.js'
+import { limits, second, formatTime, goals, percent } from '../gameplay/training.js'
 
 const cyan = '#aae7fd'
 const white = '#effcff'

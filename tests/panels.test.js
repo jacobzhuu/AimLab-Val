@@ -1,11 +1,11 @@
-import { consoleFace, hall, score, startView } from '../src/layout.js'
+import { consoleFace, hall, score, startView } from '../src/arena/layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Raycaster, Vector3 } from 'three'
-import { verticalFov } from '../src/controller.js'
-import { createPanels, deskCommand } from '../src/panels.js'
-import { advance, defaults, lifetimes, session, shoot, spendRound } from '../src/training.js'
-import { hallX, hallYaw, hallZ } from '../src/walk.js'
+import { verticalFov } from '../src/gameplay/controller.js'
+import { createPanels, deskCommand } from '../src/arena/panels.js'
+import { advance, defaults, lifetimes, session, shoot, spendRound } from '../src/gameplay/training.js'
+import { hallX, hallYaw, hallZ } from '../src/arena/walk.js'
 
 test('console impacts use the normal firing interval and inventory without scoring a missed target', () => {
   const s = session('century')

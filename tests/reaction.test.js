@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { primeReaction, reactionGap } from '../src/reaction.js'
-import { advance, lifetimes, session, shoot } from '../src/training.js'
+import { primeReaction, reactionGap } from '../src/gameplay/reaction.js'
+import { advance, lifetimes, session, shoot } from '../src/gameplay/training.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} vs ${b}`)
 function start(level = 2) {

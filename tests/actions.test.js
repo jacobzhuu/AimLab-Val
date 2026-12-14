@@ -11,10 +11,10 @@ import {
   advanceCasting,
   tideTimings,
   orbitRates,
-} from '../src/actionTrack.js'
-import { samplePose, flourish, loosePose } from '../src/tideMotion.js'
-import { playInterval } from '../src/handling.js'
-import { skillState, dashStep, recover, trigger, dashDistance, dashDuration, castTimes } from '../src/controller.js'
+} from '../src/gameplay/actionTrack.js'
+import { samplePose, flourish, loosePose } from '../src/viewmodel/tideMotion.js'
+import { playInterval } from '../src/gameplay/handling.js'
+import { skillState, dashStep, recover, trigger, dashDistance, dashDuration, castTimes } from '../src/gameplay/controller.js'
 
 test('held animations follow the same beats at 30 to 240Hz and on mixed frames', () => {
   for (const name of ['light', 'heavy']) {

@@ -32,7 +32,10 @@ clips=[
   ['单侧上扫',581,697,355,469,374,'右手高位停顿后落回。该段根据画面识别，演示中没有按键记录。'],
  ],
 ]
-data={k:list(csv.DictReader((here/(k+'.csv')).open())) for k in refs+versions}
+data = {}
+for name in refs + versions:
+    with (here / 'data' / (name + '.csv')).open(newline='', encoding='utf-8') as stream:
+        data[name] = list(csv.DictReader(stream))
 assert [len(data[k]) for k in refs+versions]==[912,223,1254,1710,1710]
 windows=[
  [(770,808),(1154,1193),'cy','红色区域中心高度','由上到下'],
@@ -69,7 +72,7 @@ with tempfile.TemporaryDirectory() as temp:
   sp.run(['ffmpeg','-v','error','-y','-i',str(root/(v+'.mp4')),'-vf',flt,'-fps_mode','passthrough','-q:v','3',temp+'/%03d.jpg'],check=True)
   thumbs[v]={f:'data:image/jpeg;base64,'+base64.b64encode(Path(temp,f'{i+1:03}.jpg').read_bytes()).decode() for i,f in enumerate(frames)}
 titles=json.loads(sp.check_output(['node','--input-type=module','-e',
-    "import {devices} from './src/training.js'; console.log(JSON.stringify(devices.map(d=>d.name)))"],cwd=repo))
+    "import {devices} from './src/gameplay/training.js'; console.log(JSON.stringify(devices.map(d=>d.name)))"],cwd=repo))
 doc=(here/'review-template.html').read_text()
 out=root/'IndoorRange-v14-Review.html'
 out.write_text(doc.replace('__RANGE_DATA__', json.dumps(dict(titles=titles,clips=clips,refs=refs,versions=versions,summary=summary,motion=motion,thumbs=thumbs,backup=backup), ensure_ascii=False,separators=(',',':'))))

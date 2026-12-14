@@ -1,7 +1,7 @@
-import grove from './art/grove-profile.webp?inline'
-import angle from './art/grove-angle.webp?inline'
-import prism from './art/prism-profile.webp?inline'
-import tide from './art/tide-profile.webp?inline'
+import grove from '../art/grove-profile.webp?inline'
+import angle from '../art/grove-angle.webp?inline'
+import prism from '../art/prism-profile.webp?inline'
+import tide from '../art/tide-profile.webp?inline'
 import { profiles, drawSheet } from './catalog.js'
 
 const sources = { grove, prism, tide, angle }

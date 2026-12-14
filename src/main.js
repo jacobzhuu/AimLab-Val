@@ -1,5 +1,5 @@
-import { startView } from './layout.js'
-import { showCatalog } from './catalog.js'
+import { startView } from './arena/layout.js'
+import { showCatalog } from './ui/catalog.js'
 import {
   createTrack,
   cancelTrack,
@@ -8,18 +8,18 @@ import {
   projectTrack,
   resetCasting,
   tideTimings,
-} from './actionTrack.js'
-import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from './skillSequence.js'
+} from './gameplay/actionTrack.js'
+import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from './gameplay/skillSequence.js'
 import './style.css'
-import { reloadCues, inspectCues } from './gestureCues.js'
-import { projectEquip, inspectDuration } from './equipMotion.js'
-import { createMouseLock } from './mouseLock.js'
-import { isWindows, setDragListener } from './windows.js'
-import { guardCanvas, protectGameplayKeys } from './gameKeys.js'
-import { createClouds } from './wind.js'
-import { surfaceAt } from './walk.js'
-import { locomotion, requestJump, movePlayer } from './locomotion.js'
-import { primeReaction } from './reaction.js'
+import { reloadCues, inspectCues } from './viewmodel/gestureCues.js'
+import { projectEquip, inspectDuration } from './viewmodel/equipMotion.js'
+import { createMouseLock } from './input/mouseLock.js'
+import { isWindows, setDragListener } from './input/windows.js'
+import { guardCanvas, protectGameplayKeys } from './input/gameKeys.js'
+import { createClouds } from './viewmodel/wind.js'
+import { surfaceAt } from './arena/walk.js'
+import { locomotion, requestJump, movePlayer } from './gameplay/locomotion.js'
+import { primeReaction } from './gameplay/reaction.js'
 import {
   handling,
   deadzone,
@@ -33,19 +33,19 @@ import {
   projectError,
   playInterval,
   calibratedSensitivity,
-} from './handling.js'
-import { createBoard } from './board.js'
-import { meleeReach } from './damage.js'
-import { drawMap } from './map.js'
-import { createMarker } from './marker.js'
-import { turnScale, speed, stepLength, skills, expend, skillState, advanceTailwind } from './controller.js'
+} from './gameplay/handling.js'
+import { createBoard } from './targets/board.js'
+import { meleeReach } from './gameplay/damage.js'
+import { drawMap } from './ui/map.js'
+import { createMarker } from './viewmodel/marker.js'
+import { turnScale, speed, stepLength, skills, expend, skillState, advanceTailwind } from './gameplay/controller.js'
 import { MathUtils as math } from 'three'
 import { createScene } from './scene.js'
-import { createHUD } from './hud.js'
-import { createField } from './field.js'
+import { createHUD } from './ui/hud.js'
+import { createField } from './targets/field.js'
 import { createSound } from './sound.js'
 import { loadLocalModel } from './imports.js'
-import { setBotColor } from './bots.js'
+import { setBotColor } from './targets/bots.js'
 import {
   advance,
   beginReload,
@@ -59,7 +59,7 @@ import {
   session,
   spendRound,
   registerHit,
-} from './training.js'
+} from './gameplay/training.js'
 
 const $ = (id) => document.getElementById(id)
 const read = (key, fallback) => {

@@ -8,10 +8,10 @@
 <output>渲染中</output>
 <script type="module">
 import {createScene} from '../../src/scene.js'
-import {createField} from '../../src/field.js'
-import {defaults,session} from '../../src/training.js'
-import {createTrack,advanceTrack,startTrack,projectTrack} from '../../src/actionTrack.js'
-import {projectEquip} from '../../src/equipMotion.js'
+import {createField} from '../../src/targets/field.js'
+import {defaults,session} from '../../src/gameplay/training.js'
+import {createTrack,advanceTrack,startTrack,projectTrack} from '../../src/gameplay/actionTrack.js'
+import {projectEquip} from '../../src/viewmodel/equipMotion.js'
 
 const status=document.querySelector('output')
 const contact=document.querySelector('#contact').getContext('2d')

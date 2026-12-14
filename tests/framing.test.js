@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { createViewmodel } from '../src/viewmodel.js'
+import { createViewmodel } from '../src/viewmodel/viewmodel.js'
 
 function makeRig() {
   const previous = globalThis.document

@@ -11,7 +11,7 @@ import {
   second,
   session,
   shoot,
-} from '../src/training.js'
+} from '../src/gameplay/training.js'
 
 test('free and moving practice have no round or time limit', () => {
   for (const mode of ['free', 'move']) {

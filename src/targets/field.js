@@ -1,12 +1,12 @@
-import { isMelee, rearHit } from './damage.js'
-import { coverScale } from './cover.js'
-import { startView } from './layout.js'
+import { isMelee, rearHit } from '../gameplay/damage.js'
+import { coverScale } from '../gameplay/cover.js'
+import { startView } from '../arena/layout.js'
 import * as T from 'three'
 import { createContactFx, createBreakFx } from './contactFx.js'
 import { batchBots, createBot } from './bots.js'
-import { cloneLocalModel, disposeLocalModel } from './imports.js'
-import { lanes, goals } from './training.js'
-import { deskCommand } from './panels.js'
+import { cloneLocalModel, disposeLocalModel } from '../imports.js'
+import { lanes, goals } from '../gameplay/training.js'
+import { deskCommand } from '../arena/panels.js'
 
 // The visor sits 2.17 model units above the soles. Match the eye plane
 // without lifting the feet or moving the camera when changing target count.

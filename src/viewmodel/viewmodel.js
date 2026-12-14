@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { stepLength } from './controller.js'
+import { stepLength } from '../gameplay/controller.js'
 import { skyHands, castDrop } from './skyKit.js'
 import { createGrove } from './grove.js'
 import { applyEquip, applyDisplay } from './equipMotion.js'

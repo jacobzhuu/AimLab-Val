@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { createBreakFx } from '../src/contactFx.js'
-import { createField } from '../src/field.js'
+import { createBreakFx } from '../src/targets/contactFx.js'
+import { createField } from '../src/targets/field.js'
 
 function fixture(distance = 14) {
   const scene = new T.Scene()

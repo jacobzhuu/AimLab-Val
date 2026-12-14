@@ -2,25 +2,20 @@
 
 一个基于 Three.js 和 Vite 的浏览器训练场，支持自由练习、反应测试、移动目标与限时挑战。设置和成绩保存在本机浏览器中。
 
-## 快速运行
+## 在另一台电脑上运行
 
-使用 Node.js 22.12 或更高版本。在包含 `package.json` 的仓库根目录运行以下命令。
+安装 Node.js 22.12 或更高版本。克隆后进入包含 `package.json` 的目录。已克隆的项目从 `npm ci` 开始。
 
 ```sh
+git clone https://github.com/jacobzhuu/AimLab-Val.git
+cd AimLab-Val
 npm ci
-npm run dev
-```
-
-用支持 WebGL 2 的桌面浏览器打开终端显示的本地地址。按 **Enter** 进入练习，按 **F3** 选择模式，按 **O** 调整操作和画质。更多按键见[操作指南](docs/guide.md)。
-
-## 测试与离线构建
-
-```sh
-npm test
 npm run build
 ```
 
-构建后可直接打开 `dist/IndoorRange.html`。页面内嵌代码、字体和许可文本，运行时无需本地参考视频。
+**双击 `dist/IndoorRange.html` 进入靶场。** 这个文件由构建生成，内嵌代码、图片、字体和许可文本，可以单独复制到另一台电脑上。仓库根目录的 `index.html` 是 Vite 开发入口，需要通过开发服务器打开。
+
+用支持 WebGL 2 的桌面浏览器打开页面。按 **Enter** 进入练习，按 **F3** 选择模式，按 **O** 调整操作和画质。更多按键见[操作指南](docs/guide.md)。
 
 ### Windows 双显卡电脑
 
@@ -30,13 +25,23 @@ npm run build
 
 此入口还会向 WebGL 请求低延迟画布。如果想用相同显卡和设置对照普通画布，在这个窗口的地址栏删掉末尾的 `#raw`，回车后按 **Ctrl+R** 重新加载。
 
+## 本地开发
+
+安装依赖后执行 `npm run dev`，用浏览器打开终端显示的本地地址。修改后执行 `npm test` 和 `npm run build`，更新离线网页。另一台电脑同步时，在工作区干净的 `main` 上运行以下命令。
+
+```sh
+git pull --ff-only
+npm ci
+npm run build
+```
+
 ## 项目结构
 
 | 目录 | 内容 |
 | --- | --- |
-| [src](src/) | 场景、交互、界面和运行时资源 |
+| [src](src/) | [入口](src/main.js)、[渲染](src/scene.js)、[声音](src/sound.js)、[功能模块索引](docs/development.md#源码索引) |
 | [tests](tests/) | 自动化测试 |
-| [scripts](scripts/) | 单文件构建、[外观对照](scripts/audit/README.md)、[动作回放](scripts/skills/README.md) |
-| [docs](docs/) | [操作指南](docs/guide.md)、[版本记录](docs/history.md)、[开发与目录说明](docs/development.md) |
+| [scripts](scripts/) | 离线构建、Windows 启动器、[外观对照](scripts/audit/README.md)、[动作回放](scripts/skills/README.md) |
+| [docs](docs/) | [操作指南](docs/guide.md)、[场景校准](docs/range.md)、[版本记录](docs/history.md)、[开发说明](docs/development.md) |
 
-通过 Git 标签查看历史版本。录屏、对照页和历史压缩包保存在仓库外。
+Git 提交和标签保存历史版本。录屏、对照页和历史压缩包保存在仓库外。

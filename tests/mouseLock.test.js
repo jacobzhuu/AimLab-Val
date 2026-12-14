@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMouseLock } from '../src/mouseLock.js'
-import { turnScale } from '../src/controller.js'
+import { createMouseLock } from '../src/input/mouseLock.js'
+import { turnScale } from '../src/gameplay/controller.js'
 
 function fixture() {
   const doc = new EventTarget()

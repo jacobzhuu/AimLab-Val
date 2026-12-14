@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { guardCanvas, protectGameplayKeys } from '../src/gameKeys.js'
+import { guardCanvas, protectGameplayKeys } from '../src/input/gameKeys.js'
 
 function key(code, modifiers = {}, type = 'keydown') {
   const e = Object.assign(new Event(type, { cancelable: true }), { code, ...modifiers })

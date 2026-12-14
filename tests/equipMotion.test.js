@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Object3D, Vector3 } from 'three'
-import { devices, session, switchSlot, advance } from '../src/training.js'
+import { devices, session, switchSlot, advance } from '../src/gameplay/training.js'
 import {
   createTrack,
   advanceTrack,
@@ -9,9 +9,9 @@ import {
   projectTrack,
   cancelTrack,
   tideTimings,
-} from '../src/actionTrack.js'
-import { projectEquip, applyEquip, stowDuration } from '../src/equipMotion.js'
-import { createViewmodel } from '../src/viewmodel.js'
+} from '../src/gameplay/actionTrack.js'
+import { projectEquip, applyEquip, stowDuration } from '../src/viewmodel/equipMotion.js'
+import { createViewmodel } from '../src/viewmodel/viewmodel.js'
 
 const noop = () => {}
 function createRig() {

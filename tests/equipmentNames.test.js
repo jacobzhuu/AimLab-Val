@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { devices, defaults, restoreSettings } from '../src/training.js'
+import { devices, defaults, restoreSettings } from '../src/gameplay/training.js'
 
 test('each slot has exactly its assigned display name and category', () => {
   assert.deepEqual(devices.map(({ id, name, title }) => [id, name, title]), [

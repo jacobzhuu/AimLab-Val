@@ -1,4 +1,4 @@
-import { tagCover } from './cover.js'
+import { tagCover } from '../gameplay/cover.js'
 import * as T from 'three'
 
 const { sin, cos, PI } = Math

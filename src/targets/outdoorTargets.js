@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createBot } from './bots.js'
-import { dial, floaters } from './layout.js'
-import { jettyPatch } from './jettyArt.js'
+import { dial, floaters } from '../arena/layout.js'
+import { jettyPatch } from '../arena/jettyArt.js'
 
 const pi = Math.PI
 const iron = 0x403533,

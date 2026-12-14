@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { createContactFx } from '../src/contactFx.js'
+import { createContactFx } from '../src/targets/contactFx.js'
 
 function fixture() {
   const camera = new T.PerspectiveCamera()

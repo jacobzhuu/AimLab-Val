@@ -1,7 +1,7 @@
 import { castTimes, dashDuration, dashStep } from './controller.js'
 import { smooth, transition } from './handling.js'
-import { startView, yard } from './layout.js'
-import { floorStep, standingHeight } from './walk.js'
+import { startView, yard } from '../arena/layout.js'
+import { floorStep, standingHeight } from '../arena/walk.js'
 
 // World units are metres and seconds. A substep covers at most 21 cm
 // even at full dash speed. Never round a short input interval to a full tick.

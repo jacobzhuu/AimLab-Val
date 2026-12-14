@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from 'three'
-import { advanceCasting, resetCasting, startCasting } from '../src/actionTrack.js'
-import { castTimes, dashDuration, dashStep, recover, skillState, trigger } from '../src/controller.js'
-import { createGust } from '../src/gust.js'
+import { advanceCasting, resetCasting, startCasting } from '../src/gameplay/actionTrack.js'
+import { castTimes, dashDuration, dashStep, recover, skillState, trigger } from '../src/gameplay/controller.js'
+import { createGust } from '../src/viewmodel/gust.js'
 
 test('wind uses one recycled transparent batch and releases its draw when the ability ends', () => {
   const scene = new Scene()

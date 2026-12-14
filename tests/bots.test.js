@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Raycaster, Vector3 } from 'three'
-import { createBot, setBotColor } from '../src/bots.js'
-import { lanes } from '../src/training.js'
+import { createBot, setBotColor } from '../src/targets/bots.js'
+import { lanes } from '../src/gameplay/training.js'
 
 function cast(hitboxes, x, y) {
   const ray = new Raycaster(new Vector3(x, y, 10), new Vector3(0, 0, -1))

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Mesh, Raycaster, Vector3 } from 'three'
-import { arch } from '../src/arch.js'
+import { arch } from '../src/arena/arch.js'
 
 test('the curved stone reveal is in front of the masonry at every angle', () => {
   for (const dims of [

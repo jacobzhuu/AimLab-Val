@@ -43,7 +43,9 @@ def measure(path):
     times=[float(f['best_effort_timestamp_time']) for f in metadata['frames']]
     assert len(times)==int(stream['nb_frames'])
     assert all(t2>t1 for t1,t2 in zip(times,times[1:]))
-    out=Path(__file__).parent/(path.stem+'.csv')
+    data_dir = Path(__file__).resolve().parent / 'data'
+    data_dir.mkdir(exist_ok=True)
+    out = data_dir / (path.stem + '.csv')
     cols=['pixels','cx','cy','x03','x97','y03','y97']
     with sp.Popen(['ffmpeg','-nostdin','-loglevel','error','-i',str(path),'-map','0:v:0','-vf',
                    f'scale={W}:{H}:flags=area','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','-'],stdout=sp.PIPE) as decoder, out.open('w',newline='') as f:

@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene, PerspectiveCamera } from 'three'
-import { createClouds } from '../src/wind.js'
-import { skillState, castTimes, dashDuration, dashDistance, expend } from '../src/controller.js'
-import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from '../src/skillSequence.js'
-import { resetCasting } from '../src/actionTrack.js'
-import { locomotion, movePlayer } from '../src/locomotion.js'
-import { playInterval } from '../src/handling.js'
+import { createClouds } from '../src/viewmodel/wind.js'
+import { skillState, castTimes, dashDuration, dashDistance, expend } from '../src/gameplay/controller.js'
+import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from '../src/gameplay/skillSequence.js'
+import { resetCasting } from '../src/gameplay/actionTrack.js'
+import { locomotion, movePlayer } from '../src/gameplay/locomotion.js'
+import { playInterval } from '../src/gameplay/handling.js'
 
 const close = (x, y) => assert.ok(Math.abs(x - y) < 1e-7, x + ' != ' + y)
 function fixture() {

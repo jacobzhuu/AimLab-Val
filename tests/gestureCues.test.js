@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { devices } from '../src/training.js'
-import { reloadCues, inspectCues } from '../src/gestureCues.js'
-import { inspectDuration } from '../src/equipMotion.js'
-import { fingerRelease, samplePose, clipLength } from '../src/tideMotion.js'
-import { createTrack, advanceTrack, startTrack, tideTimings } from '../src/actionTrack.js'
+import { devices } from '../src/gameplay/training.js'
+import { reloadCues, inspectCues } from '../src/viewmodel/gestureCues.js'
+import { inspectDuration } from '../src/viewmodel/equipMotion.js'
+import { fingerRelease, samplePose, clipLength } from '../src/viewmodel/tideMotion.js'
+import { createTrack, advanceTrack, startTrack, tideTimings } from '../src/gameplay/actionTrack.js'
 
 for (const slot of [1, 2]) {
   test('display and refill sounds ring once, even across pauses, for slot ' + slot, () => {
