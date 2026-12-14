@@ -1,3 +1,4 @@
+import { consoleFace, hall, score, startView } from '../src/layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Raycaster, Vector3 } from 'three'
@@ -47,7 +48,8 @@ function canvas() {
 
 function fixture() {
   const camera = new PerspectiveCamera(verticalFov(16 / 9), 16 / 9, 0.04, 410)
-  camera.position.set(0, 1.66, 10.34)
+  camera.position.set(0, 1.66, startView.z)
+  camera.rotation.x = startView.pitch
   camera.updateMatrixWorld()
   const hall = new Group()
   hall.position.set(hallX, 0, hallZ)
@@ -55,7 +57,7 @@ function fixture() {
   const previous = globalThis.document
   globalThis.document = { createElement: canvas }
   try {
-    const panels = createPanels(hall, 4.61, -1.02 + 0.243)
+    const panels = createPanels(hall, score.y, score.z, score.scale)
     const [board, desk] = hall.children
     const settings = { ...defaults, sensitivity: 0.33, challenge: 'reflex' }
     return {
@@ -74,6 +76,28 @@ function fixture() {
   }
 }
 
+test('the opening view keeps the displays and rear posts aligned with reference frame 200', () => {
+  const { camera, board, desk } = fixture()
+  // Coordinates are read on a 1280 by 720 copy, without the housing or bevels.
+  function near(point, u, v) {
+    const ndc = point.project(camera)
+    closeToPixel((1 + ndc.x) * 640, u)
+    closeToPixel((1 - ndc.y) * 360, v)
+  }
+  function closeToPixel(actual, expected) {
+    assert.ok(Math.abs(actual - expected) <= 5, actual + ' px vs ' + expected + ' px')
+  }
+  for (const [mesh, left, top, right, bottom] of [
+    [board, 557, 296, 722, 338],
+    [desk, 566, 468, 713, 527],
+  ]) {
+    const pos = mesh.geometry.attributes.position
+    near(mesh.localToWorld(new Vector3().fromBufferAttribute(pos, 0)), left, top)
+    near(mesh.localToWorld(new Vector3().fromBufferAttribute(pos, 3)), right, bottom)
+  }
+  near(new Vector3(-hall.pier, 0, hall.back + 0.57), 437, 450)
+  near(new Vector3(hall.pier, 0, hall.back + 0.57), 842, 450)
+})
 test('only impacts on the visible front of the panel resolve its six controls and readout', () => {
   const { camera, desk, board } = fixture()
   const ray = new Raycaster()
@@ -82,7 +106,7 @@ test('only impacts on the visible front of the panel resolve its six controls an
     return deskCommand(ray.intersectObjects([board, desk])[0])
   }
   function project(u, v) {
-    const point = new Vector3((u / 1024 - 0.5) * 1.88, (0.5 - v / 400) * 0.736, 0)
+    const point = new Vector3((u / 1024 - 0.5) * consoleFace.width, (0.5 - v / 400) * consoleFace.height, 0)
     return desk.localToWorld(point).project(camera)
   }
   for (const [u, v, command] of [

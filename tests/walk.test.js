@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { floorStep, surfaceAt, hallYaw, hallX, hallZ } from '../src/walk.js'
-import { platforms, yard, stairs } from '../src/layout.js'
+import { loading, yard, stairs, loft, dial } from '../src/layout.js'
 import { lanes } from '../src/training.js'
 
 const c = Math.cos(hallYaw),
@@ -50,77 +50,92 @@ test('only active targets collide, at their current position', () => {
   close(r.z, 4.68)
 })
 
-test('the rear opening leads to the courtyard with bounded sides, through solid rest walls', () => {
+test('rear opening, courtyard walls and the offset gate match the floor plan', () => {
   close(advance([0, 17], 0, 3)[1], 20)
-  assert.ok(advance([5, 17], 0, 3)[1] < yard.wall)
-  assert.ok(advance([9, 22], 4, 0)[0] < yard.half)
-  assert.ok(advance([0, 31], 0, 5)[1] < yard.back)
-  assert.ok(advance([6, 20], 0, -4)[1] > yard.wall)
-  assert.ok(advance([0, 20], 0, -4)[1] < yard.wall)
-  assert.ok(advance([-12, -1], -4, 0)[0] > -16)
-  assert.ok(advance([0, -4], 0, -3)[1] > -6)
-  assert.ok(advance([16, 6], 14, 0)[0] < 18)
-  assert.equal(surfaceAt(...world(0, 12)).surface, 'tile')
-  assert.equal(surfaceAt(...world(0, 22)).outdoor, true)
+  assert.ok(advance([7, 11], 0, 6)[1] < 14)
+  assert.ok(advance([0, 16], 8, 0)[0] < yard.mouth)
+  assert.ok(advance([0, 21], 9, 0)[0] < 7.04)
+  assert.ok(advance([0, 21], 0, 5)[1] < yard.quay)
+  close(advance([yard.gate, 21], 0, 5)[1], 26)
+  close(advance([yard.gate, 26], 0, -5)[1], 21)
+  assert.ok(advance([0, -8], 0, -4)[1] > -9.5)
+  assert.equal(surfaceAt(0, 12).surface, 'tile')
+  assert.equal(surfaceAt(0, 22).outdoor, true)
 })
-
-test('switchback stairs can be ascended, turned on and descended without crossing guardrails', () => {
-  let p = [16, -3.17, 0]
+test('both stair flights work in both directions without breaching the rail or the gallery wall', () => {
+  let p = [13.48, -6.8, 0]
   const walk = (dx, dz, count) => {
     for (let i = 0; i < count; ++i) {
       const q = advance(p, dx, dz)
-      assert.ok(Math.abs(q[2] - p[2]) < 0.1)
+      assert.ok(Math.abs(q[2] - p[2]) < 0.13)
       p = q
     }
   }
-  walk(-0.1, 0, 25)
-  assert.ok(advance(p, 0, -2)[1] > stairs.split)
-  walk(-0.1, 0, 25)
-  close(p[2], stairs.height / 2)
-  walk(0, -0.1, 18)
-  walk(0.1, 0, 50)
+  walk(0, -0.1, 16)
+  assert.ok(advance(p, 3, 0)[0] < stairs.turn)
+  walk(0, -0.1, 14)
+  close(p[2], stairs.rise)
+  walk(0.1, 0, 40)
+  assert.ok(advance(p, 0, 4)[1] < loft.start)
+  walk(0.1, 0, 22)
   close(p[2], stairs.height)
-  walk(0, 0.1, 80)
+  walk(0, 0.1, 218)
   close(p[2], stairs.height)
-  assert.ok(advance(p, -3, 0)[0] > stairs.end)
-  assert.ok(advance(p, 0, 4)[1] < stairs.balcony)
-  assert.equal(surfaceAt(...world(p[0], p[1])).surface, 'wood')
-  walk(0, -0.1, 80)
-  walk(-0.1, 0, 50)
-  walk(0, 0.1, 18)
-  walk(0.1, 0, 50)
+  assert.ok(advance(p, -3, 0)[0] > loft.face)
+  assert.ok(advance(p, 0, 4)[1] < loft.end)
+  assert.equal(surfaceAt(...p).surface, 'wood')
+  walk(0, -0.1, 218)
+  walk(-0.1, 0, 62)
+  walk(0, 0.1, 30)
   close(p[2], 0)
-  close(p[0], 16)
+  close(p[0], 13.48)
+  close(advance([14, 2], 3, 0)[0], 17)
+  assert.ok(advance([14, 4.15], 3, 0)[0] < 16.04)
 })
-
-test('terrace platforms block side entry and support jumps and three milestones', () => {
-  for (const [i, [x, z, w, d, h]] of platforms.entries()) {
-    const start = [x, z - d / 2 - 0.5, 0]
-    assert.ok(advance(start, 0, 0.8)[1] < z - d / 2)
-    close(advance(start, 0, 0.8, h - 0.05)[2], h)
-    close(advance([x, z, h], w, 0)[2], 0)
-    assert.equal(surfaceAt(...world(x, z)).checkpoint, i % 3 === 0 ? 1 + i / 3 : undefined)
+test('the west ramp climbs gradually and the tall lip blocks side entry', () => {
+  let p = [-19.5, 7.5, 0]
+  for (let i = 0; i < 35; i++) {
+    const q = advance(p, 0, -0.1)
+    assert.ok(q[2] >= p[2] && q[2] - p[2] < 0.04)
+    p = q
   }
+  close(p[2], loading.height)
+  close(advance([-17, 3.5], -3, 0)[0], loading.lip)
+  close(advance([-17, 3.5], -3, 0, 1.3)[2], loading.height)
 })
-
-test('the outdoor board stops pedestrians on the terrace and leaves room on both sides', () => {
-  assert.ok(advance([0, 25.8], 0, 1)[1] < 26.4)
-  assert.ok(advance([0, 27.4], 0, -1)[1] > 26.69)
-  close(advance([2.5, 25.8], 0, 1)[1], 26.8)
-  close(advance([-2.5, 25.8], 0, 1)[1], 26.8)
+test('wooden walkways join at corners, support three milestones and stop at the water', () => {
+  for (const [i, [x, z]] of [
+    [4.37, 25],
+    [1, 27],
+    [0, 30],
+  ].entries()) {
+    assert.equal(surfaceAt(x, z).surface, 'wood')
+    assert.equal(surfaceAt(x, z).checkpoint, i + 1)
+  }
+  close(advance([4.37, 25], -1, 0)[0], 3.37)
+  close(advance([2.5, 25], -0.2, 0)[0], 2.5)
+  let p = [4.37, 27.5, 0]
+  for (let i = 0; i < 117; i++) p = advance(p, -0.1, 0)
+  assert.ok(p[0] < -7.3)
+  close(advance(p, 0, 3)[1], 30.5)
+  close(advance([-6, 30.5], 3, 0)[0], -3)
 })
-
-test('crate sides and decks match both box sizes, including boxes without a second layer', () => {
+test('the outdoor board has space on both sides', () => {
+  const z = dial.z
+  assert.ok(advance([0, z - 1], 0, 2)[1] < z)
+  assert.ok(advance([0, z + 1], 0, -2)[1] > z)
+  for (const x of [-2.5, 2.5]) close(advance([x, z - 1], 0, 2)[1], z + 1)
+})
+test('crate collision includes stacked boxes and the raised base of the loading bay', () => {
   const x = 8.25,
-    z = 16.91
-  const entrance = z - 1.61 * 0.42 - 0.16 - 0.29
-  close(advance([x, z - 2], 0, 2, 1.55)[1], entrance)
+    z = 12.27
+  close(advance([x, z - 2], 0, 2, 1.55)[1], z - 1.61 * 0.42 - 0.16 - 0.29)
   close(advance([x, z - 2], 0, 2, 1.56)[2], 1.56)
   assert.equal(surfaceAt(x, z).surface, 'wood')
-  const [u, v] = [-16.54, -0.97]
-  const lip = v + 1.87 * 0.79 * 0.42 + 0.16 + 0.29
-  const step = advance([u + 2, v], -2, 0, 1.56)
-  close(step[0], u + (1.87 * 0.79) / 2 + 0.29)
-  close(step[2], 1.56)
-  close(advance([u, lip], 0, -0.6, 2.81)[2], 2.81)
+  const lip = 11.95 - 2.38 * 0.79 * 0.42 - 0.16 - 0.29
+  const step = advance([-11.79, 9], 0, 3, 2.25)
+  close(step[1], lip)
+  close(step[2], 2.25)
+  close(advance(step, 0, 0.6, 2.18)[2], 4.43)
+  close(advance([-19.64, -4.85, 4.53], 0, 0)[2], loading.height + 1.93 + 1.39)
 })

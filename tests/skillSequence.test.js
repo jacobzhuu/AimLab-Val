@@ -131,6 +131,7 @@ test('either chord order survives a pending cloud and retains the direction of t
   for (const fps of [20, 30, 60, 90, 144, 240])
     for (const order of [[1, 2], [2, 1]]) {
       const { cast, run, m, camera, state, cues, body } = fixture()
+      camera.position.z = 0 // Clear floor, away from the stacked crates by the arch.
       assert.equal(cast(2), 'prime')
       run(castTimes.prime)
       cast(0)
@@ -142,7 +143,7 @@ test('either chord order survives a pending cloud and retains the direction of t
       close(state.lift, castTimes.lift)
       for (let i = 0; i < fps; i++) run(1 / fps)
       close(camera.position.x, -dashDistance * Math.cos(Math.PI / 24))
-      close(camera.position.z, 12 + dashDistance * Math.sin(Math.PI / 24))
+      close(camera.position.z, dashDistance * Math.sin(Math.PI / 24))
       assert.ok(body.height > 2.8)
       assert.equal(m.queuedSkill, null)
       assert.deepEqual(cues, ['cloudRelease', 'windStop', 'bloom'])
@@ -274,6 +275,7 @@ test('an early tap is discarded even when C will release after E becomes ready',
 
 test('a valid final 10ms tap survives a pending release and is only consumed once', () => {
   const { cast, run, m, state, camera, cues } = fixture()
+  camera.position.z = 0
   cast(2, -1)
   run(8.45)
   cast(0)

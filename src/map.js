@@ -1,4 +1,4 @@
-import { crates, platforms, stairs, yard } from './layout.js'
+import { crates, pierDecks, stairs, yard, hall, loft, loading, dial, divider } from './layout.js'
 import { hallX, hallYaw, hallZ } from './walk.js'
 
 const size = 1024
@@ -31,8 +31,8 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.fillStyle = ink
   g.fillRect(0, 0, size, size)
-  const scale = customMap ? 29 : 22
-  g.setTransform(scale, 0, 0, scale, size / 2, customMap ? 324 : 194)
+  const scale = customMap ? 29 : 19.5
+  g.setTransform(scale, 0, 0, scale, size / 2, customMap ? 324 : 253)
   g.lineJoin = 'round'
   g.lineCap = 'round'
   g.textBaseline = 'middle'
@@ -102,149 +102,93 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
     )
   }
   if (!customMap) {
-    const { wall, mouth, half, back } = yard
+    const { wall, mouth, gate, quay, radius } = yard
+    const { east, west, back, rear } = hall
     const boundary = '#98b6c7'
-    const plan = [
-      [-18, -6.5],
-      [18, -6.5],
-      [18, wall],
-      [half, wall],
-      [half, back],
-      [-half, back],
-      [-half, wall],
-      [-18, wall],
-    ]
-    path(plan, boundary, 0.18, '#22394ae8')
-    box(0, (wall + back) / 2, half * 2 - 0.2, back - wall - 0.18, '#163c40')
-    box(0, 0.2, 14, 12.95, '#294659')
-    for (const side of [-1, 1]) {
-      path(
-        [
-          [7 * side, -6.35],
-          [7 * side, 6.7],
-        ],
-        '#89aaae',
-        0.08,
-      )
-      path(
-        [
-          [mouth * side, wall],
-          [half * side, wall],
-        ],
-        boundary,
-        0.24,
-      )
-      for (const z of [7.45, 9.1]) {
-        path(
-          [
-            [14.5 * side, z + 0.5],
-            [15.1 * side, z],
-            [15.7 * side, z + 0.5],
-          ],
-          '#669396',
-          0.15,
-        )
-      }
-    }
+    path(
+      [
+        [west, back],
+        [east, back],
+        [east, rear],
+        [mouth, rear],
+        [mouth, wall],
+        [7, wall],
+        [7, quay],
+        [-7, quay],
+        [-7, wall],
+        [-mouth, wall],
+        [-mouth, rear],
+        [west, rear],
+      ],
+      boundary,
+      0.18,
+      '#22394a',
+    )
+    for (const [x, z, w, d] of pierDecks) box(x, z, w, d, '#31585d', '#75afaa')
+    box(gate, quay, 2 * radius, 0.36, '#31585d')
+    box(0, 32.19, 4.32, 1.32, '#526e7c')
+    box(
+      (west + loading.lip) / 2,
+      (back + loading.ramp) / 2,
+      loading.lip - west,
+      loading.ramp - back,
+      '#325461',
+      muted,
+    )
+    const a = stairs
+    box((loft.face + east) / 2, (back + loft.end) / 2, east - loft.face, loft.end - back, '#325461', muted)
+    const u = (a.left + a.turn) / 2,
+      v = (a.back + a.landing) / 2
+    box(u, (a.front + a.back) / 2, a.turn - a.left, a.front - a.back, '#314c5d', muted)
+    box((a.turn + a.right) / 2, v, a.right - a.turn, a.landing - a.back, '#314c5d', muted)
+    path(
+      [
+        [u, a.front + 0.25],
+        [u, v],
+        [17, v],
+      ],
+      mint,
+      0.12,
+    )
+    path(
+      [
+        [16.45, v - 0.46],
+        [17, v],
+        [16.45, v + 0.46],
+      ],
+      mint,
+      0.12,
+    )
     for (const [x, z, w] of crates) {
-      const r = w * 0.32
       box(x, z, w, 0.84 * w, '#395061', '#607d8e')
       path(
         [
-          [x - r, z - r],
-          [x + r, z + r],
+          [x - 0.32 * w, z - 0.32 * w],
+          [x + 0.32 * w, z + 0.32 * w],
         ],
         '#607d8e',
         0.08,
       )
     }
-
-    // Half-turn staircase and the upper walkway above the eastern aisle.
-    const a = stairs
-    box(
-      (a.end + a.wall) / 2,
-      (a.back + a.balcony) / 2,
-      a.wall - a.end,
-      a.balcony - a.back,
-      '#325461',
-      '#80a6aa',
-    )
-    box((a.landing + a.end) / 2, a.split, a.end - a.landing, a.front - a.back, '#314c5d', muted)
-    for (let j = 0; j < a.steps; j += 2) {
-      const x = a.start + (j * (a.end - a.start)) / a.steps
-      path(
-        [
-          [x, a.back],
-          [x, a.front],
-        ],
-        '#658392',
-        0.07,
-      )
-    }
-    path(
-      [
-        [a.end, a.split],
-        [a.start, a.split],
-      ],
-      muted,
-      0.09,
-    )
-    path(
-      [
-        [15.9, -3.2],
-        [11.1, -3.2],
-        [11.1, -5.07],
-        [16.35, -5.07],
-      ],
-      mint,
-      0.13,
-    )
-    path(
-      [
-        [15.81, -5.55],
-        [16.35, -5.07],
-        [15.81, -4.59],
-      ],
-      mint,
-      0.13,
-    )
-    label('楼梯', 12.48, -1, muted, 1.2)
-    label('看', 16.44, 0.08, white, 1.1)
-    label('台', 16.44, 1.36, white, 1.1)
-
-    // Console, waist-high divider and the two open aisles.
-    box(0, 8.12, 25.2, 1.05, '#526e7c', '#89a5b2')
+    for (const z of loft.windows) box(loft.face, z, 0.15, 2.38, mint)
+    box(0, 7.81, divider.half * 2, 0.53, '#526e7c', '#89a5b2')
+    for (const side of [-1, 1]) box(side * 5.46, 8.86, 5.75, 1.16, '#425b69')
     box(0, 8.12, 5.3, 2.17, '#164c50', mint, 0.12)
     label('控制台', 0, 8.12, mint, 1.21)
-    label('训练区', 0, 4.48)
-    label('西廊', -14.92, 4.4, muted, 1.18)
-    label('东廊', 15.16, 13.81, muted, 1.18)
-    label('庭院', 0, 20.46)
-    label('跳台路线', 0, 30.9, muted, 1.17)
-    g.setLineDash([0.28, 0.24])
-    path(
-      platforms.map(([x, z]) => [x, z]),
-      mint,
-      0.11,
-    )
-    g.setLineDash([])
-    for (const [i, [x, z, w, d]] of platforms.entries()) {
-      const checkpoint = i % 3 === 0
-      box(x, z, w, d, checkpoint ? '#3d756c' : '#254e53', checkpoint ? mint : '#75afaa', 0.11)
-      label(String(i + 1), x, z, white, 1.3)
-    }
-    circle(0, 26.45, 0.81, ink, amber, 0.14)
-    circle(0, 26.45, 0.45, amber)
-    circle(0, 26.45, 0.17, ink)
-    label('环靶', 0, 24.18, amber, 1.18)
-
-    // Empty margins hold the legend and scale, outside the walkable area.
+    label('训练区', 0, 3.7)
+    label('装卸台', -16.45, 4.4, muted, 1.18)
+    label('楼梯', 13.3, -5.7, muted, 1.2)
+    label('二楼', 18.44, 1.36, white, 1.1)
+    label('拱廊', 0, 16.5, muted, 1.18)
+    label('庭院', 0, 21.12)
+    label('码头', 0, 29.62, white, 1.17)
+    circle(dial.x, dial.z, 0.81, ink, amber, 0.14)
+    circle(dial.x, dial.z, 0.45, amber)
+    circle(dial.x, dial.z, 0.17, ink)
     circle(-19.9, 22.3, 0.45, mint)
     label('你的位置', -15.79, 22.3, muted, 1.22)
     circle(-19.9, 25.15, 0.39, amber, '#fff0c4')
     label('训练靶机', -15.79, 25.15, muted, 1.22)
-    box(-19.9, 28, 0.86, 0.86, '#3d756c', mint, 0.09)
-    label('跳台记录点', -15.18, 28, muted, 1.22)
     label('5 m', 16.41, 26.3, muted, 1.25)
     path(
       [

@@ -1,46 +1,71 @@
-// Architecture and movement share hall-local metres. The front row and
-// terminal remain anchored when the training hall is rotated in the world.
+/** Hall-local metres. The desk faces +Z. Distances estimated from the capture
+ * use the project's 1.66 m standing camera as the scale reference. */
+export const startView = { z: 15.84, pitch: (6.402 * Math.PI) / 180 }
+export const hall = { back: -10.65, west: -21, east: 21, rear: 13.66, pier: 10.13 }
+export const score = { y: 6.06, z: -6.4, scale: 1.46 }
+export const consoleFace = { x: 0, y: 0.474, z: 8.02, width: 2.19, height: 0.9, pitch: -0.218 }
+
+// The lower flight goes towards -Z, then turns right on the square landing.
 export const stairs = {
-  landing: 10.22,
-  start: 11.88,
-  end: 14.96,
-  wall: 17.94,
-  back: -5.98,
-  split: -4.14,
-  front: -2.3,
-  balcony: 5.1,
-  height: 4.4,
-  steps: 12,
+  left: 12.72,
+  turn: 14.24,
+  right: 16.17,
+  front: -7.12,
+  landing: -9.06,
+  back: hall.back,
+  rise: 2.36,
+  height: 4.65,
+  steps: 9,
 }
-
-export const yard = { mouth: 3.16, wall: 18, half: 10.5, back: 32.5 }
-
-// Outdoor stepping route, from the doorway to the viewing plinth.
-// Centre X/Z, footprint and finished surface height.
-export const platforms = [
-  [-4.2, 20.7, 2.6, 2.2, 0.52],
-  [-5.3, 23.7, 2, 2.15, 1.06],
-  [-4.35, 26.75, 2.1, 2.1, 1.61],
-  [-1.38, 28.4, 2.25, 2.1, 2.18],
-  [1.68, 28.4, 2.1, 2.1, 2.75],
-  [4.74, 27.55, 2.2, 2.25, 3.32],
-  [6.35, 24.34, 3.1, 2.75, 3.88],
+export const loft = {
+  face: 15.72,
+  start: -7.38,
+  end: 14.18,
+  storeEnd: 7.82,
+  windows: [-3.48, 3.67, 12.11],
+  posts: [-7.31, -1.97, 4.15],
+}
+export const loading = { lip: -18.25, ramp: 7.45, top: 4.12, platform: 2.52, height: 1.21 }
+export const yard = { mouth: 6.26, wall: 18.62, back: 37.2, half: 9.9, gate: 4.37, radius: 1.95, quay: 23.6 }
+export const dial = { x: 0, z: 35.8, y: 1.68, width: 3.66 }
+export const pierDecks = [
+  // centre x/z, width and depth
+  [4.37, 25.35, 3.92, 3.6],
+  [0, 27.41, 12.8, 2.5],
+  [0, 31.7, 8.85, 11],
+  [-5.88, 30.45, 3.2, 2.24],
+  [-7.39, 26.64, 2.55, 8.2],
 ]
-
-// All ground-level stacks, including boxes against the rear loading doors.
-// Last two fields are the optional upper crate height and grain colour.
+// x, z, width, height, optional second layer, optional base height.
 export const crates = [
-  [-16.31, -5.6, 2.19, 1.81, 0, 0x847066],
-  [-13.93, -5.6, 2.19, 1.81, 0, 0x847066],
-  [-16.54, -0.97, 1.87, 1.56, 1.25],
-  [-16.49, 1.22, 2.04, 1.25],
-  [-16.47, 11.9, 1.78, 1.59],
-  [-14.54, 11.85, 1.4, 1.13],
-  [-9.85, 16.81, 1.45, 1.44, 1.11],
-  [-8.22, 16.71, 1.63, 1.52],
-  [8.25, 16.91, 1.61, 1.56],
-  [14.66, 16.38, 2.2, 1.64, 1.4],
-  [16.65, 10.81, 1.8, 1.73],
-  [16.53, 12.62, 1.51, 1.28, 1.14],
-  [16.47, -5.04, 1.63, 1.31, 0.98],
+  [-15.45, -9.38, 1.9, 1.91],
+  [-16.97, -9.62, 1.06, 1.04, 0.89],
+  [-17.32, -4.98, 1.61, 1.56],
+  [-19.64, -2.65, 2, 1.93, 0, loading.height],
+  [-19.64, -4.85, 2, 1.93, 1.39, loading.height],
+  [-19.48, -3.12, 0.92, 0.74, 0, loading.height + 1.93],
+  [-18.02, 1.7, 0.8, 0.71],
+  [-18.03, 0.14, 0.75, 0.68],
+  [-18.05, -2.36, 0.99, 0.64],
+  [-11.79, 11.95, 2.38, 2.25, 2.18],
+  [-14.37, 11.98, 2.4, 2.25],
+  [-13.05, 13.57, 2.38, 2.25, 1.77],
+  [-16.4, 13.48, 1.54, 1.44],
+  [8.25, 12.27, 1.61, 1.56],
+  [10.65, 12.09, 2.46, 1.9],
+  [17.62, -8.66, 1.97, 1.89, 0.82],
+  [19.67, -8.84, 1.84, 1.61],
+  [19.45, -6.92, 1.6, 1.42],
+  [-3.26, 32.41, 1.46, 1.49],
+  [3.4, 32.1, 1.5, 1.49],
 ]
+export const divider = {
+  bend: 4.6,
+  bendEnd: 7.74,
+  bendDepth: 10.02,
+  half: 12.56,
+  near: 7.48,
+  cap: 8.075,
+  depth: 9.08,
+  bags: 8.39,
+}

@@ -144,7 +144,7 @@ export function createBarricade(scene) {
     const last = (slices.length - 1) * n
     for (let j = 1; j < n - 1; j++) faces.push(0, j, j + 1, last, last + j + 1, last + j)
     const bag = cloth(coords, uv, shade, faces)
-    const browns = [0x865438, 0x764d35, 0x885c41, 0x755039, 0x95633e]
+    const browns = [0x92694b, 0x865e45, 0x886347, 0x755039, 0x966e51]
     append(
       bag,
       browns[Math.floor(random() * browns.length)],
@@ -152,7 +152,7 @@ export function createBarricade(scene) {
       y,
       z,
       (random() - 0.5) * 0.122,
-      (random() - 0.5) * 0.18,
+      (random() - 0.5) * 0.41,
       (random() - 0.5) * 0.068,
     )
   }
@@ -213,17 +213,17 @@ export function createBarricade(scene) {
     // Each course overlaps the seams of the one below it.
     for (let row = 0; row < 4; row++) {
       const first = (s === 1 ? [2.92, 3.05, 2.88, 3.22] : [3.05, 3.22, 2.84, 2.73])[row]
-      const widths = [1.17, 1.23, 1.11, 1.04, 1.28]
+      const widths = [0.88, 0.83, 0.93, 0.78, 0.92]
       let edge = first
-      for (let j = 0; j < 5; j++) {
-        if (row === 3 && j === 4) break
+      for (let j = 0; j < 7; j++) {
+        if (row === 3 && j === 6) break
         const w = Math.min(8.37 - edge, widths[(j + row) % 5] + 0.045 * (random() - 0.5))
         if (w < 0.52) break
         const frontCase = j === 0 && s === 1
-        const z = frontCase ? 8.771 : 8.952 + random() * 0.043
+        const z = frontCase ? 8.771 : 8.969 + random() * 0.153
         const d = frontCase ? 0.342 : 0.588
-        const y = 0.133 + 0.246 * row + random() * 0.022
-        sack(s * (edge + w / 2), y, z, w, 0.291, d, row === 3)
+        const y = 0.133 + 0.264 * row + random() * 0.056
+        sack(s * (edge + w / 2), y, z, w, 0.326, d, row === 3)
         edge += w - 0.045
       }
     }
@@ -239,6 +239,14 @@ export function createBarricade(scene) {
           return [-2.826 + 0.293 * cos(a), 0.022 + k * 0.037 + 0.006 * sin(2 * a), 9.293 + 0.097 * sin(a)]
         })
         cable(loop, 0.021, 0x28221d)
+      }
+    }
+    // The two runs bend away from the console into staggered piles.
+    for (let j = 0; j < 5; j++) {
+      for (let row = 0; row < 3; row++) {
+        const x = 4.9 + j * 0.642 + random() * 0.28
+        const z = 9.55 + (0.22 + random() * 0.17) * Math.sin(j * 0.8)
+        sack(s * x, 0.135 + row * 0.27 + random() * 0.044, z, 0.84, 0.33, 0.64, row === 2)
       }
     }
     chest(s * 7.842, 9.097, 0.93, 0.61, 0.389)

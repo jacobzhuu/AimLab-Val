@@ -1,5 +1,6 @@
 import { castTimes, dashDuration, dashStep } from './controller.js'
 import { smooth, transition } from './handling.js'
+import { loft, stairs } from './layout.js'
 import { floorStep, surfaceAt } from './walk.js'
 
 // World units are metres and seconds. A substep covers at most 21 cm
@@ -296,6 +297,22 @@ export function movePlayer(body, p, skill, input, dt) {
       }
     } else fall(body, glide, h)
     changeStance(body, ducking, h)
+    // The lower bay and observation room share a footprint. A jump or lift
+    // inside the bay must stop under the slab instead of switching floors.
+    if (
+      !customMap &&
+      p.x > loft.face &&
+      p.z > loft.start &&
+      p.z < loft.storeEnd &&
+      body.floor < stairs.height
+    ) {
+      const limit = 3.86 - standingEye + smooth(body.crouchProgress) * legTravel
+      if (body.height > limit && !body.grounded) {
+        body.height = Math.max(body.floor, limit)
+        body.dy = Math.min(0, body.dy)
+        lift = skill.lift = 0
+      }
+    }
     if (!body.grounded && !lift && body.height <= next.floor + 1e-9 && body.dy <= 0) {
       // Briefly absorb landing momentum, with less drag on shallow steps.
       const retain = 1 - Math.min(0.22, Math.max(0, (-body.dy - 1) * 0.035))

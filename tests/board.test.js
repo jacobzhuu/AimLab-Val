@@ -1,9 +1,10 @@
+import { dial } from '../src/layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { createBoard } from '../src/board.js'
 
-// Only the drawing surface is stubbed. Projections, the screen and the platform
+// Only the drawing surface is stubbed. Projections, the screen and the dock crate
 // intersections use the same Three.js classes as the game.
 function fixture(t) {
   const original = globalThis.document
@@ -32,18 +33,18 @@ function fixture(t) {
   hall.rotation.y = -0.087
   const board = createBoard(hall)
   const camera = new PerspectiveCamera(70, 16 / 9, 0.04, 410)
-  const centre = hall.localToWorld(new Vector3(0, 1.65, 26.45))
+  const centre = hall.localToWorld(new Vector3(0, dial.y, dial.z))
   function place(x, y, z) {
     camera.position.copy(hall.localToWorld(new Vector3(x, y, z)))
     camera.lookAt(centre)
     camera.updateMatrixWorld()
   }
-  place(0, 1.65, 20)
+  place(0, dial.y, 28)
   // Express offsets as fractions of the displayed dial's radius, then project
   // them independently of the board's raycast code.
   function hit(x = 0, y = 0) {
     const radius = (3.66 * 294) / 1024
-    const ndc = hall.localToWorld(new Vector3(x * radius, 1.65 + y * radius, 26.45)).project(camera)
+    const ndc = hall.localToWorld(new Vector3(x * radius, dial.y + y * radius, dial.z)).project(camera)
     return board.hit(camera, ndc.x, ndc.y)
   }
   return { board, camera, hall, place, hit }
@@ -76,18 +77,18 @@ test('dispersion uses only the most recent 20 marks while total and mean are cum
 test('interaction range, facing, hidden maps and courtyard obstacles gate the board', (t) => {
   const { board, camera, hall, place } = fixture(t)
   assert.equal(board.near(camera), false)
-  place(0, 1.65, 12)
+  place(0, dial.y, 12)
   assert.equal(board.hit(camera), null)
-  place(0, 1.65, 28)
+  place(0, dial.y, 36)
   assert.equal(board.near(camera), false)
   assert.equal(board.hit(camera), null)
-  place(8, 1.65, 22) // Line to the dial intersects the highest platform.
+  place(5.06, 0.9, 30) // The right side crate obscures the centre.
   assert.equal(board.hit(camera), null)
-  place(0, 1.65, 23)
+  place(0, dial.y, 32)
   assert.equal(board.near(camera), true)
   camera.rotateY(Math.PI)
   assert.equal(board.hit(camera), null)
-  place(0, 1.65, 23)
+  place(0, dial.y, 32)
   hall.visible = false
   assert.equal(board.near(camera), false)
   assert.equal(board.hit(camera), null)

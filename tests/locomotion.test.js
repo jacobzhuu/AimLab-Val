@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { castTimes, dashDistance, recover, skillState, trigger } from '../src/controller.js'
 import { locomotion, movePlayer, requestJump } from '../src/locomotion.js'
-import { platforms, stairs } from '../src/layout.js'
+import { yard, stairs } from '../src/layout.js'
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b)
 const run = { right: 1 }
@@ -212,28 +212,33 @@ test('a jump started too far away hits the side without snapping up or storing m
   assert.ok(move(0.01, { forward: -1 }).distance > 0)
 })
 
-test('switchback stairs and all courtyard platforms are traversable without special abilities', () => {
-  const stairsRun = setup(16, -3.17)
-  stairsRun.move(0.92, { right: -1 })
+test('the two flights, upper gallery and quay are accessible on foot', () => {
+  const stairsRun = setup(13.48, -6.3)
+  stairsRun.move(0.65, forward)
   stairsRun.move(0.18)
-  close(stairsRun.body.height, stairs.height / 2)
-  stairsRun.move(0.34, forward)
-  stairsRun.move(0.2)
-  stairsRun.move(0.96, run)
+  close(stairsRun.body.height, stairs.rise)
+  stairsRun.move(1.16, run)
+  stairsRun.move(0.18)
+  stairsRun.move(3.72, { forward: -1 })
   close(stairsRun.body.height, stairs.height)
-  const { body, position, move } = setup(-4.2, 19.1)
-  for (const [x, z, , , height] of platforms) {
-    const dx = x - position.x,
-      dz = z - position.z
-    const length = Math.hypot(dx, dz)
-    requestJump(body)
-    move(length / 5.4 + 0.16, { right: dx / length, forward: -dz / length })
-    move(0.25)
-    assert.ok(body.grounded)
-    close(body.height, height)
-  }
+  assert.ok(stairsRun.position.z > 9)
+  const { body, position, move } = setup(yard.gate, 21)
+  move(1.2, { forward: -1 })
+  move(0.2)
+  assert.ok(position.z > 27 && position.z < 28)
+  move(0.81, { right: -1 })
+  move(0.2)
+  move(0.6, { forward: -1 })
+  assert.ok(body.grounded && Math.abs(position.x) < 0.1 && position.z > 30)
 })
-
+test('the lower storage bay has a solid ceiling', () => {
+  const { body, skill, move } = setup(17.7, 2)
+  trigger(skill, 1)
+  const output = move(castTimes.lift)
+  assert.ok(output.eyeHeight < 3.9 && body.height > 0)
+  move(1)
+  close(body.height, 0)
+})
 test('a brief grace period after leaving a ledge allows one takeoff', () => {
   const { body, move } = setup(0, 7.2)
   body.floor = body.height = 1.14
@@ -247,18 +252,23 @@ test('a brief grace period after leaving a ledge allows one takeoff', () => {
 })
 
 test('a dash stops at walls, uses its exact travel budget in the open and can overlap lift', () => {
-  const open = setup()
+  const open = setup(0, 0)
   prime(open.skill)
   trigger(open.skill, 2, 1, 0)
   open.move(0.28)
   open.move(0.22)
   close(open.position.x, dashDistance)
+  const byCrates = setup(0, 12)
+  prime(byCrates.skill)
+  trigger(byCrates.skill, 2, 1, 0)
+  assert.ok(byCrates.move(0.46).dashStopped)
+  close(byCrates.position.x, 8.25 - 1.61 / 2 - 0.29)
   const blocked = setup()
   prime(blocked.skill)
   trigger(blocked.skill, 2, 0, -1)
   blocked.move(0.46)
   close(blocked.position.z, 9.37)
-  const both = setup()
+  const both = setup(0, 0)
   prime(both.skill)
   trigger(both.skill, 1)
   trigger(both.skill, 2, 1, 0)
@@ -336,7 +346,7 @@ test('opposite strafe reverses in flight and rotating without input retains worl
 test('tucking lifts the feet onto a real crate, with no change to the airborne eye or horizontal speed', () => {
   for (const fps of [20, 30, 60, 144, 240]) {
     for (const ducking of [true, false]) {
-      const { body, position, move } = setup(8.25, 14.15)
+      const { body, position, move } = setup(8.25, 9.51)
       body.vz = 5.4
       requestJump(body)
       const hold = (seconds, input) => {
@@ -359,7 +369,7 @@ test('tucking lifts the feet onto a real crate, with no change to the airborne e
       close(body.height, ducking ? 1.56 : 0)
       close(grounded.eyeHeight, ducking ? 1.56 + 1.08 : 1.66)
       if (ducking) {
-        assert.ok(Math.abs(position.z - 16.91) < 0.5)
+        assert.ok(Math.abs(position.z - 12.27) < 0.5)
         close(move(0.2).eyeHeight, 1.56 + 1.66)
       }
     }
@@ -367,7 +377,7 @@ test('tucking lifts the feet onto a real crate, with no change to the airborne e
 })
 
 test('extending on a ledge cannot clip into the crate or pump the player upwards', () => {
-  const { body, move } = setup(8.25, 14.15)
+  const { body, move } = setup(8.25, 9.51)
   body.vz = 5.4
   requestJump(body)
   move(0.12, { forward: -1 })
@@ -419,7 +429,7 @@ test('both skill orders can clear the spawn desk without exceeding the horizonta
 test('late lift and full-height obstructions never bank dash distance', () => {
   for (const [z, delay, end] of [
     [10.34, 0.101, 9.37],
-    [-5, 0, -6.21],
+    [-9, 0, -10.36],
   ]) {
     const { body, skill, position, move } = setup(3, z)
     prime(skill)

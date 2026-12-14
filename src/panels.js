@@ -1,3 +1,4 @@
+import { consoleFace } from './layout.js'
 import * as T from 'three'
 import { limits, second, formatTime, goals, percent } from './training.js'
 
@@ -41,9 +42,9 @@ function label(g, text, x, y, size, color, width, align = 'center') {
 
 function base({ g, width: w, height: h }) {
   const glass = g.createLinearGradient(0, 0, 0, h)
-  glass.addColorStop(0, '#30445e')
-  glass.addColorStop(0.5, '#405672')
-  glass.addColorStop(1, '#20384b')
+  glass.addColorStop(0, '#49516a')
+  glass.addColorStop(0.5, '#5c6680')
+  glass.addColorStop(1, '#424962')
   g.fillStyle = glass
   g.fillRect(0, 0, w, h)
   g.fillStyle = '#c9e3ff0c'
@@ -161,7 +162,8 @@ export function createPanels(scene, y, z, boardScale = 1) {
     return { map, mesh, g: canvas.getContext('2d'), width, height }
   }
   const board = display(0, y, z, 5.06 * boardScale, 1.28 * boardScale, 0, 1280, 324)
-  const desk = display(0.046, 0.588, 8.028, 1.88, 0.736, -0.218, 1024, 400)
+  const { x, y: cy, z: cz, width, height, pitch } = consoleFace
+  const desk = display(x, cy, cz, width, height, pitch, 1024, 400)
   desk.mesh.userData.rangeConsole = true
   let lastBoard = ''
   let lastDesk = ''

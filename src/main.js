@@ -1,3 +1,4 @@
+import { startView } from './layout.js'
 import { showCatalog } from './catalog.js'
 import {
   createTrack,
@@ -130,7 +131,7 @@ async function boot() {
     lastUnlock = -Infinity,
     lockReason = '',
     lastWheel = -Infinity
-  let surface = surfaceAt(0, 10.34)
+  let surface = surfaceAt(0, startView.z)
   const motion = {
     moving: 0,
     sprint: 0,
@@ -165,7 +166,7 @@ async function boot() {
     panel = '',
     s = session(freeMode(), settings.level)
   let yaw = 0,
-    pitch = 0,
+    pitch = startView.pitch,
     lastPlay = performance.now(),
     step = 0,
     clock = 0,
@@ -260,12 +261,13 @@ async function boot() {
     clouds.release()
     skillsNow.guiding = skillsNow.drift = false
     motion.sprint = motion.wind = 0
-    step = yaw = pitch = 0
+    step = yaw = 0
+    pitch = hud.imported.map ? 0 : startView.pitch
     aim = false
     $('aim').classList.remove('active')
-    surface = surfaceAt(0, 10.34)
-    camera.position.set(0, 1.66, hud.imported.map ? 12 : 10.34)
-    camera.rotation.set(0, 0, 0, 'YXZ')
+    surface = surfaceAt(0, startView.z)
+    camera.position.set(0, 1.66, hud.imported.map ? 12 : startView.z)
+    camera.rotation.set(pitch, 0, 0, 'YXZ')
     Object.assign(motion, {
       moving: 0,
       stride: 0,

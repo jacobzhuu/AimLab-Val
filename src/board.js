@@ -1,13 +1,12 @@
 import * as T from 'three'
-import { platforms, yard } from './layout.js'
+import { crates, dial as location, yard } from './layout.js'
 
 const width = 1024,
   height = 768,
   radius = 294
-const faceWidth = 3.66,
+const faceWidth = location.width,
   faceHeight = (faceWidth * height) / width
-const z = 26.45,
-  y = 1.65
+const { z, y } = location
 const maxMarks = 20
 const cyan = '#7af3df',
   cream = '#fff0cd',
@@ -42,41 +41,20 @@ function dial() {
   canvas.width = width
   canvas.height = height
   const g = canvas.getContext('2d')
-  const panel = g.createLinearGradient(0, 0, 0, height)
-  panel.addColorStop(0, '#244254')
-  panel.addColorStop(1, '#0d2431')
-  g.fillStyle = panel
+  g.fillStyle = '#4d4240'
   g.fillRect(0, 0, width, height)
-  g.strokeStyle = '#80b0ae'
-  g.lineWidth = 4
-  g.strokeRect(7, 7, width - 14, height - 14)
-  for (const x of [20, 819]) {
-    for (const r of [170, 406]) {
-      g.fillStyle = '#091e2b99'
-      g.fillRect(x, r, 185, 193)
-      g.fillStyle = '#83dbc655'
-      g.fillRect(x, r, 185, 3)
-    }
-  }
-  label(g, '庭院环靶', width / 2, 43, 47, cream, 260)
-  label(g, '最近 20 次落点', 194, 704, 39, cyan, 326)
-  label(g, '靠近按 F 清空', 832, 704, 39, cyan, 326)
+  g.fillStyle = '#534742'
+  g.fillRect(12, 12, width - 24, height - 24)
   g.translate(width / 2, height / 2)
-  for (let i = 0; i < 60; i++) {
-    g.fillStyle = i % 5 ? '#507279' : cyan
-    g.fillRect(-2, radius + 5, 4, i % 5 ? 7 : 14)
-    g.rotate(tau / 60)
-  }
-  for (let ring = 10; ring >= 1; ring--) {
-    const fill = ring > 6 ? '#19586a' : ring > 3 ? cream : ring === 1 ? '#ffc151' : '#f78248'
-    circle(g, 0, 0, (ring * radius) / 10, fill, ring > 6 ? '#9bc8be' : '#6e513c', ring === 10 ? 5 : 2)
-  }
-  for (const sign of [-1, 1]) {
-    for (const points of [2, 5, 8]) {
-      label(g, points, (sign * radius * (10.5 - points)) / 10, 1, 25, points === 2 ? cream : '#44372c', 25)
+  circle(g, 0, 0, radius + 83, '#90796d', '#302625', 8)
+  circle(g, 0, 0, radius + 32, '#927b6c', '#c87648', 12)
+  for (const ring of [2, 4.6, 7.4]) circle(g, 0, 0, (radius * ring) / 10, null, '#c77f53', 12)
+  for (const s of [-1, 1])
+    for (const t of [-1, 1]) {
+      g.fillStyle = '#3d3330'
+      g.fillRect(418 * s - 76, 303 * t - 69, 152, 138)
+      circle(g, 418 * s, 303 * t, 12, '#b4a698')
     }
-  }
-  circle(g, 0, 0, 5, '#803d2c')
   return canvas
 }
 
@@ -134,15 +112,7 @@ export function createBoard(hall) {
     for (const p of marks) {
       variance += ((p.x - mx) ** 2 + (p.y - my) ** 2) / marks.length
       const last = p === marks.at(-1)
-      circle(
-        g,
-        p.x + width / 2,
-        p.y + height / 2,
-        last ? 10 : 7,
-        last ? '#ff496f' : '#10192b',
-        '#ffffff',
-        3,
-      )
+      circle(g, p.x + width / 2, p.y + height / 2, last ? 10 : 7, last ? '#ff496f' : '#10192b', '#ffffff', 3)
     }
     // RMS separation from the group's centre, expressed as a percentage of dial radius.
     const spread = Math.round((100 * Math.sqrt(variance)) / radius)
@@ -152,11 +122,13 @@ export function createBoard(hall) {
       label(g, title, x, top + 41, 40, '#a6cccd', 164)
       label(g, value, x, top + 127, 106, color, 168)
     }
-    cell(112, 170, '本次', points || '—', coral)
-    cell(112, 406, '总分', total, cream)
-    cell(912, 170, '均分', count ? mean.toFixed(1) : '—', cyan)
-    cell(912, 406, '散布', marks.length > 1 ? spread + '%' : '—', cyan)
-    label(g, count + ' 次', 512, 723, 38, cream, 244)
+    if (count) {
+      cell(112, 170, '本次', points || '—', coral)
+      cell(112, 406, '总分', total, cream)
+      cell(912, 170, '均分', count ? mean.toFixed(1) : '—', cyan)
+      cell(912, 406, '散布', marks.length > 1 ? spread + '%' : '—', cyan)
+      label(g, count + ' 次', 512, 723, 38, cream, 244)
+    }
     map.needsUpdate = true
     return { points, total, count, mean, spread }
   }
@@ -167,17 +139,22 @@ export function createBoard(hall) {
     block = new T.Vector3()
   const ndc = new T.Vector2(),
     local = new T.Matrix4()
-  const blockers = platforms.map(
-    ([x, pz, w, d, h]) =>
-      new T.Box3(new T.Vector3(x - w / 2, 0, pz - d / 2), new T.Vector3(x + w / 2, h, pz + d / 2)),
-  )
+  const blockers = crates
+    .filter(([, pz]) => pz > yard.wall)
+    .map(
+      ([x, pz, w, h]) =>
+        new T.Box3(
+          new T.Vector3(x - w / 2, 0, pz - w * 0.42 - 0.11),
+          new T.Vector3(x + w / 2, h, pz + w * 0.42 + 0.11),
+        ),
+    )
   function inYard(camera) {
     if (!hall.visible) return false
     hall.updateWorldMatrix(true, false)
     camera.updateWorldMatrix(true, false)
     local.copy(hall.matrixWorld).invert()
     origin.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(local)
-    return origin.z > yard.wall && origin.z < z && Math.abs(origin.x) <= yard.half
+    return origin.z > yard.quay && origin.z < z && Math.abs(origin.x) <= yard.half
   }
   function near(camera) {
     return inYard(camera) && Math.hypot(origin.x, origin.y - y, origin.z - z) <= 4.5

@@ -1,3 +1,4 @@
+import { startView } from './layout.js'
 import { createSurfacePrint } from './surfacePrint.js'
 import { renderCatalog } from './catalogArt.js'
 import * as T from 'three'
@@ -27,11 +28,12 @@ export function createScene(canvas) {
     renderer.shadowMap.needsUpdate = true
   })
   const scene = new T.Scene()
-  scene.background = new T.Color(0xa7d9fa)
-  scene.fog = new T.FogExp2(0xe6b398, 0.006)
+  scene.background = new T.Color(0xb4ccf4)
+  scene.fog = new T.FogExp2(0xb5c8e3, 0.003)
   const camera = new T.PerspectiveCamera(70, 1, 0.04, 410)
-  camera.position.set(0, 1.66, 10.34)
+  camera.position.set(0, 1.66, startView.z)
   camera.rotation.order = 'YXZ'
+  camera.rotation.x = startView.pitch
   const sun = new T.DirectionalLight(0xffebd0, 1.16)
   sun.position.set(-17, 39, 22)
   sun.target.position.set(0, 0, 11)
@@ -47,8 +49,8 @@ export function createScene(canvas) {
   scene.add(hall)
   hall.rotation.y = hallYaw
   hall.position.set(hallX, 0, hallZ)
-  const ambient = new T.PointLight(0xffdfb6, 64, 18, 1.48)
-  ambient.position.set(-1.5, 4.8, -0.79)
+  const ambient = new T.PointLight(0xffdfb6, 68, 24, 1.48)
+  ambient.position.set(0, 4.6, -5.4)
   const cyan = new T.PointLight(0xc0f5ff, 2.7, 3, 1.7)
   cyan.position.set(0, 1.5, 9.23)
   hall.add(ambient, cyan)
