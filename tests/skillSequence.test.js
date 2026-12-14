@@ -37,7 +37,7 @@ function fixture() {
           body,
           camera.position,
           state,
-          { right: 0, forward: 0, yaw: 0, maxSpeed: 5.4, roam: true, obstacles: [] },
+          { right: 0, forward: 0, yaw: 0, maxSpeed: 5.4, obstacles: [] },
           h,
         )
         if (step.dashStopped) m.dashStopped = true

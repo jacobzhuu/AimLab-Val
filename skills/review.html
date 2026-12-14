@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>动作回放 · RANGE 18</title>
+<title>动作回放 · RANGE 19</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--mint:#80efd7;--fg:#edf6fa;--muted:#a8bcc9;--line:#304658}
@@ -31,7 +31,7 @@ footer a{padding:0 7px;border:none;background:none}footer a:hover,.source a:hove
 @media(max-width:560px){.strip input{order:-1;flex-basis:100%}.strip button,.strip select{padding:6px 9px}.strip{gap:6px}article{padding:14px}main{gap:15px}nav{gap:6px}nav button{font-size:13px;padding:6px 8px}}
 </style>
 </head><body>
-<header><div><small>RANGE 18　 /　 60 FPS</small><h1>动作回放</h1></div><nav id="tabs" aria-label="动作片段"></nav></header>
+<header><div><small>RANGE 19　 /　 60 FPS</small><h1>动作回放</h1></div><nav id="tabs" aria-label="动作片段"></nav></header>
 <main><section>
 <video id="clip" playsinline preload="auto" tabindex="0" aria-label="项目技能预览，点击播放或暂停" src="data:video/mp4;base64,__VIDEO__"></video>
 <div class="strip"><button id="play">播放</button><button id="prev" aria-label="上一帧">− 1</button><button id="next" aria-label="下一帧">+ 1</button><input id="scrub" type="range" min="0" step="1" aria-label="预览帧"><output id="count"></output><select id="speed" aria-label="播放速度"><option value=".25">0.25 ×</option><option value=".5">0.5 ×</option><option selected value="1">1 ×</option></select></div>
@@ -105,6 +105,6 @@ document.addEventListener('keydown',e=>{
 })
 clip.onloadedmetadata=()=>seek(frame)
 clip.onended=()=>seek(cuts[selected].end)
-show(2)
+show(7)
 </script>
 </body></html>

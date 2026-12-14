@@ -2,7 +2,7 @@
 // Run: node skills/audio.mjs /path/to/skills.f32
 import { writeFileSync } from 'node:fs'
 import { renderSkillCue, renderGlide } from '../src/sound.js'
-import { events, total } from './plan.js'
+import { events, total, directions, flank } from './plan.js'
 
 const rate = 32000
 const output = new Float32Array(Math.round((total * rate) / 60) * 2)
@@ -58,8 +58,12 @@ for (const [frame, name, pan] of [
   [1929, 'land'],
   [2079, 'land'],
   [2172, 'land'],
+  ...directions.map(({ dash, x }) => [dash + 14, 'windStop', x * 0.4]),
+  [flank + 36, 'start'],
 ])
   mix(frame, renderSkillCue(name), pan)
+for (const step of [103, 125, 146, 167, 188, 209, 230, 263, 284, 305, 326, 347])
+  mix(flank + step, renderSkillCue('step', { surface: step > 275 ? 'stone' : 'tile' }), 0, 0.45)
 mix(313, renderGlide((369 - 313) / 60))
 let peak = 0
 for (const value of output) peak = Math.max(peak, Math.abs(value))

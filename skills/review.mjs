@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { sections, total } from './plan.js'
+import { sections, total, directions, flank } from './plan.js'
 
 const base = 'https://cmsassets.rgpub.io/sanity/files/dsfx7636/game_data/'
 const refs = [
@@ -55,12 +55,14 @@ const cuts = [
     [[1230,'准备'], [1308,'先按 E'], [1311,'补按 Q'], [1329,'越过台面'], [1386,'落地'], [1395,'准备'], [1473,'先按 Q'], [1476,'补按 E'], [1492,'越过台面'], [1548,'落地']],
   ],
   [
-    1653,
+    1580,
     [3],
     '比较单发与齐发。第二次单发击破后恢复五枚，随后一次全部释放，动作结束才开始切回原装备。',
     [
       [1581, '唤出'],
-      [1613, '交叉'],
+      [1594, '右手托起'],
+      [1613, '左手横扫'],
+      [1635, '双臂交叠'],
       [1653, '就绪'],
       [1669, '单发'],
       [1696, '击破'],
@@ -81,6 +83,18 @@ const cuts = [
     [],
     '同一个 1.56 米高箱，两次的起点、起跳速度和方向相同。比较两次最高点，视点同高，第二次收腿使脚底提高 0.58 米。',
     [[2038,'普通跳'], [2058,'最高点'], [2079,'落回地面'], [2143,'再次起跳'], [2152,'空中按蹲'], [2163,'抬腿最高点'], [2172,'落在箱顶'], [2200,'站起']],
+  ],
+  [
+    directions[0].dash - 6,
+    [2],
+    '按顺时针顺序展示八个方向。点击方向查看位移中段，左右键逐帧看手腕和指尖。官方短片展示前冲和侧移，其余角度由项目手势连续过渡。',
+    directions.map(({ dash, label }) => [dash + 6, label]),
+  ],
+  [
+    flank + 6,
+    [],
+    '命中控制台的开始区域后，100 靶计时开始。沿右侧通道绕过护栏，转头观察场内目标。回放使用固定输入，画面左上角为回放说明。',
+    [[flank + 36, '命中开始'], [flank + 80, '向右'], [flank + 240, '前进'], [flank + 300, '越过前线'], [flank + 420, '看向靶区']],
   ],
 ].map(([focus, ref, desc, stops], i) => ({
   focus,

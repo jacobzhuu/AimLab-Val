@@ -17,7 +17,7 @@ function setup(x = 0, z = 13) {
       body,
       position,
       skill,
-      { right: 0, forward: 0, yaw: 0, maxSpeed: 5.4, roam: true, obstacles: [], ...input },
+      { right: 0, forward: 0, yaw: 0, maxSpeed: 5.4, ...input },
       dt,
     )
     recover(skill, dt)
@@ -30,6 +30,52 @@ function prime(skill) {
   assert.equal(trigger(skill, 2), 'prime')
   recover(skill, castTimes.prime)
 }
+
+test('both side aisles are reachable from the desk on foot, with a two-way dash into the target area', () => {
+  for (const side of [-1, 1]) {
+    const { body, move, position, skill } = setup(0, 10.34)
+    const obstacles = [[0, -3.9]]
+    const leg = (duration, right, forward) => {
+      move(duration, { right, forward, obstacles })
+      move(0.15, { obstacles })
+      assert.ok(body.grounded)
+      close(body.height, 0)
+    }
+    leg(2.5, side, 0)
+    assert.ok(position.x * side > 13)
+    const aisle = position.x
+    leg(2, 0, 1)
+    assert.ok(position.z < 0)
+    close(position.x, aisle)
+    leg(2, 0, -1)
+    close(position.z, 10.34)
+    for (const dz of [-1, 1]) {
+      prime(skill)
+      trigger(skill, 2, 0, dz)
+      assert.equal(move(castTimes.dash, { obstacles }).dashStopped, false)
+      close(position.z, 10.34 - (dz === -1 ? dashDistance : 0))
+    }
+    leg(2.5, -side, 0)
+    close(position.x, 0)
+    close(position.z, 10.34)
+  }
+})
+
+test('only custom maps keep the fallback rectangle, including jumping and dashing', () => {
+  const { body, move, position, skill } = setup(0, 10.34)
+  const map = { customMap: true }
+  requestJump(body)
+  move(0.8, { ...map, forward: 1 })
+  close(position.z, 9.79)
+  prime(skill)
+  trigger(skill, 2, 1, 0)
+  assert.ok(move(castTimes.dash, map).dashStopped)
+  close(position.x, 9.85)
+  move(2, { ...map, forward: -1 })
+  close(position.z, 16.1)
+  move(4, { ...map, right: -1 })
+  close(position.x, -9.85)
+})
 
 test('ground acceleration and braking have no diagonal or world-axis bias', () => {
   for (const keys of [run, { right: 1, forward: 1 }, { ...forward, yaw: 0.73 }]) {

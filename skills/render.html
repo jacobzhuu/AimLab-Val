@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
-  <title>RANGE 18 · 动作预览</title>
+  <title>RANGE 19 · 动作预览</title>
   <style>
     body {
       margin: 0;
@@ -35,15 +35,18 @@
     import { MathUtils } from 'three'
     import { createScene } from '../src/scene.js'
     import { createField } from '../src/field.js'
-    import { defaults, session, devices, registerHit } from '../src/training.js'
+    import { defaults, session, devices, registerHit, spendRound, advance } from '../src/training.js'
     import { skillState, expend, speed, dashReady } from '../src/controller.js'
     import { resetCasting } from '../src/actionTrack.js'
     import { projectEquip } from '../src/equipMotion.js'
     import { createClouds } from '../src/wind.js'
     import { locomotion, movePlayer, requestJump } from '../src/locomotion.js'
     import { beginSkill, advanceSkills, startVolley } from '../src/skillSequence.js'
-    import { sections, total, events } from './plan.js'
+    import { sections, total, events, directions, flank } from './plan.js'
     const selected = new Set([
+      ...directions.flatMap(({ dash }) => [dash + 3, dash + 6, dash + 9, dash + 11]),
+      ...[7, 36, 75, 132, 233, 269, 355, 425, 460].map((n) => flank + n),
+      ...[6, 13, 18, 25, 30, 34, 39, 45, 53, 57, 62].map((n) => 1581 + n),
       451, 459, 493, 510, 516, 635, 780, 901, 959, 960, 977, 1009, 1060, 1107, 1158, 1239, 1404,
       1082, 1086, 1093, 1310, 1321, 1329, 1340, 1368, 1477, 1492, 1742, 1746, 1754, 1863, 1891, 1902, 1909, 1920, 1948, 2020, 2058, 2083, 2152, 2163, 2172, 2179, 2196,
       10, 29, 33, 34, 39, 45, 52, 56, 63, 70, 74, 80, 85, 95, 117, 148, 164, 191, 218, 227, 266, 283, 286,
@@ -66,7 +69,8 @@
       view.resize(1)
       view.renderer.setPixelRatio(1)
       const field = createField(scene, camera, view.worldMesh)
-      const s = session('free')
+      const settings = { ...defaults, challenge: 'century' }
+      let s = session('free'), direction
       s.slot = 2
       let frame = 0,
         act = 0,
@@ -103,6 +107,10 @@
         body = locomotion()
         clouds.clear()
         field.reset('free', { count: 5 })
+        if (act === 7) {
+          field.reset('century')
+          field.expire()
+        }
         view.renderer.shadowMap.needsUpdate = true
         camera.position.set(
           ...[
@@ -113,6 +121,8 @@
             [0, 1.66, 10.75],
             [5.5, 1.66, 14.4],
             [8.25, 1.66, 14.15 - (5.4 * 20 / 60 - 5.4 ** 2 / 102)],
+            [0, 1.66, direction?.z < 0 ? -4.8 : 6.55],
+            [0, 1.66, 10.34],
           ][act],
         )
         remaining = 0
@@ -128,6 +138,8 @@
           0.106 * (1 - ease(frame, 1671, 1694)) - 0.182 * ease(frame, 1703, 1737),
           Math.PI * MathUtils.clamp((frame - 1888) / 30, 0, 1),
           Math.PI + 1.92 * ease(elapsed, 68, 106),
+          0,
+          -0.0196 * (1 - ease(frame - flank, 42, 72)) + 1.32 * ease(frame - flank, 364, 420),
         ][act]
         pitch = [
           0.095 - 0.193 * ease(frame, 37, 64),
@@ -137,12 +149,28 @@
           -0.003,
           -0.06 - 0.15 * ease(frame, 1886, 1906) + 0.15 * ease(frame, 1918, 1944),
           -0.21 - 0.55 * ease(elapsed, 38, 67) + 0.59 * ease(elapsed, 76, 106),
+          -0.04,
+          -0.368 + 0.308 * ease(frame - flank, 42, 72) + 0.06 * ease(frame - flank, 364, 420),
         ][act]
         camera.rotation.set(pitch, yaw, 0, 'YXZ')
         camera.updateMatrixWorld()
         view.project(m)
       }
       function event([, name, r = 0, f = 0, all = false]) {
+        if (name === 'pulse') {
+          if (!spendRound(s, settings.unlimited)) throw Error('未击发')
+          view.prop.fire()
+          m.recoil = 1
+          m.shotAge = 0
+          const hit = field.cast()
+          if (hit || field.deskCommand() !== 'start') throw Error('控制台未命中')
+          s = session(settings.challenge)
+          field.reset(s.mode)
+          field.cast()
+          field.miss()
+          cue('start')
+          return
+        }
         if (name === 'jump') return requestJump(body)
         if (name === 'blade') {
           startVolley(skill, m, all)
@@ -166,21 +194,28 @@
         const hold = frame < 62
         const dash = skill.dash > 0
         const elapsed = frame >= 2103 ? frame - 2103 : frame - 1998
-        const forward = Number((act === 5 && frame > 1876 && frame <= 1928) || (act === 6 && elapsed > 20 && elapsed <= 60))
+        const route = frame - flank
+        if (act === 8) {
+          advance(s, dt)
+          m.shotAge += dt
+          m.recoil = Math.max(0, (m.recoil ?? 0) - dt * 8)
+          if (route === 420 && (s.mode !== 'century' || camera.position.x < 13 || camera.position.z > 0))
+            throw Error('侧面路线受阻')
+        }
+        const forward = Number((route > 240 && route <= 360) || (act === 5 && frame > 1876 && frame <= 1928) || (act === 6 && elapsed > 20 && elapsed <= 60))
         const ducking = frame >= 2152 && frame < 2187
         const result = movePlayer(
           body,
           camera.position,
           skill,
           {
-            right: 0,
+            right: Number(route > 80 && route <= 230),
             forward,
             yaw,
             maxSpeed: speed(s.slot, false, ducking),
             airSpeed: speed(s.slot),
             ducking,
             glide: frame >= 307 && frame < 369,
-            roam: true,
             obstacles: field.obstacles(),
           },
           dt,
@@ -243,7 +278,11 @@
         c.fillText(name, 70 + w, 62)
         c.font = '15px "PingFang SC",sans-serif'
         c.fillStyle = '#deecf1'
-        const caption = act === 6 ? (frame < 2103 ? '普通跳' : '空中收腿') + '     脚底 ' + body.height.toFixed(2) + ' m     视点 ' + camera.position.y.toFixed(2) + ' m'
+        const caption = act === 7
+          ? direction.keys + '  +  E　　 ' + direction.label + '方　' + (frame < direction.dash ? '准备' : '冲刺')
+          : act === 8 && frame >= flank + 36
+            ? frame < flank + 240 ? '100 靶已开始　向右移动' : frame < flank + 365 ? '绕过护栏　进入侧面通道' : '转向训练区　计时继续'
+          : act === 6 ? (frame < 2103 ? '普通跳' : '空中收腿') + '     脚底 ' + body.height.toFixed(2) + ' m     视点 ' + camera.position.y.toFixed(2) + ' m'
           : act === 2 || act === 3 ? windCaption(sub) : sub
         c.fillText(caption, 52, 90)
         c.fillStyle = '#63f7d1'
@@ -259,7 +298,7 @@
         c.fillStyle = '#f2fbff'
         c.shadowColor = '#0d1e30'
         c.shadowBlur = 4
-        c.fillText('RANGE   18      /      0' + (act + 1) + '   OF   0' + sections.length, 1245, 55)
+        c.fillText('RANGE   19      /      0' + (act + 1) + '   OF   0' + sections.length, 1245, 55)
         c.textAlign = 'left'
         c.shadowBlur = 0
         for (const [i, [a]] of sections.entries()) {
@@ -271,7 +310,7 @@
           c.fillStyle = '#70efdc'
           c.fillRect(x, 1454, w * MathUtils.clamp((frame - a) / (b - a), 0, 1), 4)
         }
-        const edge = Math.min(Math.abs(frame - 1389), Math.abs(frame - 2103), (sections[act + 1]?.[0] ?? total) - frame, frame - start)
+        const edge = Math.min(direction ? Math.min(frame - direction.start, direction.start + 108 - frame) : Infinity, Math.abs(frame - 1389), Math.abs(frame - 2103), (sections[act + 1]?.[0] ?? total) - frame, frame - start)
         if (edge < 5) {
           c.fillStyle = 'rgba(8,20,29,' + (1 - edge / 5) + ')'
           c.fillRect(0, 0, 1280, 720)
@@ -279,7 +318,8 @@
       }
       for (frame = 0; frame < total; frame++) {
         if (frame === sections[act + 1]?.[0]) act++
-        if (frame === sections[act][0] || frame === 1389 || frame === 2103) cut()
+        direction = act === 7 ? directions.findLast((d) => d.start <= frame) : null
+        if (frame === sections[act][0] || frame === direction?.start || frame === 1389 || frame === 2103) cut()
         look()
         step()
         look()
@@ -291,7 +331,7 @@
           view.prop.update(dt, frame / 60, m)
           continue
         }
-        view.refresh(s, defaults, 'playing')
+        view.refresh(s, settings, 'playing')
         view.render(dt, frame / 60, m)
         c.drawImage(source, 0, 0, 1280, 720)
         label()

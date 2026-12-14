@@ -175,7 +175,7 @@ test('movement error follows actual speed rather than otherwise unsettled hand o
     p = { x: 0, z: 12 }
   const run = speed(1)
   const sample = (dt, right) => {
-    h.velocity = movePlayer(b, p, skill, { right, forward: 0, yaw: 0, maxSpeed: run, roam: false }, dt).speed
+    h.velocity = movePlayer(b, p, skill, { right, forward: 0, yaw: 0, maxSpeed: run }, dt).speed
     return dispersion(h, { ...pose, moving: 1, airborne: 1 }, true, run, true)
   }
   assert.ok(sample(0.15, 1).movement > 0)

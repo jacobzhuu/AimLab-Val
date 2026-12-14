@@ -54,8 +54,7 @@ export function createScene(canvas) {
   hall.add(ambient, cyan)
   const arena = createArena(hall)
   let customMap,
-    customProp = {},
-    hover = ''
+    customProp = {}
   function replace(role, model) {
     if (role === 'map') {
       if (customMap) disposeLocalModel(customMap)
@@ -63,19 +62,14 @@ export function createScene(canvas) {
       hall.visible = !model
       if (model) scene.add(model)
       renderer.shadowMap.needsUpdate = true
-      hover = ''
       return
     }
     prop.setCustom(model, role)
     if (customProp[role]) disposeLocalModel(customProp[role])
     customProp[role] = model
   }
-  function target(point) {
-    hover = customMap ? '' : arena.interact(camera, point)
-    return hover
-  }
   function refresh(s, settings, phase) {
-    if (hall.visible) arena.refresh(s, settings, phase, hover)
+    if (hall.visible) arena.refresh(s, settings, phase)
   }
   const hands = new T.Scene()
   const gust = createGust(hands)
@@ -129,7 +123,7 @@ export function createScene(canvas) {
       prop.update(dt, time, motion, handFovScale)
       prints.update(motion)
     }
-    handed.position.y = -0.19 * (motion.desk || 0) - 0.79 * exit
+    handed.position.y = -0.79 * exit
     handed.rotation.x = -0.41 * exit
     gust.update(time, motion)
     renderer.clear()
@@ -218,7 +212,6 @@ export function createScene(canvas) {
     prop,
     resize,
     replace,
-    target,
     refresh,
     preview,
     artReady: prints.ready,

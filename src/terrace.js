@@ -15,7 +15,14 @@ export function createStair({ box, rail, iron, shadow, pylon, plank }) {
   const flat = (a.start + a.landing) / 2
   const span = a.end - a.start,
     width = a.split - a.back
-  box(flat, half / 2, a.split, a.start - a.landing, half, width * 2, 0xbe916a, null, 0.42)
+  box(flat, half / 2, a.split, a.start - a.landing, half, width * 2, 0xc6a583, null, 0.42)
+  box(flat, half * 0.5, a.front + 0.015, a.start - a.landing - 0.18, half - 0.11, 0.04, 0xd2b699, null, 0.48)
+  for (let j = 0; j < a.steps; j++) {
+    const x = a.start + ((j + 0.5) * span) / a.steps
+    const h = half * (1 - (j + 0.5) / a.steps)
+    box(x, h / 2 - 0.038, a.front - 0.081, span / a.steps, h, 0.146, 0xb69776, null, 0.42)
+  }
+  iron([a.start, half, a.front], [a.end, 0, a.front], 0.137, 0xd6ba95)
   box(flat, half - 0.04, a.split, a.start - a.landing + 0.09, 0.08, width * 2 + 0.1, wood)
   for (const z of [a.front, a.back]) rail([a.landing, half, z], [a.start, half, z])
   rail([a.landing, half, a.front], [a.landing, half, a.back])
@@ -37,7 +44,7 @@ export function createStair({ box, rail, iron, shadow, pylon, plank }) {
       if (turn < 0 || side > 0) rail([a.start, half, edge], [a.end, half - turn * half, edge])
     }
   }
-  // The little gallery doubles as a roof above the approach to the lower steps.
+  // The gallery doubles as a roof above the approach to the lower steps.
   const cx = (a.end + a.wall) / 2,
     cz = (a.back + a.balcony) / 2
   const w = a.wall - a.end,
@@ -53,7 +60,7 @@ export function createStair({ box, rail, iron, shadow, pylon, plank }) {
     iron([15.22, 3, z], [16.31, a.height - 0.28, z], 0.18, chestnut)
     box(cx, a.height - 0.38, z, w, 0.24, 0.2, steel)
   }
-  rail([a.end, a.height, a.split], [a.end, a.height, a.balcony])
+  createGallery({ box, iron })
   rail([a.end, a.height, a.balcony], [a.wall, a.height, a.balcony])
   rail([a.end, a.height, a.back], [a.wall, a.height, a.back])
   box(a.end + 0.08, 1.51, a.split - width * 0.46, 0.1, 3.02, width, 0xac7952, null, 0.44)
@@ -64,6 +71,50 @@ export function createStair({ box, rail, iron, shadow, pylon, plank }) {
     const z = -1.48 + i * 0.49
     for (const side of [-1, 1])
       iron([16.23, 0.018, z], [16.23 + side * 0.43, 0.018, z + 0.22], 0.045, ochre)
+  }
+}
+
+// A plastered loft above the storage bays, carried by the same uprights as
+// the walkable deck. The rear stair entrance and the windows are open.
+function createGallery({ box, iron }) {
+  const x = a.end
+  const z = (a.split + a.balcony) / 2
+  const span = a.balcony - a.split
+  const plaster = 0xc6b095,
+    edge = 0x938172,
+    frame = 0x584938
+  const sill = a.height + 1.05
+  const head = sill + 1.31
+  box(x, a.height + 0.49, z, 0.17, 1.12, span, plaster, null, 0.25)
+  box(x, head + 0.51, z, 0.17, 1.02, span, plaster, null, 0.23)
+  box(x - 0.1, a.height - 0.24, z, 0.25, 0.43, span, edge)
+  box(x - 0.15, a.height - 0.01, z, 0.21, 0.08, span, 0xc2ad99)
+  box(x - 0.12, a.height - 0.5, z, 0.27, 0.1, span, 0x53483e)
+  box(x - 0.1, head + 0.86, z, 0.23, 0.31, span, 0x827160)
+  const pane = 0.71,
+    half = 2 * pane
+  for (const side of [-1, 1]) {
+    const center = z + side * 2.16
+    for (const sign of [-1, 1]) {
+      const gap = (side === sign ? span / 2 - 2.16 : 2.16) - half
+      box(x, (sill + head) / 2, center + sign * (half + gap / 2), 0.17, head - sill, gap, plaster)
+      box(x - 0.083, sign > 0 ? head : sill, center, 0.17, 0.11, 2 * half + 0.14, frame)
+    }
+    for (let i = -2; i <= 2; i++) {
+      const strip = center + i * pane
+      box(x - 0.056, (sill + head) / 2, strip, 0.129, 1.32, Math.abs(i) === 2 ? 0.118 : 0.062, frame)
+      if (i < 2) box(x - 0.026, sill + 0.69, strip + pane / 2, 0.07, 0.045, pane, 0x51443b)
+    }
+  }
+  for (const edgeZ of [a.split, a.balcony]) {
+    box(x - 0.06, a.height + 1.52, edgeZ, 0.22, 3.95, 0.145, 0x907356)
+    box(x - 0.08, a.height + 3.59, edgeZ, 0.27, 0.28, 0.44, 0x625143)
+  }
+  // Keep the concrete footings and diagonal braces on the existing posts.
+  for (const p of [-1.83, 1.29, 4.91]) {
+    box(15.22, 0.33, p, 0.45, 0.66, 0.45, 0x57483d, null, 0.37)
+    iron([15.22, 3, p], [15.22, a.height - 0.45, p - 0.81], 0.15, frame)
+    box(15.22, 3.77, p, 0.39, 0.22, 0.393, 0x463c35)
   }
 }
 

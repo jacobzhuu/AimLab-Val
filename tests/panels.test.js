@@ -1,10 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, PerspectiveCamera, Vector3 } from 'three'
+import { Group, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { verticalFov } from '../src/controller.js'
-import { createPanels } from '../src/panels.js'
-import { advance, defaults, lifetimes, session, shoot } from '../src/training.js'
+import { createPanels, deskCommand } from '../src/panels.js'
+import { advance, defaults, lifetimes, session, shoot, spendRound } from '../src/training.js'
 import { hallX, hallYaw, hallZ } from '../src/walk.js'
+
+test('console impacts use the normal firing interval and inventory without scoring a missed target', () => {
+  const s = session('century')
+  Object.assign(s, { combo: 3, shots: 4, hits: 3, ammo: 1 })
+  assert.ok(spendRound(s))
+  assert.equal(s.ammo, 0)
+  assert.ok(s.cooldown > 0)
+  assert.equal(spendRound(s, true), null)
+  advance(s, s.cooldown)
+  assert.equal(spendRound(s), null)
+  assert.ok(spendRound(s, true))
+  assert.deepEqual([s.ammo, s.combo, s.shots, s.hits], [0, 3, 4, 3])
+  advance(s, s.cooldown)
+  s.slot = 3
+  assert.equal(spendRound(s, true), null)
+})
 
 // Record the visible text of each canvas, leaving Three.js projection, ray casts
 // and texture upload versions intact. Each full background fill starts a new frame.
@@ -58,8 +74,13 @@ function fixture() {
   }
 }
 
-test('entry camera reaches all seven desk buttons but not the scoreboard or a distant desk', () => {
-  const { panels, camera, desk, board } = fixture()
+test('only impacts on the visible front of the panel resolve its six controls and readout', () => {
+  const { camera, desk, board } = fixture()
+  const ray = new Raycaster()
+  function sample(point) {
+    ray.setFromCamera(point, camera)
+    return deskCommand(ray.intersectObjects([board, desk])[0])
+  }
   function project(u, v) {
     const point = new Vector3((u / 1024 - 0.5) * 1.88, (0.5 - v / 400) * 0.736, 0)
     return desk.localToWorld(point).project(camera)
@@ -69,19 +90,23 @@ test('entry camera reaches all seven desk buttons but not the scoreboard or a di
     [512, 217, 'practice'],
     [77, 342, 'slower'],
     [221, 342, 'less'],
-    [512, 342, 'settings'],
+    [512, 342, 'display'],
     [803, 342, 'more'],
     [947, 342, 'faster'],
   ]) {
     const point = project(u, v)
     assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1, command + ' is visible')
-    assert.equal(panels.interact(camera, point), command)
+    assert.equal(sample(point), command)
   }
-  assert.equal(panels.interact(camera, board.localToWorld(new Vector3()).project(camera)), '')
-  assert.equal(panels.interact(camera, { x: 0, y: 0 }), '')
+  assert.equal(sample(board.localToWorld(new Vector3()).project(camera)), undefined)
+  assert.equal(sample({ x: 0, y: 0 }), undefined)
   camera.position.z = 18
   camera.updateMatrixWorld()
-  assert.equal(panels.interact(camera, project(512, 108)), '')
+  assert.equal(sample(project(512, 108)), 'start')
+  camera.position.set(0, 1.66, 4)
+  camera.lookAt(desk.position)
+  camera.updateMatrixWorld()
+  assert.equal(sample(project(512, 108)), undefined)
 })
 
 test('score columns and desk actions follow practice, time limits and target goals', () => {
@@ -123,7 +148,7 @@ test('reaction scoreboard counts each resolved target once, including hits, time
   assert.ok(controls.includes('开始'))
 })
 
-test('only changed screens request texture uploads on hover, edits and score changes', () => {
+test('aiming at a panel cannot highlight or redraw it, while settings and scores still update', () => {
   const { panels, settings, controls, score, versions } = fixture()
   const s = session('free')
   const draw = (hover = '') => panels.refresh(s, settings, 'playing', hover)
@@ -133,16 +158,16 @@ test('only changed screens request texture uploads on hover, edits and score cha
   draw()
   assert.deepEqual(versions(), [board, desk])
   draw('practice')
-  assert.ok(controls.includes('重置练习'))
-  assert.deepEqual(versions(), [board, desk + 1])
+  assert.ok(controls.includes('练习'))
+  assert.deepEqual(versions(), [board, desk])
   settings.sensitivity = 0.34
   settings.challenge = 'fifty'
   draw('practice')
   assert.ok(controls.includes('50 靶'))
   assert.ok(controls.some((text) => text.includes('0.34')))
-  assert.deepEqual(versions(), [board, desk + 2])
+  assert.deepEqual(versions(), [board, desk + 1])
   shoot(s, { hp: 100 }, 'head', true)
   draw('practice')
   assert.deepEqual(score, ['击破', '01', '命中率', '100%'])
-  assert.deepEqual(versions(), [board + 1, desk + 2])
+  assert.deepEqual(versions(), [board + 1, desk + 1])
 })

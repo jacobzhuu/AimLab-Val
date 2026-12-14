@@ -3,7 +3,6 @@ import { limits, second, formatTime, goals, percent } from './training.js'
 
 const cyan = '#aae7fd'
 const white = '#effcff'
-const ink = '#0a2a38'
 const presets = {
   fifty: '50 靶',
   century: '100 靶',
@@ -19,10 +18,19 @@ const buttons = [
   ['practice', 0, 160, 1024, 124],
   ['slower', 0, 284, 154, 116],
   ['less', 154, 284, 134, 116],
-  ['settings', 288, 284, 448, 116],
+  ['display', 288, 284, 448, 116],
   ['more', 736, 284, 134, 116],
   ['faster', 870, 284, 154, 116],
 ]
+
+// Only the nearest contact of the actual shot can operate this display.
+// The central sensitivity readout is informational, never a modal trigger.
+export function deskCommand(contact) {
+  if (!contact?.object.userData.rangeConsole || !contact.uv) return
+  const u = contact.uv.x * 1024
+  const v = (1 - contact.uv.y) * 400
+  return buttons.find(([, x, y, w, h]) => u >= x && u < x + w && v >= y && v < y + h)?.[0]
+}
 
 function label(g, text, x, y, size, color, width, align = 'center') {
   g.fillStyle = color
@@ -74,22 +82,21 @@ function drawBoard(board, columns) {
   board.map.needsUpdate = true
 }
 
-function drawDesk(desk, practicing, running, settings, hover) {
+function drawDesk(desk, practicing, running, settings) {
   base(desk)
   const { g } = desk
   const challenge = presets[settings.challenge] || presets.century
   g.lineWidth = 2
   for (const [id, x, y, w, h] of buttons) {
-    const hot = hover === id
     const active = (id === 'practice' && practicing) || (id === 'start' && running)
-    const color = hot ? ink : active ? '#a8fff1' : '#e1efff'
-    g.fillStyle = hot ? cyan : active ? '#20355045' : '#3c56701c'
+    const color = active ? '#a8fff1' : '#e1efff'
+    g.fillStyle = active ? '#20355045' : '#3c56701c'
     g.fillRect(x + 3, y + 3, w - 6, h - 6)
     const cx = x + w / 2
     const cy = y + h / 2
     if (id === 'start' || id === 'practice') {
       const start = id === 'start'
-      const title = start ? (running ? '退出' : '开始') : hot && practicing ? '重置练习' : '练习'
+      const title = start ? (running ? '退出' : '开始') : '练习'
       const rowY = start ? 108 : 217
       if (start) {
         label(g, challenge, 512, 33, 38, color, 308)
@@ -102,7 +109,7 @@ function drawDesk(desk, practicing, running, settings, hover) {
         g.lineTo(820, 6)
         g.stroke()
       }
-      const ix = title.length > 2 ? 300 : 371
+      const ix = 371
       g.lineWidth = 3
       g.strokeStyle = color
       g.fillStyle = active ? '#96f2e557' : '#bbd9f119'
@@ -115,14 +122,14 @@ function drawDesk(desk, practicing, running, settings, hover) {
         g.fillRect(ix + 14, rowY - 10, 20, 20)
       }
       label(g, title, ix + 77, rowY + 2, 70, color, 352, 'left')
-    } else if (id === 'settings') {
+    } else if (id === 'display') {
       label(
         g,
         '灵敏度  ' + settings.sensitivity.toFixed(3).replace(/(\.\d\d)0$/, '$1'),
         cx,
         cy + 2,
         62,
-        hot ? ink : cyan,
+        cyan,
         w - 24,
       )
     } else {
@@ -155,9 +162,10 @@ export function createPanels(scene, y, z, boardScale = 1) {
   }
   const board = display(0, y, z, 5.06 * boardScale, 1.28 * boardScale, 0, 1280, 324)
   const desk = display(0.046, 0.588, 8.028, 1.88, 0.736, -0.218, 1024, 400)
+  desk.mesh.userData.rangeConsole = true
   let lastBoard = ''
   let lastDesk = ''
-  function refresh(s, settings, phase, hover) {
+  function refresh(s, settings, phase) {
     const practice = s.mode === 'free' || s.mode === 'move'
     const running = !practice && !s.finished && (phase === 'playing' || phase === 'paused')
     // During the gap after a target, the next one is already included in the remaining count.
@@ -176,28 +184,14 @@ export function createPanels(scene, y, z, boardScale = 1) {
     const deskKey = [
       practice,
       running,
-      hover,
       settings.challenge,
-      settings.count,
       settings.sensitivity,
     ].join()
     if (deskKey !== lastDesk) {
       lastDesk = deskKey
-      drawDesk(desk, practice, running, settings, hover)
+      drawDesk(desk, practice, running, settings)
     }
   }
 
-  const ray = new T.Raycaster()
-  ray.far = 7
-  function interact(camera, point) {
-    camera.updateMatrixWorld()
-    desk.mesh.updateWorldMatrix(true, false)
-    ray.setFromCamera(point, camera)
-    const uv = ray.intersectObject(desk.mesh)[0]?.uv
-    if (!uv) return ''
-    const u = uv.x * desk.width
-    const v = (1 - uv.y) * desk.height
-    return buttons.find(([, x, y, w, h]) => u >= x && u < x + w && v >= y && v < y + h)?.[0] ?? ''
-  }
-  return { refresh, interact }
+  return { refresh }
 }

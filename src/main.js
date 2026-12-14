@@ -54,7 +54,7 @@ import {
   goals,
   limits,
   session,
-  shoot,
+  spendRound,
   registerHit,
 } from './training.js'
 
@@ -121,8 +121,7 @@ async function boot() {
     report = null
   let swapTime = 0,
     queuedTap = '',
-    heavyHeld = false,
-    hover = ''
+    heavyHeld = false
   let windowed = false,
     mouseInside = false,
     pointerX = 0,
@@ -284,24 +283,19 @@ async function boot() {
       swayY: 0,
     })
   }
-  function reset(mode, reposition = false) {
-    if (
-      reposition ||
-      (!practice(mode) &&
-        (camera.position.z > 16 ||
-          camera.position.z < 9.79 ||
-          Math.abs(camera.position.x) > 9.85 ||
-          body.height > 0.1))
-    )
-      returnDesk()
+  function reset(mode, { reposition = false, fromDesk = false } = {}) {
+    if (reposition) returnDesk()
     report = record = null
-    hover = ''
     newRecord = false
     marker.reset()
-    const slot = s.slot
+    const prior = s
     s = session(mode, settings.level)
-    switchSlot(s, slot)
+    switchSlot(s, prior.slot)
     s.cooldown = 0
+    if (fromDesk) {
+      // A button press is a real impact, including the last round in a magazine.
+      for (const key of ['ammo', 'charges', 'reserve', 'cooldown']) s[key] = prior[key]
+    }
     s.initialArmor = s.armor = settings.armor
     s.usedUnlimited = settings.unlimited
     s.strafe = !!settings.strafe
@@ -321,9 +315,9 @@ async function boot() {
     cancelTrack(tide)
     resetCasting(motion)
     Object.assign(motion, { slot: s.slot, storm: 0, blades: 0, swing: 0, wind: 0, volley: 0 })
-    resetAim()
+    if (!fromDesk) resetAim()
     hud.clearSamples()
-    Object.assign(motion, { inspect: 0, recoil: 0, reload: 0, charge: 1, swap: 0, ability: 0, focus: 0 })
+    Object.assign(motion, { inspect: 0, recoil: fromDesk ? 1 : 0, reload: 0, charge: 1, swap: 0, ability: 0, focus: 0 })
     field.reset(mode, { count: settings.count, strafe: !!settings.strafe })
     if (mode === 'reflex') {
       primeReaction(s)
@@ -341,7 +335,7 @@ async function boot() {
     panel = ''
     checkpoint = 0
     board.reset()
-    reset(freeMode(), true)
+    reset(freeMode(), { reposition: true })
   }
   function settingsChanged(key) {
     if (settings.unlimited) {
@@ -410,9 +404,9 @@ async function boot() {
     if (resumeSkill !== null) cast(resumeSkill)
     resumeSkill = null
   }
-  function begin(mode) {
+  function begin(mode, options) {
     panel = ''
-    reset(mode)
+    reset(mode, options)
     if (phase !== 'playing') start()
     else sound.play('start')
   }
@@ -526,22 +520,20 @@ async function boot() {
     }
   })
   function terminal(command) {
-    if (!command) return false
+    if (!command || command === 'display') return
     fireHeld = heavyHeld = false
     queuedTap = tide.queue = ''
-    if (command === 'start') begin(practice(s.mode) ? settings.challenge : freeMode())
-    else if (command === 'practice') begin(freeMode())
-    else if (command === 'settings') open('settings')
+    if (command === 'start') begin(practice(s.mode) ? settings.challenge : freeMode(), { fromDesk: true })
+    else if (command === 'practice') begin(freeMode(), { fromDesk: true })
     else {
       const change = { slower: -10, less: -1, more: 1, faster: 10 }[command]
-      if (change === undefined) return false
+      if (change === undefined) return
       settings.sensitivity =
         math.clamp(Math.round(1000 * settings.sensitivity) + change * 10, 10, 3000) / 1000
       settingsChanged('sensitivity')
       sound.unlock()
       sound.play('click')
     }
-    return true
   }
   function equipCue(name, pan) {
     sound.play(name, { slot: s.slot, pan: pan * mirror() })
@@ -649,7 +641,6 @@ async function boot() {
   function interact() {
     syncCamera()
     const dropped = marker.near(camera.position)
-    if (terminal(view.target({ x: 0, y: 0 }))) return
     if (dropped) {
       marker.collect(dropped)
       equip(dropped)
@@ -660,19 +651,6 @@ async function boot() {
     } else return
     sound.play('interact')
   }
-  function deskAt(e) {
-    const rect = canvas.getBoundingClientRect()
-    return view.target({
-      x: (2 * (e.clientX - rect.left)) / rect.width - 1,
-      y: 1 - (2 * (e.clientY - rect.top)) / rect.height,
-    })
-  }
-  canvas.addEventListener('pointermove', (e) => {
-    if (phase === 'lobby') {
-      hover = deskAt(e)
-      canvas.style.cursor = hover ? 'pointer' : 'crosshair'
-    }
-  })
   function calibration() {
     const target = $('targetAngle').valueAsNumber
     const value = calibratedSensitivity(settings.sensitivity, measuredAngle, target)
@@ -1101,7 +1079,6 @@ async function boot() {
   function fire(alt = false) {
     if (phase !== 'playing' || measuring || s.cooldown > 0 || s.reload > 0 || skillsNow.lock > 1e-9) return
     const kick = syncCamera()
-    if (!alt && terminal(view.target({ x: 0, y: 0 }))) return
     const storm = skillsNow.armed,
       melee = !storm && s.slot === 3,
       burst = !storm && alt && s.slot === 2
@@ -1112,14 +1089,13 @@ async function boot() {
       return
     }
     if (!storm && !s.ammo && !settings.unlimited) return
-    const type = storm ? 'storm' : burst ? 'burst' : 'pulse'
+    const type = storm ? 'storm' : burst ? 'burst' : s.slot === 2 ? 'side' : 'pulse'
     const count = storm && alt ? skillsNow.blades : burst ? Math.min(3, settings.unlimited ? 3 : s.ammo) : 1
-    const special = storm || burst
     const error = currentError()
-    if (special) {
+    if (storm || burst) {
       s.cooldown = storm ? startVolley(skillsNow, motion, alt) : 0.44
       if (burst && !settings.unlimited) s.ammo -= count
-    }
+    } else if (!spendRound(s, settings.unlimited, motion.ads)) return
     if (!storm) {
       motion.recoil = 1
       view.prop.fire()
@@ -1134,7 +1110,7 @@ async function boot() {
       outdoor: surface.outdoor,
       pan: storm ? motion.volleySide * 0.28 * mirror() : 0,
     })
-    let down = false
+    let down = false, command
     const offset = Math.random() * Math.PI * 2
     camera.updateMatrixWorld()
     for (let n = 0; n < count; n++) {
@@ -1150,11 +1126,17 @@ async function boot() {
       )
       const ring = surface.outdoor && !hud.imported.map && board.hit(camera, dx, dy)
       const hit = !ring && field.cast(dx, dy, 49)
+      // Use the nearest surface along the spread-adjusted ray. Complete
+      // the entire volley before applying at most one panel command.
+      const button = !storm && !ring && !hit && field.deskCommand()
+      if (button) {
+        if (button !== 'display') command ??= button
+        field.miss()
+        continue
+      }
       const bot = hit?.object?.userData.bot,
         zone = hit?.object?.userData.zone
-      const result = special
-        ? registerHit(s, bot, zone, type)
-        : shoot(s, bot, zone, settings.unlimited, motion.ads)
+      const result = registerHit(s, bot, zone, type)
       if (!result) break
       if (ring) {
         s.hits++
@@ -1185,6 +1167,7 @@ async function boot() {
       // Let the final throw play out before bringing the old loadout back.
       if (!skillsNow.armed) fireHeld = false
     }
+    if (command) terminal(command)
     hud.update(s, skillsNow, motion)
   }
   document.addEventListener('mousemove', (e) => {
@@ -1210,7 +1193,7 @@ async function boot() {
     if (mouse.pending || e.sourceCapabilities?.firesTouchEvents) return
     if (phase === 'lobby' && e.button === 0) {
       touch = false
-      if (!terminal(deskAt(e))) start()
+      start()
       return
     }
     if (!activeInput() || measuring || e.altKey || e.metaKey) return
@@ -1244,7 +1227,7 @@ async function boot() {
     e.preventDefault()
     if (phase === 'lobby') {
       touch = true
-      if (!terminal(deskAt(e))) start()
+      start()
       return
     }
     if (!activeInput() || mouse.held) return
@@ -1340,7 +1323,6 @@ async function boot() {
 
     const slot = skillsNow.armed ? 3 : s.slot
     const p = camera.position
-    const roam = practice(s.mode) && !hud.imported.map
     const result = movePlayer(
       body,
       p,
@@ -1354,8 +1336,7 @@ async function boot() {
         walk,
         maxSpeed: speed(slot, walk, ducking, scoped),
         airSpeed: speed(slot, walk, false, scoped),
-        roam,
-        obstacles: roam ? field.obstacles() : [],
+        obstacles: hud.imported.map ? [] : field.obstacles(),
         customMap: !!hud.imported.map,
       },
       dt,
@@ -1571,7 +1552,6 @@ async function boot() {
     motion.swayX = math.damp(motion.swayX, 0, 10, sim)
     motion.swayY = math.damp(motion.swayY, 0, 10, sim)
     if (phase === 'playing') {
-      hover = view.target({ x: 0, y: 0 })
       const dropped = marker.near(camera.position)
       hud.live(
         skillsNow,
@@ -1579,19 +1559,16 @@ async function boot() {
           ? '水平移动鼠标　' + Math.abs(measuredAngle).toFixed(2) + '°　再按 K 结束'
           : s.mode === 'reflex' && !s.round
             ? '准备　' + s.delay.toFixed(1) + ' s'
-            : hover
-              ? '左键 / F　操作控制台'
-              : dropped
-                ? 'F　拾取 ' + hud.loadoutName(dropped - 1)
-                : !hud.imported.map && board.near(camera)
-                  ? 'F　清空环靶记录'
-                  : '',
+            : dropped
+              ? 'F　拾取 ' + hud.loadoutName(dropped - 1)
+              : !hud.imported.map && board.near(camera)
+                ? 'F　清空环靶记录'
+                : '',
         skillsNow.armed || s.slot === 3 ? 0 : projectError(camera, 0, currentError().radius).dy,
         motion,
         report || s,
       )
     }
-    motion.desk = math.damp(motion.desk ?? 0, hover && !panel && !aim ? 1 : 0, 14, sim)
     const scoped = math.smoothstep(motion.ads, 0.56, 0.95)
     $('brackets').style.opacity = scoped
     $('crosshair').style.opacity = 1 - scoped
@@ -1608,6 +1585,6 @@ async function boot() {
 boot().catch((error) => {
   console.error(error)
   $('loading').innerHTML =
-    '<div><strong>RANGE</strong> <i>16</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
+    '<div><strong>RANGE</strong> <i>19</i><p>无法加载三维场景，请在启用 WebGL 2 的浏览器中打开。</p><button class="action primary" style="width:100%">重新加载</button></div>'
   $('loading').querySelector('button').onclick = () => location.reload()
 })

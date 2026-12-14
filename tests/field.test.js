@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BoxGeometry, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createField } from '../src/field.js'
-import { lanes } from '../src/training.js'
+import { createPanels } from '../src/panels.js'
+import { advance, lanes, session, shoot } from '../src/training.js'
 
 // The field only needs canvases for procedural particle and shadow textures.
 // Leave the scene graph, ray queries, mesh buffers and pose code unmocked.
-function fieldAtEntry(hall) {
+function fieldAtEntry(hall, withConsole = false) {
   const camera = new PerspectiveCamera(70.53, 16 / 9, 0.04, 410)
   camera.position.set(0, 1.66, 12)
   camera.updateMatrixWorld()
@@ -21,12 +22,83 @@ function fieldAtEntry(hall) {
   }
   try {
     const scene = new Scene()
+    if (withConsole) createPanels(hall, 4.61, -0.777)
     return { field: createField(scene, camera, hall), camera, scene }
   } finally {
     if (oldDocument === undefined) delete globalThis.document
     else globalThis.document = oldDocument
   }
 }
+
+test('only an unobstructed shot operates the current hall console and leaves no permanent mark', () => {
+  const hall = new Group()
+  const cover = new Mesh(new BoxGeometry(3, 3, 0.2), new MeshBasicMaterial())
+  cover.position.set(5, 1.5, 10)
+  hall.add(cover)
+  const { field, camera, scene } = fieldAtEntry(hall, true)
+  const desk = hall.children.find((m) => m.userData.rangeConsole)
+  const marks = scene.children.find((m) => m.isInstancedMesh && m.geometry.type === 'CircleGeometry')
+  const aim = desk.localToWorld(new Vector3(0, 0.19, 0)).project(camera)
+  field.reset('free')
+  function command() {
+    field.cast(aim.x, aim.y)
+    return field.deskCommand()
+  }
+  assert.equal(command(), 'start')
+  field.miss()
+  assert.equal(marks.count, 0)
+  field.cast(0, 0.54)
+  assert.equal(field.deskCommand(), undefined)
+  cover.position.x = 0
+  cover.updateMatrixWorld()
+  assert.equal(command(), undefined)
+  field.miss()
+  assert.equal(marks.count, 1)
+  cover.position.x = 5
+  cover.updateMatrixWorld()
+  field.setMap(hall)
+  assert.equal(command(), undefined)
+  field.setMap(null)
+  assert.equal(command(), 'start')
+})
+
+test('both flanks can complete 100 targets spanning the full lane width', (t) => {
+  let seed = 1819
+  t.mock.method(Math, 'random', () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32))
+  const { field, camera } = fieldAtEntry()
+  for (const side of [-1, 1]) {
+    camera.position.set(side * 13.46, 1.66, -0.45)
+    camera.lookAt(0, 1.66, -2)
+    camera.updateMatrixWorld()
+    const round = session('century')
+    field.reset(round.mode)
+    const positions = []
+    for (let i = 1; i <= 100; i++) {
+      const [[x, z]] = field.obstacles()
+      positions.push(x)
+      const aim = new Vector3(x, camera.position.y, z).project(camera)
+      assert.ok(Math.abs(aim.x) < 1)
+      const hit = field.cast(aim.x, aim.y)
+      assert.equal(hit?.object.userData.zone, 'head')
+      const result = shoot(round, hit.object.userData.bot, hit.object.userData.zone, true)
+      assert.ok(result.down)
+      field.impact(hit, result.down)
+      assert.equal(advance(round, 0.26), i === 100 ? 'end' : 'spawn')
+      if (!round.finished) field.spawn()
+    }
+    assert.equal(round.kills, 100)
+    assert.ok(Math.min(...positions) < -6 && Math.max(...positions) > 6)
+  }
+})
+
+test('starting on the central spawn keeps the player clear of new targets', () => {
+  const { field, camera } = fieldAtEntry()
+  camera.position.set(0, 1.66, -3.9)
+  for (const mode of ['free', 'century', 'time']) {
+    field.reset(mode)
+    for (const [x, z] of field.obstacles()) assert.ok(Math.hypot(x, z + 3.9) >= 0.7)
+  }
+})
 
 test('render batches agree with each posed hit mesh, including left limbs and spawn squeeze', () => {
   const { field, scene, camera } = fieldAtEntry()

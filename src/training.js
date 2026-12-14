@@ -197,7 +197,9 @@ export function advance(s, seconds) {
     }
   }
 }
-export function shoot(s, target, zone, unlimited = false, ads = 0) {
+// Panel hits spend ammunition and obey the normal delay, but are not
+// attempts at a target. Spend the shot independently of scoring it.
+export function spendRound(s, unlimited = false, ads = 0) {
   if (
     s.slot === 3 ||
     s.finished ||
@@ -209,6 +211,10 @@ export function shoot(s, target, zone, unlimited = false, ads = 0) {
     return null
   s.cooldown = devices[s.slot - 1].delay / (s.slot === 1 ? 1 - 0.1 * ads : 1)
   if (!unlimited) s.ammo--
+  return true
+}
+export function shoot(s, target, zone, unlimited = false, ads = 0) {
+  if (!spendRound(s, unlimited, ads)) return null
   return registerHit(s, target, zone, s.slot === 2 ? 'side' : 'pulse')
 }
 

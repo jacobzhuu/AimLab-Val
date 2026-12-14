@@ -27,10 +27,23 @@ test('the rail can be jumped or bypassed through an open side aisle', () => {
   close(advance([14, 10], 0, -4)[1], 6)
 })
 
+test('the uncovered end of each rail stops the player only at its visible face', () => {
+  for (const side of [-1, 1]) {
+    const x = 11 * side
+    close(advance([x, 10], 0, -1.5)[1], 8.5)
+    close(advance([x, 8.5], 0, -1)[1], 7.81 + 0.53 / 2 + 0.29)
+    close(advance([x, 10], 0, -1.5, 1)[2], 0)
+    close(advance([x, 10], 0, -2, 1)[2], 0.79)
+    close(advance([x, 8.5], -side * 4, 0)[0], side * 8.68)
+    close(advance([side * 14, 10], 0, -4)[1], 6)
+  }
+})
+
 test('only active targets collide, at their current position', () => {
   for (const [bx, bz] of lanes) {
-    const r = floorStep(bx, bz + 0.4, bx, bz + 0.7, 0, true)
+    const r = floorStep(bx, bz + 0.4, bx, bz + 0.7, 0, true, lanes)
     assert.ok(Math.hypot(r.x - bx, r.z - bz) > 0.67)
+    close(floorStep(bx, bz + 0.4, bx, bz + 0.7, 0).z, bz + 0.4)
     close(floorStep(bx, bz + 0.4, bx, bz + 0.7, 0, true, []).z, bz + 0.4)
   }
   const r = floorStep(3, 4.14, 3, 4.7, 0, true, [[3, 4]])

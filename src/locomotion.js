@@ -105,8 +105,8 @@ function liftContact(body, p, skill, input, { lift, next, x, z, travelled }) {
   const normal = (lostX * skill.dx + lostZ * skill.dz) / Math.hypot(lostX, lostZ)
   if (!lift && normal < minimumDashProgress - 1e-9) return null
   const peak = body.height + liftDistance - (lift ? liftHeight(lift) : 0)
-  const { roam, obstacles } = input
-  const high = floorStep(x, z, p.x, p.z, peak, roam, obstacles)
+  const { customMap, obstacles } = input
+  const high = floorStep(x, z, p.x, p.z, peak, !customMap, obstacles)
   if (
     high.floor <= body.height ||
     high.floor > peak ||
@@ -116,7 +116,7 @@ function liftContact(body, p, skill, input, { lift, next, x, z, travelled }) {
   const tx = Math.abs(lostX) > 1e-9 && x !== p.x ? (next.x - p.x) / (x - p.x) : 1
   const tz = Math.abs(lostZ) > 1e-9 && z !== p.z ? (next.z - p.z) / (z - p.z) : 1
   const t = Math.max(0, Math.min(1, tx, tz))
-  return floorStep(p.x + (x - p.x) * t, p.z + (z - p.z) * t, p.x, p.z, body.floor, roam, obstacles)
+  return floorStep(p.x + (x - p.x) * t, p.z + (z - p.z) * t, p.x, p.z, body.floor, !customMap, obstacles)
 }
 
 // Integrates only the player's position. The owner advances the other
@@ -131,8 +131,7 @@ export function movePlayer(body, p, skill, input, dt) {
     walk,
     ducking,
     glide,
-    roam,
-    obstacles,
+    obstacles = [],
     customMap,
   } = input
   const scale = 1 / Math.max(1, Math.hypot(right, forward))
@@ -238,7 +237,9 @@ export function movePlayer(body, p, skill, input, dt) {
       x += body.vx * h - dvx * t * 0.5
       z += body.vz * h - dvz * t * 0.5
     }
-    let next = floorStep(x, z, p.x, p.z, body.height, roam, obstacles)
+    // All challenges use the hall's physical geometry. Only an imported
+    // scene without authored collision geometry needs the fallback bounds.
+    let next = floorStep(x, z, p.x, p.z, body.height, !customMap, obstacles)
     // Approaching an edge too late in a jump must not pull the player
     // vertically onto the higher surface. Collide against its side instead.
     if (
@@ -247,7 +248,7 @@ export function movePlayer(body, p, skill, input, dt) {
       next.floor > body.height + (dash ? 0 : 0.08) &&
       next.floor > body.floor
     )
-      next = floorStep(x, z, p.x, p.z, body.floor, roam, obstacles)
+      next = floorStep(x, z, p.x, p.z, body.floor, !customMap, obstacles)
     let travelled = Math.hypot(next.x - p.x, next.z - p.z)
     if (dash) {
       // Only a low, traversable obstacle can delay horizontal travel while

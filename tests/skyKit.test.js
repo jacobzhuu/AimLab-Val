@@ -288,3 +288,104 @@ test('all rings flare at the same time, the wrists cross early and hold clear of
     assert.ok(a.distanceTo(b) > 0.2)
   }
 })
+
+test('dash sweeps use the full stick circle and keep the wrists separated through each diagonal', () => {
+  const rig = createRig()
+  const hands = [rig.find('Wind left'), rig.find('Wind right')]
+  const castKind = 'dash'
+  const sample = (angle, castProgress, left = false) => {
+    rig.pose({ castKind, castProgress, dashX: Math.sin(angle), dashZ: Math.cos(angle), left })
+    return hands.map((w) => w.position.clone())
+  }
+  const octants = []
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4
+    const points = sample(angle, 0.23)
+    for (const other of octants) {
+      assert.ok(points.some((wrist, j) => wrist.distanceTo(other[j]) > 80))
+    }
+    // The outer scene reflects this rig for left-handed play.
+    const mirrored = sample(-angle, 0.23, true)
+    for (let j = 0; j < 2; j++) assert.ok(points[j].distanceTo(mirrored[j]) < 1e-8)
+    octants.push(points)
+  }
+  assert.ok(octants[0].every((p) => Math.abs(p.x) < 140 && p.y > -245))
+  assert.ok(octants[4].every((p) => Math.abs(p.x) > 200 && p.z < -700))
+  for (const [octant, lead] of [[2, 1], [6, 0]]) {
+    assert.ok(octants[octant][1 - lead].y < -460)
+    assert.ok(octants[octant][lead].x * (lead ? 1 : -1) < -100)
+  }
+  for (const progress of [0.091, 0.17, 0.26, 0.37, 0.46, 0.56, 0.62]) {
+    let last = sample(0, progress)
+    for (let degree = 3; degree <= 360; degree += 3) {
+      const next = sample(degree * Math.PI / 180, progress)
+      assert.ok(next[0].distanceTo(next[1]) > 150)
+      assert.ok(next.every((point, j) => point.distanceTo(last[j]) < 70))
+      last = next
+    }
+  }
+})
+
+test('first X spins a single vane above the open palm, sweeps across and separates at the end', () => {
+  const rig = createRig()
+  const hands = [rig.find('Wind left'), rig.find('Wind right')]
+  const fan = rig.find('Blade Storm')
+  const arc = rig.find('Summon arc')
+  const pose = (p) => rig.pose({
+    castKind: 'storm', castProgress: p, storm: 1, summon: p, summonDuration: castTimes.storm, blades: 5,
+  }, p)
+  const shot = pose(0.22)
+  assert.ok(shot.visible.has(arc))
+  assert.equal(fan.children.filter((piece) => shot.visible.has(piece)).length, 1)
+  assert.ok(hands[1].position.y > -255 && hands[0].position.y < -530)
+  const tip = fan.children[0].quaternion.clone()
+  // The spinning vane must clear the palm when it turns downwards.
+  for (let i = 18; i <= 39; i++) {
+    pose(i / 100)
+    assert.ok(fan.children[0].position.z > hands[1].position.z + 62)
+  }
+  pose(0.33)
+  assert.ok(tip.angleTo(fan.children[0].quaternion) > 1.8)
+  assert.ok(!pose(0.48).visible.has(arc))
+  assert.ok(hands[0].position.x > 100)
+  pose(0.64)
+  assert.ok(hands[0].position.x < -390)
+  assert.ok(fan.children.every((item) => item.visible))
+  pose(0.88)
+  assert.ok(hands[0].position.x > 90 && hands[1].position.x < -90)
+  assert.ok(hands[0].position.z - hands[1].position.z > 185)
+  pose(1)
+  assert.ok(hands[0].position.x < -270 && hands[1].position.x > 338)
+})
+
+test('X recall keeps the existing count and skips the long spin, with no snap at the final pose', () => {
+  const rig = createRig()
+  const arc = rig.find('Summon arc')
+  const pieces = rig.find('Blade Storm').children
+  const hands = [rig.find('Wind left'), rig.find('Wind right')]
+  for (const duration of [castTimes.storm, castTimes.resume]) {
+    const recall = duration === castTimes.resume
+    const pose = (p) => rig.pose({
+      castKind: 'storm', castProgress: p, storm: 1, summon: p, summonDuration: duration, blades: recall ? 3 : 5,
+    }, p * duration)
+    let previous
+    for (let i = 100; i <= 1000; i += 5) {
+      const { visible } = pose(i / 1000)
+      if (recall) {
+        assert.ok(!visible.has(arc))
+        assert.ok(!visible.has(pieces[3]) && !visible.has(pieces[4]))
+        assert.ok(hands[0].position.x < 0 && hands[1].position.x > 0)
+      }
+      for (let j = 0; j < pieces.length; j++) {
+        if (previous?.[j] && visible.has(pieces[j]))
+          assert.ok(pieces[j].quaternion.angleTo(previous[j]) < 0.26)
+      }
+      previous = pieces.map((piece) => visible.has(piece) && piece.quaternion.clone())
+    }
+    assert.equal(pieces.filter((piece) => piece.visible).length, recall ? 3 : 5)
+    const last = [...hands, ...pieces].map((node) => node.matrixWorld.clone())
+    rig.pose({ summon: 1, storm: 1, blades: recall ? 3 : 5 }, duration)
+    for (const [i, node] of [...hands, ...pieces].entries())
+      assert.ok(node.matrixWorld.elements.every((v, j) => Math.abs(v - last[i].elements[j]) < 1e-8))
+  }
+})

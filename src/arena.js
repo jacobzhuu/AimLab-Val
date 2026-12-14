@@ -1,20 +1,20 @@
 import * as T from 'three'
 import { createBarricade } from './barricade.js'
-import { crates, yard } from './layout.js'
+import { crates, stairs, yard } from './layout.js'
 import { createStair, createTerrace } from './terrace.js'
 import { createPanels } from './panels.js'
 
 // Static structures are batched by surface finish. Units are metres, +Y is up.
 const PI = Math.PI
-const sandstone = 0xc2a18b,
+const sandstone = 0xb59e8b,
   limestone = 0xd2b398,
   copper = 0xb36d43,
   graphite = 0x25333b,
   trim = 0x45535b,
   ink = 0x292632,
-  timber = 0x834c3a,
-  lightWood = 0xc68858,
-  umber = 0x5b3a36
+  timber = 0x745039,
+  lightWood = 0xab805c,
+  umber = 0x574039
 export function createArena(scene) {
   let seed = 59328
   function random() {
@@ -25,25 +25,26 @@ export function createArena(scene) {
   const batch = () => ({ positions: [], normals: [], colors: [], uvs: [], indices: [] })
   const solid = batch(),
     boards = batch()
+  const ceilingTones = [0x664939, 0x62402e, 0x684131, 0x695139, 0x5d4032]
   const woodTones = new Set([
     timber,
     umber,
     lightWood,
     0xac7952,
-    0x905b35,
     0x9a613b,
-    0xae7144,
-    0x825139,
-    0x75452c,
-    0x844d33,
-    0x855437,
-    0x73503e,
     0xb87954,
     0xa46646,
     0xbd8563,
     0xb47450,
     0xb67456,
-    0xbc9675,
+    0x834c3a,
+    0x847066,
+    0x957556,
+    0xb09a81,
+    0x8d735d,
+    0x82634b,
+    0x694e3b,
+    ...ceilingTones,
   ])
   const basis = new T.Matrix4()
   const cube = new T.BoxGeometry()
@@ -130,13 +131,13 @@ export function createArena(scene) {
         y = random() * h,
         r = 8 + random() * 40
       const grad = g.createRadialGradient(x, y, 0, x, y, r)
-      grad.addColorStop(0, random() > 0.5 ? '#48403107' : '#ffffff55')
+      grad.addColorStop(0, random() > 0.5 ? '#48403105' : '#ffffff55')
       grad.addColorStop(1, '#aaaaaa00')
       g.fillStyle = grad
       g.fillRect(x - r, y - r, r * 2, r * 2)
     }
     for (let i = 0; i < 33000; i++) {
-      g.fillStyle = random() > 0.05 ? '#362e2714' : '#423b3526'
+      g.fillStyle = random() > 0.05 ? '#362e270c' : '#423b351c'
       g.fillRect(random() * w, random() * h, 0.6 + random() * 1.5, 0.7 + random() * 1.2)
     }
   })
@@ -223,20 +224,20 @@ export function createArena(scene) {
         )
     }
   }
+  const glowMap = texture(96, 96, (g) => {
+    const grd = g.createRadialGradient(48, 48, 1, 48, 48, 48)
+    grd.addColorStop(0, '#ffe8b994')
+    grd.addColorStop(0.4, '#ffcd8e49')
+    grd.addColorStop(1, '#ffbc7d00')
+    g.fillStyle = grd
+    g.fillRect(0, 0, 96, 96)
+  })
   function wallLight(x, y, z) {
     box(x, y, z, 0.33, 0.7, 0.16, graphite)
     box(x, y, z + 0.13, 0.25, 0.48, 0.18, glow)
     for (const dy of [-0.3, 0.3]) box(x, y + dy, z + 0.1, 0.47, 0.12, 0.44, metal)
     for (const dx of [-0.115, 0.115]) box(x + dx, y, z + 0.22, 0.025, 0.5, 0.026, copper)
-    const tex = texture(96, 96, (g) => {
-      const grd = g.createRadialGradient(48, 48, 1, 48, 48, 48)
-      grd.addColorStop(0, '#ffe8b994')
-      grd.addColorStop(0.4, '#ffcd8e49')
-      grd.addColorStop(1, '#ffbc7d00')
-      g.fillStyle = grd
-      g.fillRect(0, 0, 96, 96)
-    })
-    panel(tex, x, y, z + 0.29, 2.04, 2.36, false, true).material.blending = T.AdditiveBlending
+    panel(glowMap, x, y, z + 0.29, 2.04, 2.36, false, true).material.blending = T.AdditiveBlending
   }
   function crate(x, z, w, h, y = 0, paint = timber) {
     const d = w * 0.84
@@ -263,14 +264,14 @@ export function createArena(scene) {
   const steel = 0x535261,
     brass = 0x9a6d42,
     greyWood = 0x847066
-  const wall = 0xe2c39e,
-    foot = 0x936e55
+  const wall = 0xdac2aa,
+    foot = 0x79604f
   // Light falloff, exposed masonry, crazing and patches in the old plaster.
   const wash = texture(1024, 896, (g, w, h) => {
     for (let j = 0; j < 3400; j++) {
       const x = random() * w,
         y = random() * h
-      g.fillStyle = pick(['#a55a3820', '#78463814', '#c8866525', '#fff5e21a'])
+      g.fillStyle = pick(['#875c4216', '#7846380e', '#b7876d15', '#fff5e210'])
       g.fillRect(x, y, 4 + random() * 16, random() * 3.1)
     }
     // Flaked edges, rain streaks and old hairline cracks in the render.
@@ -301,14 +302,14 @@ export function createArena(scene) {
     }
     for (let j = 0; j < 28; j++) {
       const x = random() * w,
-        y = j < 20 ? random() * h * 0.26 : random() * h
+        y = j < 25 ? random() * h * 0.29 : random() * h
       const rad = random() * 97 + 28
       for (let k = 0; k < 16; k++) {
         const dy = (k - 8) * 16
         for (let m = -7; m < 8; m++) {
           const dx = (m + (k % 2) * 0.5) * 37
           if (dx * dx + dy * dy < rad * rad * (0.3 + random())) {
-            g.fillStyle = pick(['#a960484a', '#93473561', '#97574942', '#a6654d42', '#ac735022'])
+            g.fillStyle = pick(['#95664d3d', '#824e3551', '#875a4a32', '#8c5a463e', '#97735029'])
             g.fillRect(x + dx, y + dy, 35, 14)
           }
         }
@@ -327,6 +328,15 @@ export function createArena(scene) {
       g.fillStyle = gr
       g.fillRect(0, 0, w, h)
     }
+    // Cooler indirect light at shoulder height, darkening towards the eaves.
+    const bounce = g.createLinearGradient(0, 0, 0, h)
+    bounce.addColorStop(0, '#372b2790')
+    bounce.addColorStop(0.28, '#73554043')
+    bounce.addColorStop(0.55, '#bc9e8330')
+    bounce.addColorStop(0.91, '#ecd2bd3a')
+    bounce.addColorStop(1, '#8d684b13')
+    g.fillStyle = bounce
+    g.fillRect(0, 0, w, h)
   })
   const windowGlass = texture(160, 512, (g, w, h) => {
     const gradient = g.createLinearGradient(0, 0, 0, h)
@@ -381,29 +391,51 @@ export function createArena(scene) {
         [0, 0, a],
       )
     }
-    panel(windowGlass, x, base + height / 2, z + 0.05, w, height, false, true, blocked ? 0.24 : 0.9)
+    panel(windowGlass, x, base + height / 2, z + 0.05, w, height, false, true, blocked ? 0.09 : 0.7)
     for (let i = -1; i <= 1; i++)
       box(x + i * w * 0.228, (base + top) / 2 + w * 0.181, z + 0.157, 0.04, height - 0.18, 0.09, 0x3c342e)
     for (let i = 0; i < 6; i++)
       box(x, base + 0.24 + (i * (height - 0.58)) / 5, z + 0.136, w, 0.044, 0.12, 0x453932)
-    if (!blocked) return
-    for (let i = 0; i < 5; i++) {
-      const y = top + 0.16 - 0.69 * i,
-        length = (i === 0 ? 1.39 : 1.9) * w
-      const x0 = x + (random() - 0.5) * 0.33
-      box(x0, y, z + 0.31, length, 0.53, 0.145, plank(), [0, 0, (random() - 0.5) * 0.17])
+  }
+  // The two rear openings are separate paired arches. Pin the sheets to the
+  // back of the room, leaving the broken slats and the arches visible.
+  function boardedPair(x, left) {
+    const finish = left ? 0x998471 : 0xa38b71
+    for (const dx of [-0.53, 0.53]) casement(x + dx, 1.81, 0, 2.53, true, 0.91)
+    for (const [index, y] of [1.93, 2.22, 2.54, 3.6, 3.94].entries()) {
+      const angle = [0.055, -0.026, 0.084, -0.08, left ? 0.067 : -0.052][index]
+      box(
+        x + 0.062 * (index % 3 - 1),
+        y,
+        0.289,
+        index === 4 ? 2.29 : 2.13,
+        index === 4 ? 0.24 : 0.197,
+        0.071,
+        index % 2 ? 0x82634b : 0x8d735d,
+        [0, 0, angle],
+      )
     }
-    box(x, base + height * 0.53, z + 0.42, w * 2.95, 1.79, 0.155, greyWood, [0, 0, 0.034])
-    box(x, base + height * 0.53 + 0.05, z + 0.51, w * 2.94, 1.69, 0.046, 0xbc9675, [0, 0, 0.034], 0.16)
-    for (let j = 0; j < 4; j++) {
-      const xx = x + (j % 2 ? 1 : -1) * 1.34 * w,
-        yy = base + height * 0.53 + (j > 1 ? 0.73 : -0.66)
-      add(rivet, xx, yy, z + 0.55, 0.04, 0.021, 0.04, 0x684f43, [PI * 0.5, 0, 0])
+    const sheet = (cx, cy, z, w, h, a, color) => {
+      box(cx, cy, z, w, h, 0.058, color, [0, 0, a], 0.13)
+      box(cx, cy + h / 2, z, w, 0.023, 0.066, 0xc4a98b, [0, 0, a])
+      for (const i of [-1, 1])
+        for (const j of [-1, 1]) {
+          const dx = i * (w / 2 - 0.108),
+            dy = j * (h / 2 - 0.083)
+          add(rivet, cx + dx - dy * a, cy + dy + dx * a, z + 0.032,
+            0.021, 0.013, 0.021, 0x5d5146, [PI / 2, 0, 0])
+        }
+    }
+    if (left) sheet(x + 0.14, 2.17, 0.372, 2.28, 1.49, -0.075, 0x8d7969)
+    sheet(x, 3.09, 0.436, 2.52, 1.35, left ? 0.025 : -0.076, finish)
+    if (left) {
+      box(x - 0.96, 1.015, 0.341, 0.87, 2.01, 0.115, 0xb09a81, [-0.069, 0, -0.067], 0.35)
+      box(x - 0.8, 0.23, 0.15, 2.63, 0.46, 0.24, 0x8d735d, null, 0.37)
     }
   }
   function post(x, z, h = 9.7) {
     box(x, h / 2, z, 0.98, h, 0.82, timber, null, 0.29)
-    box(x, h / 2, z + 0.43, 0.92, h, 0.105, 0xac7952, null, 0.32)
+    box(x, h / 2, z + 0.43, 0.92, h, 0.105, 0x957556, null, 0.28)
     box(x, 0.58, z, 1.17, 1.16, 1.19, 0x87766d, null, 0.39)
     box(x, 1.19, z, 1.2, 0.125, 1.24, 0xb29c84)
     box(x, 1.33, z, 1.06, 0.165, 1.03, greyWood)
@@ -434,19 +466,28 @@ export function createArena(scene) {
   const back = -6.84
   local(0, back)
   box(0, 5.8, -0.29, 37, 11.6, 0.54, wall)
-  for (const x of [-14.85, -4.95, 4.95, 14.85]) {
-    const coat = panel(wash, x, 4.73, 0.012, 9.93, 9.45, false, true, 0.94)
-    if (x > 0) coat.scale.x *= -1
-    box(x, 0.152, 0.035, 9.91, 0.304, 0.21, foot)
+  const pier = 8.34
+  for (const side of [-1, 1]) {
+    for (const [middle, width] of [[pier / 2, pier], [(pier + 18.4) / 2, 18.4 - pier]]) {
+      const coat = panel(wash, side * middle, 4.73, 0.012, width + 0.02, 9.45, false, true)
+      if (side > 0) coat.scale.x *= -1
+      box(side * middle, 0.122, 0.035, width, 0.244, 0.21, foot)
+    }
+    // Shallow pilasters stay behind the walkable boundary. The buttress
+    // under each side bay uses the existing solid footprint at ±9.9.
+    post(side * pier, -0.255)
+    post(side * 17.9, 0.27)
+    box(side * 9.9, 0.58, 0.28, 1.17, 1.16, 1.19, 0x94847a, null, 0.39)
+    box(side * 9.9, 1.19, 0.28, 1.2, 0.125, 1.24, 0xad9b83)
+    box(side * 9.9, 3.94, 0.09, 1.08, 5.4, 0.81, wall, null, 0.18)
+    box(side * 9.9, 7.78, 0.15, 1.15, 2.42, 0.95, timber)
   }
-  for (const x of [-17.9, -9.9, 0, 9.9, 17.9]) post(x, x === 0 ? -0.14 : 0.27)
-  casement(-5.33, 2.11, 0.035, 3.23, true, 1.26)
-  casement(5.57, 2.41, 0.035, 2.86, true, 1.17)
-  casement(-17.06, 1.64, 0.038, 3.52)
-  casement(-15.75, 1.64, 0.038, 3.52)
-  casement(14.98, 2.53, 0.035, 2.82)
-  brickwork(-11.2, 6.11, 0.02, 4, 4)
-  brickwork(3.72, 8.03, 0.02, 5, 3)
+  post(0, -0.14)
+  boardedPair(-4.27, true)
+  boardedPair(4.31, false)
+  casement(-13.26, 1.59, 0.01, 2.74, false, 0.87)
+  casement(-12.19, 1.59, 0.01, 2.74, false, 0.87)
+  casement(12.31, 2.33, 0.01, 2.13, false, 1.02)
   // A switchback stair wraps around the landing at the right of the room.
   local()
   createStair({ box, rail, iron, shadow, pylon, plank })
@@ -454,6 +495,24 @@ export function createArena(scene) {
     crate(x, z, w, h, 0, color)
     if (second) crate(x, z, 0.79 * w, second, h, greyWood)
   }
+  // A diagonal patch of window light falls across the sill of the loft.
+  // Clip it to the plaster so it does not float in front of the open panes.
+  const loftLight = texture(768, 112, (g, _, h) => {
+    g.transform(1, 0, -0.79, 1, 43, 0)
+    for (const u of [99, 372, 640]) {
+      const streak = g.createLinearGradient(u, 0, u + 112, 0)
+      streak.addColorStop(0, '#ffe8b400')
+      streak.addColorStop(0.18, '#ffe8b45c')
+      streak.addColorStop(0.58, '#fff1c163')
+      streak.addColorStop(0.84, '#ffe4af35')
+      streak.addColorStop(1, '#ffe4af00')
+      g.fillStyle = streak
+      g.fillRect(u, 0, 112, h)
+    }
+  })
+  local(stairs.end - 0.098, (stairs.split + stairs.balcony) / 2, -PI / 2)
+  panel(loftLight, 0, stairs.height + 0.46, 0, stairs.balcony - stairs.split - 0.14, 1.03, false, true)
+  local()
   // Stored props sit on crates, against the wall or under the gallery
   // supports. Both approaches to the stairs must stay clear.
   function packageBox(x, y, z, w, h, d, color) {
@@ -487,32 +546,37 @@ export function createArena(scene) {
   local(0, back)
   box(-12.18, 0.91, 0.82, 1.93, 1.77, 0.15, 0x816c5c, [-0.17, 0.03, -0.11])
   box(-12.18, 0.91, 0.91, 1.8, 1.66, 0.13, 0xab917b, [-0.17, 0.03, -0.11])
-  for (let i = 0; i < 5; i++) {
-    box(-8.76 + i * 0.28, 1.13, 0.66 + i * 0.019, 0.232, 1.96 + random() * 0.68, 0.16, plank(), [
+  for (let i = 0; i < 3; i++) {
+    box(-7.51 + i * 0.24, 1.13, 0.17 + i * 0.019, 0.228, 1.96 + random() * 0.68, 0.12, 0x8d735d, [
       0,
       0,
       -0.13 + i * 0.024,
     ])
   }
   // Recessed utility cabinet and conduit on the far wall.
+  local(-1.57, back)
   box(7.63, 7.28, 0.24, 4.12, 3.36, 0.4, 0x5c5650, null, 0.23)
   box(7.61, 6.33, 0.52, 4.05, 1.41, 0.23, 0x706866)
   for (let i = 0; i < 3; i++) {
-    box(7.11, 7.37 + 0.43 * i, 0.43, 3.2 - i * 0.39, 0.368, 0.82, 0x746760)
-    box(7.11, 7.4 + 0.43 * i, 0.858, 3.08 - i * 0.39, 0.24, 0.07, 0x9d9088)
-    const x = 8.79 + i * 0.099
-    beam([x, 7.55, 0.9], [x, 2.57, 0.56], 0.037, ink)
-    beam([x, 2.03, 0.56], [x, 0.59, 0.56], 0.035, ink)
-    beam([x, 0.58, 0.56], [12.15, 0.58, 0.56], 0.038, ink)
+    box(7.78, 6.87 + 0.41 * i, 0.43, 2.29 - i * 0.36, 0.327, 0.68, 0x635d5d)
+    box(7.78, 6.93 + 0.41 * i, 0.777, 2.19 - i * 0.36, 0.212, 0.07, 0x837e7a)
+    box(7.68, 5.8 + i * 0.31, 0.66, 3.86, 0.021, 0.06, steel)
+    const x = 8.67 + i * 0.052
+    beam([x, 7.48, 0.83], [x, 5.44, 0.7], 0.017, ink)
+    beam([x, 5.44, 0.7], [x + 0.02, 4.73, 0.231], 0.024, ink)
+    beam([x + 0.02, 4.73, 0.231], [x, 0.494 + i * 0.063, 0.231], 0.024, ink)
+    beam([x, 0.494 + i * 0.063, 0.231], [12.15, 0.494 + i * 0.063, 0.231], 0.024, ink)
   }
-  box(8.99, 2.25, 0.49, 0.73, 1.22, 0.51, trim)
-  for (let i = 0; i < 4; i++) box(8.99, 1.79 + i * 0.09, 0.77, 0.51, 0.041, 0.09, ink)
-  box(8.99, 2.49, 0.77, 0.48, 0.47, 0.08, 0xcedeeb)
-  box(9, 2.52, 0.83, 0.42, 0.19, 0.05, trim, [0, 0, -0.63])
-  for (let j = 0; j < 3; j++) box(10.44 + j * 0.81, 0.58, 0.57, 0.08, 0.21, 0.19, brass)
+  local(-1.28, back - 0.37)
+  box(8.99, 2.25, 0.49, 0.53, 1.11, 0.26, trim)
+  for (let i = 0; i < 4; i++) box(8.99, 1.79 + i * 0.09, 0.63, 0.43, 0.041, 0.048, ink)
+  box(8.99, 2.49, 0.64, 0.48, 0.47, 0.08, 0xcedeeb)
+  box(9, 2.52, 0.699, 0.42, 0.19, 0.05, trim, [0, 0, -0.63])
+  for (let j = 0; j < 3; j++) box(9.05 + j * 0.48, 0.55, 0.64, 0.08, 0.21, 0.11, brass)
+  local(0, back)
   box(0, 9.03, 0.45, 36.33, 0.82, 0.82, umber)
   box(0, 8.65, 0.52, 36.3, 0.074, 0.88, 0x4b3028)
-  for (const x of [-10.04, 10.04]) {
+  for (const x of [-pier, pier]) {
     for (const d of [-1, 1]) iron([x, 7.05, 0.73], [x + 1.49 * d, 8.69, 0.73], 0.34, 0x754124)
     box(x, 8.27, 0.62, 0.94, 0.62, 0.82, 0x825533)
   }
@@ -523,7 +587,27 @@ export function createArena(scene) {
     for (let j = -1; j <= 1; j++) {
       const x = j * 8.48
       panel(wash, x, 4.61, 0.024, 8.52, 9.22, false, true)
-      if (j === 0 && side === -1) {
+      if (side === 1 && j <= 0) {
+        // Recessed, shaded storage below the loft. The open gallery looks
+        // through its mullions into this darker bay instead of bright sky.
+        box(x, 2.1, 0.044, 8.46, 4.15, 0.069, 0x56493f, null, 0.42)
+        box(x, 6.14, 0.042, 8.46, 3.92, 0.083, 0x6a5c4e, null, 0.41)
+        for (const y of [1.14, 2.27, 3.41, 4.28, 6.22])
+          box(x, y, 0.099, 8.47, 0.084, 0.111, 0x362d28)
+        for (const u of [-3.83, -0.92, 2.13]) {
+          box(x + u, 2.1, 0.13, 0.14, 4.1, 0.16, 0x493a34)
+          box(x + u, 2.27, 0.218, 0.21, 0.39, 0.042, trim)
+        }
+      } else if (side === -1 && j === 1) {
+        // A folded stack of metal trestles at the left of the target row.
+        box(x, 1.73, 0.081, 7.97, 3.45, 0.13, 0x6c594b, null, 0.22)
+        for (const dx of [-3.9, -0.16, 3.9])
+          box(x + dx, 1.85, 0.2, 0.14, 3.79, 0.136, 0x483a33)
+        for (let row = 0; row < 4; row++) {
+          box(x, 0.94 + row * 0.57, 0.17, 7.79, 0.107, 0.22, 0x968777)
+          box(x, 0.85 + row * 0.57, 0.17, 7.79, 0.075, 0.2, 0x332e2b)
+        }
+      } else if (j === 0 && side === -1) {
         // Rusted utility lines break up the central brick pier.
         brickwork(x, 1.09, 0.018, 8, 5)
         for (let k = 0; k < 4; k++) {
@@ -533,10 +617,8 @@ export function createArena(scene) {
         }
         for (const dx of [-2.69, 1.46]) box(x + dx, 5, 0.46, 0.16, 1.93, 0.22, trim)
       } else {
-        for (const k of [-1, 0, 1]) {
-          const elevated = side > 0 && j === -1
-          casement(x + k * 1.41, elevated ? 4.94 : 2.45, 0.047, elevated ? 3.14 : 4.74, false, 1.17)
-        }
+        for (const k of [-1, 0, 1])
+          casement(x + k * 1.41, 2.45, 0.047, 4.74, false, 1.17)
       }
       post(x - 4.24, 0.4)
       wallLight(x - 4.24, 3.38, 0.91)
@@ -616,7 +698,9 @@ export function createArena(scene) {
       36.89,
       0.17,
       0.62,
-      pick([0x825139, 0x75452c, 0x844d33, 0x855437, 0x73503e]),
+      pick(ceilingTones),
+      null,
+      0.33,
     )
   }
   for (const x of [-17.75, -9.9, 0, 9.9, 17.75]) {
@@ -638,16 +722,23 @@ export function createArena(scene) {
     }
   }
   for (const x of [-13.93, -5.17, 5.17, 13.93]) {
-    for (const y of [8.23, 9.69]) box(x, y, 5.4, 0.224, 0.17, 24.28, 0x858383)
+    for (const y of [8.23, 9.69]) box(x, y, 5.4, 0.224, 0.17, 24.28, 0x615b59)
     for (let j = 0; j < 9; j++) {
       const z = -6.36 + j * 2.71
       iron([x, 8.24, z], [x, 9.65, z + 2.71], 0.14, 0x716c68)
       iron([x, 9.65, z], [x, 8.24, z + 2.71], 0.14, 0x888177)
     }
   }
-  for (const z of [-1.19, 1.67, 5.94, 10.56]) {
+  for (const z of [-2.36, 1.67, 5.94, 10.56]) {
     for (const x of [-5.16, 5.16]) {
       for (const y of [8.24, 9.42]) box(x, y, z, 10.3, 0.191, 0.23, 0x827976)
+      if (z < 0) {
+        const s = Math.sign(x)
+        iron([s * 2.78, 8.24, z], [s * 5.66, 9.42, z], 0.14, 0x9f9892)
+        iron([s * 5.66, 8.24, z], [s * 2.78, 9.42, z], 0.14, 0x9f9892)
+        iron([s * 5.66, 8.24, z], [s * 6.49, 9.59, z], 0.304, 0x998e84)
+        continue
+      }
       for (let k = 0; k < 3; k++) {
         const dx = x - 5.1 + k * 3.42
         iron([dx, 8.29, z], [dx + 3.42, 9.39, z], 0.157, 0x9f9892)
@@ -673,9 +764,9 @@ export function createArena(scene) {
       dot(x, 5.943, z, 0.51, 0.054, glow)
     }
   }
-  for (const x of [-9.9, 0, 9.9]) {
-    box(x, 7.93, 0.2, 0.97, 1.02, 13.2, 0x905b35)
-    box(x, 7.423, 0.2, 0.95, 0.054, 13.18, 0xae7144)
+  for (const x of [-pier, 0, pier]) {
+    box(x, 7.93, 0.2, 0.97, 1.02, 13.2, 0x694e3b, null, 0.35)
+    box(x, 7.423, 0.2, 0.95, 0.054, 13.18, 0x694e3b, null, 0.39)
     for (let j = 0; j < 6; j++) {
       const z = -6 + j * 2.25
       box(x, 7.87, z, 1.01, 0.81, 0.135, 0x623a24)
@@ -685,6 +776,20 @@ export function createArena(scene) {
       }
     }
   }
+  // Steel chords sit against the darker timber spandrel behind the board.
+  for (const side of [-1, 1]) {
+    iron([side * 2.32, 7.18, -5.93], [side * 3.32, 9.46, -5.93], 0.127, 0x827b72)
+    iron([side * 2.87, 8.49, -5.98], [-side * 2.34, 7.21, -5.98], 0.188, 0x756f69)
+    box(side * 2.32, 7.18, -5.93, 0.25, 0.23, 0.28, steel)
+    for (const z of [-5.34, -2.44, 1.32, 4.82, 8.67]) {
+      box(side * pier, 7.44, z, 0.42, 0.127, 0.47, 0x4b4139)
+      box(side * pier, 7.36, z, 0.286, 0.36, 0.097, 0x705745)
+      box(side * pier, 7.3, z, 0.31, 0.35, 0.24, 0x66594f)
+    }
+    box(side * pier, 7.07, 1.73, 0.194, 0.154, 15.49, 0x8d827b)
+    box(side * pier, 6.953, 1.73, 0.23, 0.075, 15.49, 0x4b433f)
+    box(side * pier, 6.915, 1.73, 0.25, 0.029, 15.49, 0xb3a69c)
+  }
   const roof = flush(false)
   // Faded practice lines and cracks in the poured concrete.
   box(0, -0.21, 5.6, 36.7, 0.39, 25.45, greyWood)
@@ -692,27 +797,33 @@ export function createArena(scene) {
     for (let i = -5; i <= 5; i++) {
       const x = i * 3.5,
         z = -5.55 + j * 2.58
-      box(x, -0.051, z, 3.495, 0.102, 2.575, pick([0xb49e8d, 0xba9f8b, 0xb9a18e, 0xbfa38c]))
+      box(x, -0.051, z, 3.495, 0.102, 2.575, pick([0xb09e90, 0xb49f8d, 0xb19e90, 0xb6a190]))
     }
-  const cracks = texture(768, 768, (g) => {
-    for (let j = 0; j < 13; j++) {
-      g.beginPath()
-      g.moveTo(381, 0)
-      let a = 0
-      for (let i = 0; i < 47; i++) {
-        a = a * 0.84 + (random() - 0.5) * 0.23
-        g.lineTo(381 + 190 * a + j * 0.24, i * 17)
+  // A branching hairline fracture shared across the concrete floor.
+  const cracks = texture(512, 512, (g) => {
+    function fissure(x, y, dx, dy, length, weight) {
+      const points = [[x, y]]
+      for (let i = 0; i < length; i++) {
+        x += dx + (random() - 0.5) * 22
+        y += dy + (random() - 0.5) * 15
+        if (i && i % 5 === 0 && weight > 1) fissure(x, y, random() < 0.5 ? -14 : 14, 9, 5, 0.74)
+        points.push([x, y])
       }
-      g.strokeStyle = '#5c394128'
-      g.lineWidth = 2 + random() * 4
-      g.stroke()
+      for (const [offset, stroke] of [[1.2, '#fff9da5b'], [0, '#4c3b349a']]) {
+        g.beginPath()
+        for (const [u, v] of points) g.lineTo(u + offset, v)
+        g.strokeStyle = stroke
+        g.lineWidth = weight
+        g.stroke()
+      }
     }
+    fissure(234, 11, 1, 19.6, 25, 1.72)
   })
-  for (let i = 0; i < 20; i++) {
-    const x = (random() > 0.5 ? 1 : -1) * (3.18 + random() * 11)
-    const c = panel(cracks, x, 0.008, random() * 11 - 5, 1 + random(), 1 + random() * 1.38, true)
-    c.rotateZ(random() * PI)
-  }
+  for (const [x, z, w, d, rotation] of [
+    [6.27, 0.11, 3.36, 5.1, 0.52], [7.92, 1.32, 1.89, 2.72, -0.97],
+    [2.25, -2.51, 2.68, 1.34, 0.59], [-6.84, 3.23, 1.94, 3.71, -0.16],
+    [-12.06, 0.97, 1.81, 2.78, 0.96], [12.41, 5.43, 2.07, 3.82, -0.78],
+  ]) panel(cracks, x, 0.008, z, w, d, true).rotateZ(rotation)
   // Copper guide channels. Keep a dark recess even in direct light. The
   // diffuser is unlit so it reads at both ends of the lane and in shadow.
   const amber = texture(256, 8, (g, w, h) => {
@@ -734,14 +845,23 @@ export function createArena(scene) {
     g.fillStyle = band
     g.fillRect(0, 0, w, h)
   })
-  for (const x of [-6.9, 0, 6.9]) {
-    box(x, 0.005, 0.42, 0.266, 0.014, 14.25, 0x43271f)
-    for (const side of [-1, 1]) {
-      box(x + side * 0.108, 0.012, 0.42, 0.019, 0.009, 14.25, 0xb6794e)
-      box(x + side * 0.144, 0.006, 0.42, 0.011, 0.006, 14.25, 0xcdac86)
+  // In the supplied range footage all three grooves converge at the desk.
+  // Rotate each complete channel, including the light card, as one unit.
+  const farZ = back + 0.47,
+    nearZ = 7.52
+  for (const side of [-1, 0, 1]) {
+    const farX = side * (pier - 0.24)
+    const nearX = side * 0.29
+    const span = Math.hypot(farX - nearX, nearZ - farZ)
+    local((farX + nearX) / 2, (nearZ + farZ) / 2, Math.atan2(nearX - farX, nearZ - farZ))
+    box(0, 0.005, 0, 0.21, 0.014, span, 0x442d25)
+    for (const edge of [-1, 1]) {
+      box(edge * 0.103, 0.012, 0, 0.017, 0.009, span, 0x80583e)
+      box(edge * 0.117, 0.006, 0, 0.011, 0.006, span, 0xcdac86)
     }
-    panel(amber, x, 0.022, 0.42, 0.592, 14.25, true, true).renderOrder = 2
+    panel(amber, 0, 0.022, 0, 0.486, span, true, true, 0.87).renderOrder = 2
   }
+  local()
   // Dark tiled apron, with a cool pool of light from the control terminal.
   for (let j = 0; j < 9; j++)
     for (let i = -12; i <= 12; i++) {
@@ -794,6 +914,27 @@ export function createArena(scene) {
       edge.addColorStop(1, '#37293200')
       g.fillStyle = edge
       g.fillRect(0, 0, w, h)
+    }
+    // Project pools of warm light and the shaded gallery onto the same
+    // floor texture as the grit. No extra transparent planes at grazing angles.
+    function pool(x, z, width, depth, color) {
+      g.save()
+      g.translate((x / 36.35 + 0.5) * w, ((z - 5.58) / 24.77 + 0.5) * h)
+      g.scale(w * width / 36.35, h * depth / 24.77)
+      const source = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+      source.addColorStop(0, color)
+      source.addColorStop(1, color.slice(0, 7) + '00')
+      g.fillStyle = source
+      g.fillRect(-1, -1, 2, 2)
+      g.restore()
+    }
+    pool(-1.48, -1.05, 9.51, 7.26, '#5b524ab3')
+    pool(16.84, 0.6, 6.55, 8.02, '#332827ba')
+    pool(-16.15, -1.76, 5.92, 5.66, '#46342880')
+    for (const side of [-1, 1]) {
+      pool(side * 4.17, 6.21, 5.32, 3.65, '#ffdfa985')
+      pool(side * 4.17, 6.86, 3.8, 1.99, '#fff1dbaa')
+      pool(side * 4.17, -5.98, 2.44, 1.09, '#ffdda64f')
     }
     // Daylight from the tall western windows.
     g.save()
@@ -903,12 +1044,25 @@ export function createArena(scene) {
   local(0.046, -0.52)
   // Sloped control table. The display is also raycast in play.
   box(0, 0.39, 8.071, 2.97, 0.785, 0.48, 0x22272e)
-  box(0, 0.785, 8.09, 2.99, 0.072, 0.48, 0x535659)
+  box(0, 0.855, 8.09, 2.99, 0.14, 0.48, 0x323037)
+  box(0, 0.954, 8.09, 3.05, 0.06, 0.52, 0x5c544d)
+  box(0, 0.977, 8.306, 2.96, 0.016, 0.051, 0x7d7770)
+  for (const x of [-1.24, -0.68, 0.31, 1.11]) {
+    box(x, 0.984, 8.068, 0.012, 0.004, 0.39, 0x353337)
+    dot(x + 0.035, 0.987, 8.203, 0.018, 0.003, 0x232429)
+  }
   box(0, 0.575, 8.418, 2.04, 0.84, 0.163, 0x182734, [-0.218, 0, 0])
   box(0, 0.58, 8.5, 1.96, 0.794, 0.067, 0x708a91, [-0.218, 0, 0])
   for (const s of [-1, 1]) {
     panel(strip, s * 1.51, 0.61, 8.635, 0.38, 0.897, false, true, 0.77).material.blending = T.AdditiveBlending
-    box(s * 1.27, 0.462, 8.321, 0.44, 0.89, 0.31, 0x394045)
+    // Sloping cheeks and inset louvers only occupy the blank sides of the
+    // housing, clear of both the interactive glass and the front worktop.
+    box(s * 1.571, 0.408, 8.27, 0.124, 0.78, 0.644, 0x1d2531)
+    box(s * 1.571, 0.81, 8.211, 0.124, 0.411, 0.601, 0x202a3a, [0.174, 0, 0])
+    box(s * 1.576, 1.039, 8.244, 0.113, 0.04, 0.61, 0x354153, [0.174, 0, 0])
+    box(s * 1.27, 0.462, 8.321, 0.44, 0.89, 0.31, 0x242933)
+    for (const y of [0.764, 0.836])
+      box(s * 1.212, y, 8.481, 0.38, 0.047, 0.02, 0x43494f)
     box(s * 1.25, 0.34, 8.51, 0.39, 0.55, 0.11, trim)
     box(s * 1.29, 0.662, 8.52, 0.36, 0.069, 0.17, 0x829292)
     box(s * 1.5, 0.537, 8.31, 0.167, 1.07, 0.4, 0x1c2229)
@@ -936,7 +1090,7 @@ export function createArena(scene) {
   for (const node of scene.children) {
     if (node.geometry !== plane) continue
     const { map, opacity } = node.material
-    if (map !== aoMap && map !== cracks && map !== windowGlass) continue
+    if (map !== aoMap && map !== cracks && map !== windowGlass && map !== glowMap) continue
     const key = [map.id, opacity, node.position.z > yard.wall].join()
     if (!repeated.has(key)) repeated.set(key, [])
     repeated.get(key).push(node)

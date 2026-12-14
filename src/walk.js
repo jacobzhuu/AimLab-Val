@@ -1,5 +1,4 @@
 import { MathUtils as math } from 'three'
-import { lanes } from './training.js'
 import { crates, platforms, stairs as a, yard } from './layout.js'
 
 // Rendering and collision use a single shared hall frame.
@@ -58,8 +57,8 @@ function stairFloor(u, v, feet) {
   return feet >= a.height - 0.7 && u >= a.end && v <= a.balcony ? a.height : 0
 }
 
-export function floorStep(x, z, oldX, oldZ, feet, roam, obstacles = lanes) {
-  if (!roam) return { x: math.clamp(x, -9.85, 9.85), z: math.clamp(z, 9.79, 16.1), floor: 0 }
+export function floorStep(x, z, oldX, oldZ, feet, builtInMap = true, obstacles = []) {
+  if (!builtInMap) return { x: math.clamp(x, -9.85, 9.85), z: math.clamp(z, 9.79, 16.1), floor: 0 }
   const prevU = c * (oldX - hallX) - s * (oldZ - hallZ)
   const prevV = s * (oldX - hallX) + c * (oldZ - hallZ)
   let u = c * (x - hallX) - s * (z - hallZ)
@@ -84,13 +83,21 @@ export function floorStep(x, z, oldX, oldZ, feet, roam, obstacles = lanes) {
   for (const [x1, x2, z1, z2, h] of crateTops) {
     if (feet < h - 1e-9) slide(x1, x2, z1, z2)
   }
-  // The two open side aisles bypass the waist-high divider.
+  // Only the desk and sandbags extend towards the player. The exposed
+  // ends of the rail use the 53 cm post caps, leaving both aisles open.
   const near = 7.19,
-    far = 9.37
-  if (feet < 0.72) slide(-12.85, 12.85, near, far)
+    deskEdge = 9.37,
+    railEdge = 7.81 + 0.53 / 2 + r,
+    bags = 8.68,
+    rail = 12.85
+  if (feet < 0.72) {
+    slide(-bags, bags, near, deskEdge)
+    slide(-rail, rail, near, railEdge)
+  }
   let floor = stairFloor(u, v, feet)
-  if (Math.abs(u) < 12.85 && v > near && v < far) {
-    floor = Math.abs(u) < 1.74 ? 1.14 : Math.abs(u) < 2.35 || Math.abs(u) > 8.68 ? 0.79 : 0.98
+  const across = Math.abs(u)
+  if (across < rail && v > near && v < (across < bags ? deskEdge : railEdge)) {
+    floor = across < 1.74 ? 1.14 : across < 2.35 || across >= bags ? 0.79 : 0.98
   }
   // Adjacent crates can overlap within the player's radius. Resolve the
   // highest supporting deck only after the side collisions have settled.

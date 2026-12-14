@@ -3,6 +3,7 @@ import { createContactFx, createBreakFx } from './contactFx.js'
 import { batchBots, createBot } from './bots.js'
 import { cloneLocalModel, disposeLocalModel } from './imports.js'
 import { lanes, goals } from './training.js'
+import { deskCommand } from './panels.js'
 
 // The visor sits 2.17 model units above the soles. Match the eye plane
 // without lifting the feet or moving the camera when changing target count.
@@ -236,6 +237,8 @@ export function createField(scene, camera, worldMesh) {
     if (!contact || contact.distance > 49) return
     if (type) return seaFx.play(contact, type, side)
     const n = surfaceNormal(contact)
+    // Keep the readout legible after repeated impacts.
+    if (!map && contact.object.userData.rangeConsole) return fx.burst(contact.point, n)
     stamp.position.copy(contact.point).addScaledVector(n, 0.006)
     stamp.quaternion.setFromUnitVectors(front, n)
     stamp.updateMatrix()
@@ -348,28 +351,44 @@ export function createField(scene, camera, worldMesh) {
       b.rest = single ? 0 : randFloat(0, 0.32)
       b.goal = x
     })
+    // Starting or restarting from the lanes must not push the player
+    // out of a bot that just appeared at the old default spawn.
+    for (const b of active) {
+      const { x, z } = b.group.position
+      if (Math.hypot(camera.position.x - x, camera.position.z - z) >= 0.7) continue
+      if (single) spawn()
+      else b.group.visible = false
+    }
     update(0, 0, 0)
   }
 
-  // Keep random targets in front of the console on narrow screens, even
-  // when the player starts a challenge from elsewhere in the building.
-  function halfWidth(z) {
-    return Math.max(3, camera.position.z - z) * Math.min(0.62, camera.aspect * 0.45)
+  // Restrict front-on challenges to the visible width of a narrow display.
+  // From either flank, keep the full depth of the range in play.
+  function laneSpan(z) {
+    const eye = camera.position
+    if (eye.z < 7.19 || Math.abs(eye.x) >= laneEdge) return [-laneEdge, laneEdge]
+    const range = Math.min(laneEdge, (eye.z - z) * Math.min(0.62, camera.aspect * 0.45))
+    return [Math.max(eye.x - range, -laneEdge), Math.min(eye.x + range, laneEdge)]
   }
   function spawn() {
     if (!single) return
     const b = bots[centerLane]
     const pos = b.group.position
-    let z, x
     const eye = camera.position
     const oldAngle = Math.atan2(pos.x - eye.x, eye.z - pos.z)
+    // A fallback on the opposite side also handles a string of samples
+    // directly under the player, or a view across the angle wrap at ±π.
+    let z = -3.9
+    const [left, right] = laneSpan(z)
+    let x = eye.x < 0 ? right : left
     for (let i = 0; i < 12; i++) {
-      z = randFloat(-5.1, 1.5)
-      const range = Math.min(laneEdge, halfWidth(z))
-      const midpoint = clamp(eye.x, -laneEdge, laneEdge)
-      x = randFloat(Math.max(midpoint - range, -laneEdge), Math.min(midpoint + range, laneEdge))
-      if (Math.hypot(eye.x - x, eye.z - z) < 1) continue
-      if (Math.abs(Math.atan2(x - eye.x, eye.z - z) - oldAngle) > 0.13) break
+      const nextZ = randFloat(-5.1, 1.5)
+      const nextX = randFloat(...laneSpan(nextZ))
+      if (Math.hypot(eye.x - nextX, eye.z - nextZ) < 1) continue
+      x = nextX
+      z = nextZ
+      const delta = Math.atan2(x - eye.x, eye.z - z) - oldAngle
+      if (Math.cos(delta) < Math.cos(0.13)) break
     }
     pos.set(x, 0, z)
     b.group.visible = true
@@ -385,10 +404,9 @@ export function createField(scene, camera, worldMesh) {
     let low = b.min,
       high = b.max
     if (single) {
-      const range = halfWidth(p.z)
-      const midpoint = clamp(camera.position.x, -laneEdge, laneEdge)
-      low = Math.max(low, midpoint - range)
-      high = Math.min(high, midpoint + range)
+      const [left, right] = laneSpan(p.z)
+      low = Math.max(low, left)
+      high = Math.min(high, right)
     }
     // Keep the bot out of the player's collision cylinder during free roam.
     const dz = p.z - camera.position.z
@@ -507,6 +525,7 @@ export function createField(scene, camera, worldMesh) {
     obstacles,
     trace,
     cast,
+    deskCommand: () => (map ? undefined : deskCommand(contact)),
     spawn,
     impact,
     miss,
