@@ -37,7 +37,7 @@ import {
 import { createBoard } from './board.js'
 import { drawMap } from './map.js'
 import { createMarker } from './marker.js'
-import { turnScale, speed, skills, expend, skillState, advanceTailwind } from './controller.js'
+import { turnScale, speed, stepLength, skills, expend, skillState, advanceTailwind } from './controller.js'
 import { MathUtils as math } from 'three'
 import { createScene } from './scene.js'
 import { createHUD } from './hud.js'
@@ -121,7 +121,7 @@ async function boot() {
     measuredAngle = 0
   const body = locomotion()
   const control = handling()
-  let stepSide = 1,
+  let quietStep = false,
     checkpoint = 0,
     report = null
   let swapTime = 0,
@@ -406,7 +406,7 @@ async function boot() {
     canvas.focus({ preventScroll: true })
     sound.ambience(true, surface.outdoor, skillsNow.drift)
     sound.tailwind(skillsNow.tailwind)
-    if (fresh) sound.play('start')
+    if (fresh && s.mode === 'reflex') sound.play('start')
     lastPlay = last = performance.now()
     if (resumeSkill !== null) cast(resumeSkill)
     resumeSkill = null
@@ -415,7 +415,7 @@ async function boot() {
     panel = ''
     reset(mode, options)
     if (phase !== 'playing') start()
-    else sound.play('start')
+    else if (mode === 'reflex') sound.play('start')
   }
   function pause(which = 'pause') {
     if (phase !== 'playing' && !mouse.pending) return
@@ -1391,12 +1391,13 @@ async function boot() {
       step = 0
     }
     if (body.grounded && !boost && !result.landed) {
+      // Keep the last gait while braking if Shift and movement end together.
+      if (right || forward) quietStep = !!(walk || ducking)
       step += result.distance
       motion.stride += result.distance
-      if (step >= 1.9) {
-        step -= 1.9
-        stepSide *= -1
-        sound.play('step', { ...surface, pan: stepSide * 0.18, quiet: !!(walk || ducking) })
+      if (step >= stepLength) {
+        step -= stepLength
+        sound.play('step', { ...surface, quiet: quietStep })
       }
     }
     if (surface.checkpoint && body.grounded && surface.checkpoint === checkpoint + 1) {
@@ -1559,6 +1560,8 @@ async function boot() {
     motion.swayX = math.damp(motion.swayX, 0, 10, sim)
     motion.swayY = math.damp(motion.swayY, 0, 10, sim)
     if (phase === 'playing') {
+      const spawn = field.takeSpawnCue()
+      if (spawn) sound.play('spawn', spawn)
       const dropped = marker.near(camera.position)
       hud.live(
         skillsNow,

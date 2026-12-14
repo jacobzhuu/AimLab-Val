@@ -135,6 +135,48 @@ function summon(resume) {
   ]
 }
 
+// Two brief contacts 83–97 ms apart, with a softer sole scuff around
+// the second one. Alternate the weight, not just the playback speed.
+const gait = [
+  [0.089, 1, 0.93],
+  [0.084, 1.06, 0.71],
+  [0.097, 0.94, 0.82],
+  [0.087, 0.98, 1.04],
+]
+
+function footfalls(key, body, grit, ring) {
+  const variants = {}
+  for (const [i, [toe, pitch, weight]] of gait.entries()) {
+    const hz = body * pitch
+    variants[key + (i || '')] = [
+      bend(0, hz * 1.27, hz * 0.82, 0.003, 0.079, 0.0012, 0.0045),
+      band(0, hz * 1.29, 270, 0.019, 0.0044),
+      band(0.001, grit * pitch, 930, 0.014, 0.003),
+      band(0.002, 3480, 1740, 0.005, 0.004),
+      band(0.004, ring, ring * 0.34, 0.006, 0.016),
+      band(0.003, hz * 0.65, 130, 0.006, 0.022, 0.004),
+      band(0.022, 10200, 4100, 0.00087, 0.038, 0.061),
+      band(toe - 0.033, 1790, 1200, 0.0019, 0.045, 0.025),
+      bend(toe, hz * 1.44, hz * 0.83, 0.003, 0.085 * weight, 0.0017, 0.0044),
+      band(toe, hz * 1.52, 340, 0.022 * weight, 0.005),
+      band(toe, grit, 1150, 0.012 * weight, 0.004),
+      band(toe + 0.011, ring, ring * 0.72, 0.006, 0.022, 0.009),
+      band(toe + 0.013, 8640, 4250, 0.002, 0.017, 0.023),
+      band(toe + 0.028, 1780, 1040, 0.0031, 0.017, 0.012),
+      band(toe + 0.046, 258, 189, 0.0047, 0.022),
+      band(toe + 0.052, 530, 450, 0.004, 0.018),
+      band(toe + 0.041, 12000, 3900, 0.0016, 0.016, 0.007),
+    ]
+  }
+  return variants
+}
+
+const steps = {
+  ...footfalls('step', 298, 1560, 410),
+  ...footfalls('stepWood', 203, 1150, 824),
+  ...footfalls('stepTile', 326, 2570, 1210),
+}
+
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
 // Negative Hz selects filtered noise. All times are in seconds.
 const cues = {
@@ -288,23 +330,27 @@ const cues = {
     [0.023, -1590, 0.24, 0.073, 138],
     [0.038, 835, 0.043, 0.04, 772],
   ],
-  step: [
-    [0, 116, 0.093, 0.032, 73],
-    [0.009, -1600, 0.14, 0.03, 215],
-    [0.026, -3500, 0.076, 0.043, 1380],
-    [0.055, 82, 0.035, 0.027, 69],
-  ],
-  stepWood: [
-    [0, 168, 0.078, 0.058, 115],
-    [0.002, 339, 0.049, 0.04, 307],
-    [0.006, -1040, 0.17, 0.042, 125],
-    [0.036, -2450, 0.058, 0.066, 810],
-  ],
-  stepTile: [
-    [0, -3150, 0.134, 0.021, 380],
-    [0.003, 188, 0.098, 0.036, 104],
-    [0.008, 793, 0.031, 0.032, 712],
-    [0.043, -1730, 0.094, 0.029, 237],
+  ...steps,
+  // Materialisation: a metallic latch, a falling low pulse under a
+  // widening hiss, then a much quieter release in the midrange.
+  spawn: [
+    bend(0, 894, 485, 0.019, 0.043, 0.006, 0.018),
+    band(0.001, 668, 260, 0.028, 0.013, 0.006),
+    bend(0, 3710, 3900, 0.014, 0.03, 0.007, 0.037),
+    bend(0.006, 7750, 7686, 0.015, 0.026, 0.016, 0.028),
+    band(0.009, 3970, 340, 0.014, 0.02, 0.011),
+    band(0.012, 574, 88, 0.031, 0.022, 0.008),
+    bend(0.018, 4530, 4600, 0.027, 0.023, 0.021, 0.027),
+    bend(0.03, 148, 54, 0.046, 0.049, 0.064, 0.108),
+    band(0.031, 441, 285, 0.013, 0.102, 0.048),
+    band(0.009, 7840, 4690, 0.013, 0.104, 0.029),
+    band(0.032, 5300, 2850, 0.017, 0.07, 0.081),
+    band(0.052, 3210, 1380, 0.011, 0.092, 0.049),
+    band(0.071, 834, 143, 0.008, 0.04, 0.024),
+    band(0.092, 5640, 270, 0.01, 0.034, 0.041),
+    band(0.115, 7010, 760, 0.009, 0.038, 0.031),
+    band(0.154, 351, 257, 0.005, 0.077, 0.02),
+    band(0.206, 2870, 1640, 0.006, 0.036, 0.077),
   ],
   // Every marker is dispatched by the animation clock. No late clack
   // remains queued when the player changes slots mid-gesture.
@@ -709,6 +755,7 @@ function synth(context, layers, seed = layers.length) {
   return buffer
 }
 
+const groundHz = 260
 const glideHz = 989
 const whisperHz = 3420
 const whisperGain = 0.038
@@ -737,7 +784,7 @@ function wind(context, output) {
   source.loop = true
   const filter = context.createBiquadFilter()
   filter.type = 'bandpass'
-  filter.frequency.value = 340
+  filter.frequency.value = groundHz
   filter.Q.value = 0.7
   const drift = context.createOscillator()
   drift.frequency.value = 0.105
@@ -907,17 +954,20 @@ const motions = [
   'tideThrow',
   'tideReel',
 ]
+const warmCues = ['spawn', ...Object.keys(steps), ...motions]
 const maxVoices = 24
 const breakSteps = [1, 1.06, 1.12, 1.19, 1.26]
 const lightKeys = ['tideLight', 'tideLightBack', 'tideLightCross']
 const orbitKeys = ['tideOrbit', 'tideOrbitBack', 'tideOrbitLift']
 
-function cueKey(event, details) {
+function cueKey(event, details, foot = 0) {
   if (event === 'storm' && details.resume) return 'stormResume'
   if (event === 'blade' && details.burst && details.count !== 1) return 'bladeVolley'
   if (event === 'step' || event === 'land') {
-    if (details.surface === 'wood') return event + 'Wood'
-    if (details.surface === 'tile') return event + 'Tile'
+    const floor = details.surface === 'wood' ? 'Wood' : details.surface === 'tile' ? 'Tile' : ''
+    const variant = Number.isInteger(details.variant) ? details.variant : foot
+    if (event === 'step' && variant > 0 && variant < gait.length) return event + floor + variant
+    return event + floor
   }
   return event
 }
@@ -958,7 +1008,7 @@ export function createSound() {
     active = false,
     outside = false,
     drifting = false,
-    foot = -1
+    foot = 0
   const buffers = new Map()
   const voices = new Map()
 
@@ -1000,9 +1050,11 @@ export function createSound() {
     }
     if (!context || (!active && !breeze) || (!changed && breeze)) return
     breeze ??= wind(context, mix)
-    const intensity = (outside ? 0.074 : 0.033) + (drifting ? 0.137 : 0)
+    // Keep the ground bed below sole friction without changing the flight mix.
+    const ground = outside ? 0.027 : 0.013
+    const intensity = drifting ? (outside ? 0.211 : 0.17) : ground
     const fade = !active ? 0.065 : drifting ? 0.068 : 0.14
-    breeze.frequency.setTargetAtTime(drifting ? glideHz : 340, context.currentTime, fade)
+    breeze.frequency.setTargetAtTime(drifting ? glideHz : groundHz, context.currentTime, fade)
     breeze.gain.setTargetAtTime(active ? intensity : 0, context.currentTime, fade)
     breeze.whisper.setTargetAtTime(drifting ? whisperGain : 0, context.currentTime, drifting ? 0.03 : 0.046)
   }
@@ -1015,10 +1067,10 @@ export function createSound() {
   // Keep synthesis off the first control event. Older engines can render
   // one buffer at a time between frames, with on-demand playback throughout.
   function warmMotion(i = 0) {
-    if (!context || i >= motions.length) return
+    if (!context || i >= warmCues.length) return
     const render = () => {
       if (!context) return
-      cached(motions[i])
+      cached(warmCues[i])
       warmMotion(i + 1)
     }
     if (window.requestIdleCallback) window.requestIdleCallback(render, { timeout: 180 })
@@ -1044,13 +1096,12 @@ export function createSound() {
 
   function play(event, details = {}) {
     if (!context || !volume || !Object.hasOwn(cues, event)) return
-    let key = cueKey(event, details)
+    let key = cueKey(event, details, foot)
     const level = cueLevel(key, details)
     if (!level) return
     const skill = skills.includes(event)
     if (event === 'windStop') fadeVoices((v) => v.event === 'wind')
     const slot = details.slot === 2 || details.slot === 3 ? details.slot : 1
-    const contact = event === 'step' || event === 'land'
     if (event === 'pulse' && slot !== 1) key += slot
     if (event === 'pulse' && slot === 2 && details.burst) key = 'pulseBurst'
     if ((event === 'hit' || event === 'head') && (details.fx === 'slash' || details.fx === 'heavy'))
@@ -1077,8 +1128,10 @@ export function createSound() {
       source.buffer = pulses[nextPulse]
       nextPulse = (nextPulse + 1) % pulses.length
     } else source.buffer = cached(key)
-    if (event === 'pulse' || contact) {
-      const spread = contact ? 0.089 : key === 'pulse' ? 0.016 : 0.028
+    if (event === 'step') {
+      source.playbackRate.value = 1 + inflection() * 0.026
+    } else if (event === 'pulse' || event === 'land') {
+      const spread = event === 'land' ? 0.089 : key === 'pulse' ? 0.016 : 0.028
       source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
     } else if (key === 'bladeHit') {
       source.playbackRate.value = details.fx === 'heavy' ? 0.81 : 1
@@ -1105,8 +1158,8 @@ export function createSound() {
       source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
     }
 
-    if (event === 'step') foot *= -1
-    const naturalPan = event === 'step' ? foot * 0.085 : 0
+    const naturalPan = event === 'step' ? (foot % 2 ? 0.04 : -0.04) : 0
+    if (event === 'step') foot = (foot + 1) % gait.length
     const requested = Number.isFinite(details.pan) ? Math.max(-1, Math.min(1, details.pan)) : naturalPan
     const pan = key === 'bladeVolley' ? requested * 0.28 : requested
     const direct = interfaceCues.has(event) || (details.outdoor ?? outside)

@@ -196,6 +196,28 @@ test('a defeated practice bot leaves collision, returns at eye level and keeps i
   assert.equal(field.cast()?.object.userData.zone, 'head')
 })
 
+test('spawn sound follows visible arrivals once per frame, including a blocked practice lane', () => {
+  const { field, camera } = fieldAtEntry()
+  field.reset('free')
+  const group = field.takeSpawnCue()
+  assert.ok(Math.abs(group.pan) < 1e-6)
+  assert.equal(group.level, 1)
+  assert.equal(field.takeSpawnCue(), undefined)
+  const [x, z] = field.obstacles()[0]
+  const aim = new Vector3(x, camera.position.y, z).project(camera)
+  field.impact(field.cast(aim.x, aim.y), true)
+  field.update(0.91, 0.91, 0.91)
+  assert.equal(field.takeSpawnCue(), undefined)
+  camera.position.set(x, 1.66, z)
+  field.update(0.02, 0.93, 0.93)
+  assert.equal(field.takeSpawnCue(), undefined)
+  camera.position.set(0, 1.66, 12)
+  field.update(0.02, 0.95, 0.95)
+  const cue = field.takeSpawnCue()
+  assert.ok(cue.pan < 0 && cue.level > 0 && cue.level < 1)
+  assert.equal(field.takeSpawnCue(), undefined)
+})
+
 test('challenge targets wait for spawn, independent of practice count', () => {
   const { field } = fieldAtEntry()
   for (const mode of ['reflex', 'time', 'century', 'fifty', 'drill']) {
@@ -204,8 +226,15 @@ test('challenge targets wait for spawn, independent of practice count', () => {
     field.expire()
     field.update(2, 2, 2)
     assert.deepEqual(field.obstacles(), [])
+    assert.equal(field.takeSpawnCue(), undefined)
     field.spawn()
     assert.equal(field.obstacles().length, 1)
+    const cue = field.takeSpawnCue()
+    assert.ok(Math.abs(cue.pan) <= 1 && cue.level > 0 && cue.level <= 1)
+    assert.equal(field.takeSpawnCue(), undefined)
+    field.spawn()
+    field.expire()
+    assert.equal(field.takeSpawnCue(), undefined)
   }
 })
 

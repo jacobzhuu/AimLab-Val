@@ -132,6 +132,50 @@ function edgePower(buffer, beginMs, endMs) {
   return sum / (data.length - 1)
 }
 
+test('footsteps alternate cached contacts with a scuff and keep quiet movement below normal', (t) => {
+  const { sound, sources } = fixture(t)
+  for (const surface of ['stone', 'wood', 'tile']) {
+    const cycle = []
+    for (let variant = 0; variant < 4; variant++) {
+      sound.play('step', { surface })
+      const { buffer, playbackRate, outputs } = sources.at(-1)
+      cycle.push(buffer)
+      assert.equal(Math.sign(outputs[0].pan.value), variant % 2 ? 1 : -1)
+      assert.ok(Math.abs(playbackRate.value - 1) < 0.03)
+      assert.deepEqual(buffer.getChannelData(0), renderSkillCue('step', { surface, variant }).samples)
+      const gap = power(buffer, 30, 69)
+      assert.ok(power(buffer, 0, 15) > 20 * gap)
+      assert.ok(power(buffer, 80, 112) > 20 * gap)
+      assert.ok(edgePower(buffer, 112, 158) > 10 * edgePower(buffer, 200, 240))
+    }
+    assert.equal(new Set(cycle).size, 4)
+    for (const buffer of cycle) {
+      sound.play('step', { surface, quiet: true })
+      assert.equal(sources.at(-1).buffer, buffer)
+      assert.equal(sources.at(-1).outputs[0].gain.value, 0.26)
+    }
+  }
+})
+
+test('spawn has a bright attack, a sustained body and a fading tail independent of defeat feedback', (t) => {
+  const { sound, sources } = fixture(t)
+  sound.play('down')
+  sound.play('spawn', { pan: -0.5, level: 0.8 })
+  const { buffer, outputs } = sources.at(-1)
+  assert.notEqual(buffer, sources[0].buffer)
+  assert.equal(outputs[0].gain.value, 0.8)
+  assert.equal(outputs[0].outputs[0].pan.value, -0.5)
+  assert.ok(edgePower(buffer, 0, 50) > 5 * edgePower(buffer, 240, 300))
+  assert.ok(power(buffer, 70, 135) > power(buffer, 190, 250))
+  assert.ok(power(buffer, 190, 250) > 10 * power(buffer, 360, 440))
+  sound.play('spawn')
+  assert.equal(sources.at(-1).buffer, buffer)
+  sound.volume(0)
+  sound.play('spawn')
+  sound.play('step')
+  assert.equal(sources.length, 3)
+})
+
 test('primary pulses retain body and headroom while the sharp attack clears before the next pulse', (t) => {
   const { sound, sources } = fixture(t)
   for (let i = 0; i < 12; i++) sound.play('pulse', { slot: 1 })

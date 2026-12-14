@@ -328,7 +328,7 @@ export function createField(scene, camera, worldMesh) {
     for (const b of bots) b.group.visible = false
     active.forEach((b, i) => {
       const [x, z] = layout[i]
-      b.group.visible = true
+      b.appeared = b.group.visible = true
       b.group.position.set(x, 0, z)
       b.hp = 100
       b.timer = b.speed = b.flinch = 0
@@ -391,7 +391,7 @@ export function createField(scene, camera, worldMesh) {
       if (Math.cos(delta) < Math.cos(0.13)) break
     }
     pos.set(x, 0, z)
-    b.group.visible = true
+    b.appeared = b.group.visible = true
     b.hp = 100
     b.age = b.rest = b.speed = b.flinch = 0
     b.goal = x
@@ -464,7 +464,7 @@ export function createField(scene, camera, worldMesh) {
         if (b.timer > 0) continue
         const p = b.group.position
         if (Math.hypot(camera.position.x - p.x, camera.position.z - p.z) < 0.7) continue
-        b.group.visible = true
+        b.appeared = b.group.visible = true
         b.hp = 100
         b.age = b.speed = b.flinch = 0
       }
@@ -473,6 +473,27 @@ export function createField(scene, camera, worldMesh) {
       if (moving && playingTime > 0 && dt > 0) strafe(b, dt)
       pose(b, dt, time)
     }
+  }
+  // Consume only the arrivals that survive to the displayed frame. Several
+  // simulation steps (or an entire formation reset) can precede one render.
+  function takeSpawnCue() {
+    let count = 0,
+      pan = 0,
+      level = 0
+    for (const b of active) {
+      if (!b.appeared) continue
+      b.appeared = false
+      if (!b.group.visible) continue
+      const p = b.group.position
+      const dx = p.x - camera.position.x
+      const dz = p.z - camera.position.z
+      const distance = Math.max(1, Math.hypot(dx, dz))
+      const yaw = camera.rotation.y
+      pan += (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance
+      level = Math.max(level, Math.min(1, 14 / distance))
+      count++
+    }
+    if (count) return { pan: pan / count, level }
   }
   function obstacles() {
     const points = []
@@ -523,6 +544,7 @@ export function createField(scene, camera, worldMesh) {
     reset,
     update,
     obstacles,
+    takeSpawnCue,
     trace,
     cast,
     deskCommand: () => (map ? undefined : deskCommand(contact)),

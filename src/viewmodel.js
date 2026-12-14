@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { stepLength } from './controller.js'
 import { skyHands, castDrop } from './skyKit.js'
 import { createGrove } from './grove.js'
 import { applyEquip, applyDisplay } from './equipMotion.js'
@@ -316,7 +317,7 @@ export function createViewmodel() {
     const idle = 1 - ads
     const offAxis = idle * idle * (1 + 0.8 * ads)
     const bob = moving * offAxis * (1 - airborne) * (1 - 0.45 * crouch)
-    if (dt > 0) phase = (phase + (stride * PI) / 1.9) % (2 * PI)
+    if (dt > 0) phase = (phase + (stride * PI) / stepLength) % (2 * PI)
     const reach = smoothstep(reload, 0, 0.37) * (1 - smoothstep(reload, 0.58, 0.91))
     const seat = sin(smoothstep(reload, 0.76, 0.94) * PI)
     const display = smoothstep(inspect, 0, 0.28) * (1 - smoothstep(inspect, 0.74, 1))

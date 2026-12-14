@@ -9,6 +9,9 @@ export const turnScale = (settings, ads, touch) =>
   settings.sensitivity *
   ((1 + (settings.adsScale - 1) * ads) / (1 + 0.25 * ads))
 
+// One contact every ~0.33 s at the normal 5.4 m/s pace.
+export const stepLength = 1.8
+
 export function speed(slot, walk, crouch, ads, boost) {
   const run = [0, 5.4, 5.73, 6.75][slot]
   return (crouch ? run * 0.34 : walk ? run * 0.52 : ads ? run * 0.76 : run) * (boost ? 1.23 : 1)
