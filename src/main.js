@@ -14,6 +14,7 @@ import './style.css'
 import { reloadCues, inspectCues } from './gestureCues.js'
 import { projectEquip, inspectDuration } from './equipMotion.js'
 import { createMouseLock } from './mouseLock.js'
+import { isWindows, setDragListener } from './windows.js'
 import { guardCanvas, protectGameplayKeys } from './gameKeys.js'
 import { createClouds } from './wind.js'
 import { surfaceAt } from './walk.js'
@@ -91,7 +92,10 @@ const save = (key, value) => {
     /* Private browsing may disable storage. */
   }
 }
-const settings = restoreSettings(read('settings', {}))
+const windows = isWindows()
+const windowsLauncher = windows && location.hash === '#raw'
+// Only seed an empty launcher profile. Saved input preferences win.
+const settings = restoreSettings(read('settings', windowsLauncher ? { rawMouse: 1 } : {}))
 const canvas = $('world')
 
 async function boot() {
@@ -100,7 +104,7 @@ async function boot() {
     document.fonts.load('700 20px Rajdhani'),
     document.fonts.load('400 20px "Rajdhani Light"'),
   ])
-  const view = createScene(canvas)
+  const view = createScene(canvas, windowsLauncher)
   const { camera, scene } = view
   const sound = createSound()
   const hud = createHUD(settings)
@@ -384,6 +388,7 @@ async function boot() {
     mouse.request(!!settings.rawMouse)
   }
   function enterPlay(mode) {
+    if (windows) setDragListener(canvas, dragLook, mode)
     const fresh = phase === 'lobby'
     phase = 'playing'
     panel = ''
@@ -1210,8 +1215,8 @@ async function boot() {
     fireHeld = true
     pressAction()
   })
-  function dragLook(e, id) {
-    if (drag?.id !== id || !activeInput() || mouse.held) return
+  function dragLook(e) {
+    if (drag?.id !== e.pointerId || !activeInput() || mouse.held) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
     drag.distance += Math.hypot(dx, dy)
@@ -1236,7 +1241,7 @@ async function boot() {
     canvas.setPointerCapture(e.pointerId)
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, distance: 0 }
   })
-  canvas.addEventListener('pointermove', (e) => dragLook(e, e.pointerId))
+  canvas.addEventListener('pointermove', dragLook)
   canvas.addEventListener('pointerup', (e) => {
     if (drag?.id === e.pointerId) {
       if (drag.distance < 5) fire()

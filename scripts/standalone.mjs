@@ -19,3 +19,7 @@ page = page.replace(
 )
 writeFileSync('dist/THIRD-PARTY-NOTICES.txt', licenses)
 writeFileSync('dist/IndoorRange.html', page)
+if (process.platform === 'win32') {
+  const launcher = readFileSync(new URL('./Play-Windows.cmd', import.meta.url), 'utf8')
+  writeFileSync('dist/Play-Windows.cmd', launcher.replace(/\r?\n/g, '\r\n'))
+}

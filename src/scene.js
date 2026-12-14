@@ -9,14 +9,18 @@ import { createArena } from './arena.js'
 import { disposeLocalModel } from './imports.js'
 import { stowDuration } from './equipMotion.js'
 import { createViewmodel } from './viewmodel.js'
+import { hallDepth, isWindows } from './windows.js'
 
-export function createScene(canvas) {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false,
-    powerPreference: 'high-performance',
-  })
+export function createScene(canvas, lowLatency = false) {
+  const attributes = { antialias: true, alpha: false, powerPreference: 'high-performance' }
+  // Three creates an alpha-enabled context internally. The Windows launcher
+  // requests an opaque, low-latency drawing buffer for the solid background.
+  // A null context lets Three retry with its usual options.
+  const context = lowLatency
+    ? canvas.getContext('webgl2', { ...attributes, desynchronized: true })
+    : null
+  const renderer = new T.WebGLRenderer({ canvas, context, ...attributes })
+  const direct = context?.getContextAttributes()?.desynchronized
   renderer.autoClear = false
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
@@ -71,6 +75,9 @@ export function createScene(canvas) {
     quayView.setFromProjectionMatrix(clip)
     arena.exterior.visible = quayView.intersectsBox(arena.quayBounds)
   }
+  const windows = isWindows()
+  const depth = windows ? hallDepth(hall, arena.walls) : null
+  if (depth) scene.add(depth)
   let customMap,
     customProp = {}
   function replace(role, model) {
@@ -78,6 +85,7 @@ export function createScene(canvas) {
       if (customMap) disposeLocalModel(customMap)
       customMap = model
       hall.visible = !model
+      if (depth) depth.visible = hall.visible
       if (model) scene.add(model)
       renderer.shadowMap.needsUpdate = true
       return
@@ -144,11 +152,14 @@ export function createScene(canvas) {
     handed.position.y = -0.79 * exit
     handed.rotation.x = -0.41 * exit
     gust.update(time, motion)
-    renderer.clear()
+    // A solid scene background already clears both buffers in Three.js.
+    if (!windows) renderer.clear()
     renderer.render(scene, camera)
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
     renderer.render(hands, handsCamera)
+    // Submit both passes together without waiting for the GPU to finish.
+    if (direct) context.flush()
   }
   function preview(canvases) {
     return renderCatalog(canvases, customProp, renderModels)
