@@ -11,6 +11,7 @@ import {
   bench,
   floaters,
 } from './layout.js'
+import { roof, roofRows, shed, warehouse } from './structure.js'
 import { hallX, hallYaw, hallZ } from './walk.js'
 
 const size = 1024
@@ -43,7 +44,7 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.fillStyle = ink
   g.fillRect(0, 0, size, size)
-  const scale = customMap ? 29 : 18
+  const scale = customMap ? 29 : 17.4
   g.setTransform(scale, 0, 0, scale, size / 2, customMap ? 324 : 229)
   g.lineJoin = 'round'
   g.lineCap = 'round'
@@ -125,6 +126,10 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
         [mouth, rear],
         [mouth, wall],
         [7, wall],
+        [7, 19.4],
+        [9, 19.4],
+        [9, 22.84],
+        [7, 22.84],
         [7, quay],
         [-7, quay],
         [-7, wall],
@@ -195,6 +200,21 @@ export function drawMap(canvas, camera, obstacles = [], customMap = false) {
     label('拱廊', 0, 16.5, muted, 1.18)
     label('庭院', 0, 21.12)
     label('码头', 6.6, 36.4, white, 1.17)
+    if (camera.position.y > 7.5) {
+      box(shed.x - 0.51, shed.z, 3.19, 2 * shed.half, '#7d543e', amber)
+      box(warehouse.x, warehouse.z - 0.77, warehouse.width, warehouse.length, '#7d543e', amber)
+      if (camera.position.y > roof.top) {
+        const opening = roofRows.filter((row) => row.right !== null)
+        box(0, 2, 42, 25, '#4c4038', muted)
+        path(
+          [...opening.map((row) => [row.left, row.z]), ...opening.reverse().map((row) => [row.right, row.z])],
+          amber,
+          0.11,
+          ink,
+        )
+        label('屋顶破口', 5.1, 4.8, amber, 0.94)
+      }
+    }
     circle(dial.x, dial.z, 0.81, ink, amber, 0.14)
     circle(dial.x, dial.z, 0.45, amber)
     circle(dial.x, dial.z, 0.17, ink)

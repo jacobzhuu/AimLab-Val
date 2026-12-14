@@ -110,7 +110,7 @@ async function boot() {
   const hud = createHUD(settings)
   const field = createField(scene, camera, view.worldMesh)
   const clouds = createClouds(scene, camera, field.trace, () => sound.play('cloudBloom'))
-  const board = createBoard(view.worldMesh)
+  const board = createBoard(view.worldMesh, field.trace)
   const marker = createMarker(scene, view.prop)
   const pressed = new Set()
   const freeMode = () => (settings.strafe ? 'move' : 'free')
@@ -1383,7 +1383,7 @@ async function boot() {
     motion.airborne = math.damp(motion.airborne, body.grounded ? 0 : 1, 15, dt)
     skillsNow.drift = result.drifting
     p.y = result.eyeHeight
-    surface = surfaceAt(p.x, p.z)
+    surface = surfaceAt(p.x, p.z, body.height)
     sound.ambience(true, surface.outdoor, skillsNow.drift)
     if (result.jumped) sound.play('jump')
     if (result.landed) {

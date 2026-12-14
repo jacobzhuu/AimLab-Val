@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { bench, dial, pierDecks, selector } from './layout.js'
+import { warehouse, shed } from './structure.js'
 import { ivy } from './architecture.js'
 
 const pi = Math.PI,
@@ -14,7 +15,11 @@ const cap = new T.CylinderGeometry(0.93, 1, 1, 9)
 function buildings(k, arch) {
   const { box, add, iron: bar, beam, patch, local, random, shadow } = k
   // Open top storey of the ochre building. The outer wall faces the moorings.
-  local(13.02, 18.93)
+  local(warehouse.x, warehouse.z)
+  // Capped return behind the open upper storey, visible from the roof.
+  box(1.62, 2.93, -2.07, 8.36, 6.84, 3.72, 0x974c33)
+  box(1.62, 7.09, -2.65, 8.36, 1.54, 0.17, 0x643d2b)
+  box(5.61, 7.08, -1.32, 0.22, 1.62, 2.71, 0xae6542)
   box(0, 3.11, 0, 11.62, 6.24, 0.42, 0xe28b52, null, 0.16)
   box(0, 0.23, 0.11, 11.67, 1.79, 0.51, 0x907769, null, 0.26)
   for (let j = 0; j < 6; j++) box((j - 2.5) * 1.94, 0.57, 0.36, 1.926, 0.99, 0.08, 0xa58c76, null, 0.1)
@@ -57,7 +62,7 @@ function buildings(k, arch) {
     for (let m = 0; m < 2; m++)
       beam([x + 0.254 * m, 8.52, -2.71], [x + 0.254 * m, 7.94, 1.12], 0.124, m ? 0xc66c36 : 0xd78045)
   }
-  box(0, 8.07, -0.77, 12.26, 0.14, 3.76, 0x8f4728, [0.16, 0, 0])
+  box(0, 8.07, -0.77, warehouse.width, 0.14, warehouse.length, 0x8f4728, [warehouse.pitch, 0, 0])
   box(0, 7.74, 1.02, 12.31, 0.23, 0.19, 0x8e4e2a)
   box(0, 7.65, 0.49, 11.38, 0.24, 0.28, oak)
   for (let j = 0; j < 8; j++)
@@ -84,10 +89,10 @@ function buildings(k, arch) {
     box(x, 1.51, 0.45, 0.26, 0.48, 0.09, 0xe2b26e)
   }
   // Boat shed. Local +X goes to the right when viewed from its approach.
-  local(-10.56, 29.32, pi / 2)
+  local(shed.x, shed.z, pi / 2)
   for (let j = -1; j <= 1; j++) {
     const x = j * 3.44
-    local(-10.56, 29.32 - x, pi / 2)
+    local(shed.x, shed.z - x, pi / 2)
     arch(k, 1.382, 2.38, 1.52, 4.53, 3.44, 0.47, 0x985e3c)
     if (j >= 0) {
       box(0, 1.83, -0.4, 2.82, 3.79, 0.13, 0x281d24)
@@ -122,9 +127,11 @@ function buildings(k, arch) {
       for (const x of [-1.1, 1.13]) box(x, 1.53, -0.37, 0.13, 3.63, 0.14, oak)
     }
   }
-  local(-10.56, 29.32, pi / 2)
+  local(shed.x, shed.z, pi / 2)
+  box(0, 1.91, -1.66, 14.48, 5.34, 0.53, 0x794333)
+  for (const side of [-1, 1]) box(7.11 * side, 1.94, -0.81, 0.26, 5.23, 1.63, 0x8f4830)
   box(7.28, 1.91, 1.82, 0.28, 5.26, 4.31, 0x7d4b39)
-  box(5.86, 1.63, 1.981, 0.3, 5.41, 3.53, 0x604039)
+  box(5.86, 1.63, 1.981, 0.325, 5.41, 3.53, 0x604039)
   for (const s of [-1, 1]) {
     box(s * 6.19, 2.264, 0, 2.11, 4.53, 0.49, 0x9c6242)
     box(s * 6.19, 2.39, 0.249, 1.39, 2.58, 0.127, 0xbd906f)
@@ -146,8 +153,8 @@ function buildings(k, arch) {
     bar([0, 5.94, 0.84], [s * 7.33, 4.54, 0.84], 0.26, 0xc3997d)
     for (let j = 0; j < 13; j++)
       beam(
-        [0, 6.04, 0.92 - j * 0.243],
-        [s * 7.43, 4.66, 0.92 - j * 0.243],
+        [0, shed.ridge, 0.92 - j * 0.243],
+        [s * shed.half, shed.ridge - shed.drop, 0.92 - j * 0.243],
         0.136,
         j % 2 ? 0xc67347 : 0xd9824c,
       )
@@ -317,7 +324,7 @@ function crossing(k) {
     [5.31, 38.64, 0.54, 1.41, 0.14],
   ]) {
     local(x, z, a)
-    const h = w > 1 ? 0.034 : 0.071
+    const h = w > 1 ? 0.034 : z === 35.76 ? 0.105 : 0.071
     box(0, h, 0, w, 0.039, d, w > 1 ? 0x655863 : 0x9c8581)
     for (let j = 0; j < d / 0.087; j++)
       box(0, h + 0.025, j * 0.087 - d / 2, w, 0.022, 0.044, w > 1 ? 0x705f68 : 0xb3a3a1, [0.21, 0, 0])
@@ -488,10 +495,17 @@ function shallows(k) {
       g.fill()
     }
   })
-  k.panel(water, -0.18, -1.21, 30.19, 20.87, 13.45, true, true)
+  // Opaque water writes depth before the contact shadows. The two strips
+  // meet along a shared edge instead of being sorted against one another.
+  function pool(x, z, w, d) {
+    const mesh = k.panel(water, x, -1.21, z, w, d, true, true)
+    mesh.material.transparent = false
+    mesh.material.depthWrite = true
+  }
+  pool(-0.18, 30.19, 20.87, 13.45)
   // Bed and flooded gaps continue under the broken ends of the ramps.
   box(0.19, -1.42, 38.95, 11.66, 0.21, 6.71, 0x3e513f)
-  k.panel(water, 0, -1.222, 38.89, 11.6, 6.39, true, true)
+  pool(0, 39.5, 11.6, 5.17)
   for (let i = 0; i < 21; i++)
     shadow(-9.57 + random() * 15, -1.192, 25.85 + random() * 9.1, 2 + random() * 4, 3.6)
   function bank(x, z, size) {

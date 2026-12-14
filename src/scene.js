@@ -34,7 +34,9 @@ export function createScene(canvas, lowLatency = false) {
   const scene = new T.Scene()
   scene.background = new T.Color(0xb4ccf4)
   scene.fog = new T.FogExp2(0xb5c8e3, 0.003)
-  const camera = new T.PerspectiveCamera(70, 1, 0.04, 410)
+  // Keep more depth precision at the far end of the quay. First-person
+  // geometry has its own independent near plane.
+  const camera = new T.PerspectiveCamera(70, 1, 0.11, 410)
   camera.position.set(0, 1.66, startView.z)
   camera.rotation.order = 'YXZ'
   camera.rotation.x = startView.pitch
@@ -84,6 +86,8 @@ export function createScene(canvas, lowLatency = false) {
     if (role === 'map') {
       if (customMap) disposeLocalModel(customMap)
       customMap = model
+      camera.near = model ? 0.04 : 0.11
+      camera.updateProjectionMatrix()
       hall.visible = !model
       if (depth) depth.visible = hall.visible
       if (model) scene.add(model)

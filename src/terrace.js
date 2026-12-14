@@ -1,45 +1,13 @@
-import * as T from 'three'
+import { arch, pale } from './arch.js'
 import { createJetty } from './jetty.js'
 import { hall, yard } from './layout.js'
 import { ivy } from './architecture.js'
 
-const pale = 0xe1c3a2,
-  clay = 0xe18c53,
+const clay = 0xe18c53,
   metal = 0x483c37,
   rail = 0xc18960
 const pi = Math.PI
 
-// One continuous spandrel and a stepped stone reveal, with a genuine opening.
-// The local arch is centred on x=0 and springs from the top of the jambs.
-function arch({ add, box }, radius, spring, rise, top, width, depth, color) {
-  const curve = (r, h, t) => [r * Math.cos(t), spring + h * Math.sin(t)]
-  const wall = new T.Shape()
-  wall.moveTo(-width / 2, 0)
-  wall.lineTo(-radius, 0)
-  for (let i = 0; i <= 32; i++) wall.lineTo(...curve(radius, rise, pi - (i * pi) / 32))
-  wall.lineTo(radius, 0)
-  wall.lineTo(width / 2, 0)
-  wall.lineTo(width / 2, top)
-  wall.lineTo(-width / 2, top)
-  const extrude = (shape, d) =>
-    add(new T.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false }), 0, 0, -d / 2, 1, 1, 1, color)
-  extrude(wall, depth)
-  const trim = radius > 3 ? 0.38 : 0.19
-  const molding = new T.Shape()
-  for (let i = 0; i <= 32; i++) {
-    const p = curve(radius, rise, (i * pi) / 32)
-    if (i === 0) molding.moveTo(...p)
-    else molding.lineTo(...p)
-  }
-  for (let i = 32; i >= 0; i--) molding.lineTo(...curve(radius + trim, rise + trim, (i * pi) / 32))
-  color = pale
-  extrude(molding, depth + 0.29)
-  for (const s of [-1, 1]) {
-    box(s * (radius + trim / 2), spring / 2, 0, trim, spring, depth + 0.29, pale, null, 0.33)
-    box(s * (radius + trim / 2), spring, 0, trim + 0.29, 0.29, depth + 0.45, pale)
-    box(s * (radius + trim / 2), 0.26, 0, trim + 0.19, 0.52, depth + 0.4, 0xc2a589)
-  }
-}
 export function createArcade(kit) {
   const { box, local, wire, iron, random, shadow } = kit
   const { mouth, wall, gate, quay, radius } = yard
@@ -64,6 +32,13 @@ export function createArcade(kit) {
     const w = (Math.hypot(mouth * Math.sin(t), 3.72 * Math.cos(t)) * pi) / 24
     box(x, y, 0, w + 0.046, 0.19, span, i % 2 ? 0xb49878 : 0xb39677, [0, 0, angle])
   }
+  // Close the vault over the curved soffit and tie it into both returns.
+  box(0, 7.535, 0, 13.92, 0.17, span + 0.08, 0xad7050)
+  for (const side of [-1, 1]) {
+    box(side * 8.705, 3.76, 0, 3.57, 7.72, span, 0xb16945)
+    box(side * 6.57, 5.73, 0, 0.72, 3.73, span, stucco)
+    box(side * 6.47, 1.98, 0, 0.16, 4, span, side < 0 ? 0x263234 : 0xab5230)
+  }
   box(0, -0.163, 0, 12.71, 0.3, span + 0.12, 0x8a7369)
   for (const s of [-1, 1]) {
     local(s * 6.37, (wall + rear) / 2, (-s * pi) / 2)
@@ -77,7 +52,7 @@ export function createArcade(kit) {
       for (let j = 0; j < 3; j++) wire([-1.33, 1.67 + j * 0.31, -0.46], [1.34, 1.92 + j * 0.37, -0.46], 0.47)
       for (let i = -1; i <= 1; i++) {
         box(i * 0.89, 0.33, 0.12, 0.873, 0.65, 0.84, metal)
-        box(i * 0.89, 0.61, 0.12, 0.87, 0.077, 0.85, 0x353134)
+        box(i * 0.89, 0.61, 0.12, 0.884, 0.077, 0.85, 0x353134)
       }
     }
   }

@@ -36,6 +36,9 @@ export const floaters = [
   [3.24, 2.1, 43.4, 2.8, 171],
   [16.17, 3.59, 30.28, 0.735, -54],
   [14.9, 3.59, 43.64, 0.72, -122],
+  // Outer pair, estimated outside the recording's central sightline.
+  [-9.4, 4.55, 44.8, 1.12, 132],
+  [22.8, 5.44, 21.65, 1.04, -39],
 ]
 export const pierDecks = [
   // centre x/z, width and depth

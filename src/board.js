@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { bench, crates, dial, floaters, selector, yard } from './layout.js'
-import { aerialModels, carrierModel } from './outdoorTargets.js'
+import { bench, crates, dial, selector, yard } from './layout.js'
+import { aerialModels, carrierModel, updateAircraft } from './outdoorTargets.js'
 
 export const distances = [5, 10, 20, 30, 50]
 const tau = Math.PI * 2
@@ -145,7 +145,7 @@ function fragments(hall) {
   }
 }
 
-export function createBoard(hall) {
+export function createBoard(hall, trace) {
   const root = new T.Group()
   hall.add(root)
   const art = hall.userData.jetty || new T.MeshBasicMaterial()
@@ -206,7 +206,9 @@ export function createBoard(hall) {
     refresh()
     return { kind: 'control', distance, robot: bot.group.visible }
   }
+  let flightTime = 0
   function restart() {
+    flightTime = 0
     distance = 5
     bot.group.visible = false
     group.position.x = dial.x
@@ -214,6 +216,7 @@ export function createBoard(hall) {
       a.delay = 0
       a.group.visible = true
     }
+    updateAircraft(aircraft, 0, 0)
     fx.clear()
     reset()
     refresh()
@@ -238,7 +241,7 @@ export function createBoard(hall) {
     camera.updateWorldMatrix(true, false)
     local.copy(hall.matrixWorld).invert()
     origin.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(local)
-    return origin.x < dial.x && origin.z > yard.quay - 0.3 && origin.z < yard.back + 0.5
+    return origin.x < dial.x && origin.z > yard.wall && origin.z < yard.back + 0.5
   }
   function near(camera) {
     return (
@@ -246,7 +249,8 @@ export function createBoard(hall) {
     )
   }
   function hit(camera, dx = 0, dy = 0) {
-    if (!inYard(camera)) return null
+    const atDock = inYard(camera)
+    if (!atDock && (!hall.visible || origin.y < 7.5 || !trace)) return null
     root.updateWorldMatrix(false, true)
     ray.setFromCamera(ndc.set(dx, dy), camera)
     const hits = []
@@ -255,6 +259,9 @@ export function createBoard(hall) {
     for (const a of aircraft) if (!a.delay) ray.intersectObject(a.group, true, hits)
     const first = hits[0]
     if (!first || first.object === history.mesh) return null
+    const a = aircraft.find((p) => first.object.parent === p.group)
+    if ((!atDock || origin.z < yard.quay - 0.3) && !a) return null
+    if (a && trace?.(ray.ray.origin, ray.ray.direction, first.distance - 0.001)) return null
     const line = ray.ray.applyMatrix4(local)
     for (const b of blockers) {
       if (line.intersectBox(b, block) && block.distanceTo(origin) < first.distance) return null
@@ -276,12 +283,11 @@ export function createBoard(hall) {
       repaint()
       return groupStats(marks, count, total)
     }
-    const a = aircraft.find((p) => first.object.parent === p.group)
     if (a) {
       a.group.visible = false
       a.delay = 2.5
       fx.start(a)
-      return { kind: aircraft.indexOf(a) < floaters.length ? 'floating' : 'drone' }
+      return { kind: a.group.name }
     }
     const zone = first.object.userData.zone
     damage += zone === 'head' ? 160 : zone === 'body' ? 40 : 34
@@ -312,13 +318,8 @@ export function createBoard(hall) {
       }
     }
     if (bot.group.visible) bot.update(dt, clock, 0, 1, Math.max(0, (timeout - 1.76) / 0.24))
-    for (const [j, a] of aircraft.entries()) {
-      if (a.delay > 0) {
-        a.delay = Math.max(0, a.delay - dt)
-        a.group.visible = !a.delay
-      }
-      a.group.position.y = a.y + 0.06 * Math.sin(clock * 1.8 + j * 3.7)
-    }
+    flightTime += dt
+    updateAircraft(aircraft, dt, flightTime)
     fx.update(dt)
   }
   return { hit, near, reset, restart, update }

@@ -1,7 +1,7 @@
 import { castTimes, dashDuration, dashStep } from './controller.js'
 import { smooth, transition } from './handling.js'
-import { loft, stairs } from './layout.js'
-import { floorStep, surfaceAt } from './walk.js'
+import { startView, yard } from './layout.js'
+import { floorStep, standingHeight } from './walk.js'
 
 // World units are metres and seconds. A substep covers at most 21 cm
 // even at full dash speed. Never round a short input interval to a full tick.
@@ -240,7 +240,8 @@ export function movePlayer(body, p, skill, input, dt) {
     }
     // All challenges use the hall's physical geometry. Only an imported
     // scene without authored collision geometry needs the fallback bounds.
-    let next = floorStep(x, z, p.x, p.z, body.height, !customMap, obstacles)
+    const headroom = standingHeight - smooth(body.crouchProgress) * legTravel
+    let next = floorStep(x, z, p.x, p.z, body.height, !customMap, obstacles, headroom)
     // Approaching an edge too late in a jump must not pull the player
     // vertically onto the higher surface. Collide against its side instead.
     if (
@@ -249,7 +250,7 @@ export function movePlayer(body, p, skill, input, dt) {
       next.floor > body.height + (dash ? 0 : 0.08) &&
       next.floor > body.floor
     )
-      next = floorStep(x, z, p.x, p.z, body.floor, !customMap, obstacles)
+      next = floorStep(x, z, p.x, p.z, body.floor, !customMap, obstacles, headroom)
     let travelled = Math.hypot(next.x - p.x, next.z - p.z)
     if (dash) {
       // Only a low, traversable obstacle can delay horizontal travel while
@@ -290,28 +291,28 @@ export function movePlayer(body, p, skill, input, dt) {
       body.height += liftHeight(lift - h) - liftHeight(lift)
       lift -= h
       body.dy = 0
-      const ceiling = 6.4 + body.tuck
-      if (body.height > ceiling && !customMap && !surfaceAt(p.x, p.z).outdoor) {
-        body.height = ceiling
-        lift = skill.lift = 0
-      }
     } else fall(body, glide, h)
+    const previousStance = body.crouchProgress
     changeStance(body, ducking, h)
-    // The lower bay and observation room share a footprint. A jump or lift
-    // inside the bay must stop under the slab instead of switching floors.
-    if (
-      !customMap &&
-      p.x > loft.face &&
-      p.z > loft.start &&
-      p.z < loft.storeEnd &&
-      body.floor < stairs.height
-    ) {
-      const limit = 3.86 - standingEye + smooth(body.crouchProgress) * legTravel
-      if (body.height > limit && !body.grounded) {
+    const limit = next.ceiling - standingHeight + smooth(body.crouchProgress) * legTravel
+    if (body.height > limit) {
+      if (body.grounded) body.crouchProgress = previousStance
+      else {
         body.height = Math.max(body.floor, limit)
         body.dy = Math.min(0, body.dy)
         lift = skill.lift = 0
       }
+    }
+    // Flying past the last visible support should not leave an invisible
+    // floor over open sky or strand the player below the map.
+    if (!customMap && body.height < -4) {
+      const dock = p.z > yard.wall
+      p.x = dock ? yard.gate : 0
+      p.z = dock ? 25.2 : startView.z
+      Object.assign(body, locomotion())
+      skill.dash = skill.lift = lift = 0
+      landed = true
+      break
     }
     if (!body.grounded && !lift && body.height <= next.floor + 1e-9 && body.dy <= 0) {
       // Briefly absorb landing momentum, with less drag on shallow steps.

@@ -56,7 +56,7 @@ export function carrierModel(parent, art) {
   const { box, disk, plate, finish } = assembly(group)
   const r = dial.radius
   disk(0, 0, -0.13, r + 0.034, 0.23, iron, 80)
-  disk(0, 0, -0.021, r, 0.036, 0x8c7569, 80)
+  disk(0, 0, -0.033, r, 0.036, 0x8c7569, 80)
   const face = jettyPatch(art, 6, new T.CircleGeometry(r, 96))
   group.add(face)
   for (const s of [-1, 1])
@@ -221,7 +221,7 @@ function wingModel(art) {
   ]
   plate(octagon, -0.054, 0.09, 0x342a32)
   const target = jettyPatch(art, 4)
-  target.position.z = 0.04
+  target.position.z = 0.047
   group.add(target)
   for (const s of [-1, 1]) {
     for (const t of [-1, 1]) {
@@ -362,6 +362,7 @@ export function aerialModels(parent, art) {
     group.rotation.set(0, rad(yaw), 0)
     group.scale.setScalar(w)
     parent.add(group)
+    group.name = 'floating'
     return { group, y, width: w, delay: 0 }
   })
   // The distant craft have two stacked rotors and no hanging plate.
@@ -371,11 +372,13 @@ export function aerialModels(parent, art) {
   disk(0, -0.049, 0.126, 0.068, 0.03, 0x7195ac)
   box(0, 0.139, 0, 0.048, 0.227, 0.04, iron)
   box(-0.24, 0.051, -0.05, 0.32, 0.053, 0.1, 0x5b5d67, [0, 0, -0.29])
-  for (const h of [0.171, 0.239]) {
-    box(0, h, 0, 0.81, 0.017, 0.066, 0x393a42, [0, h * 21, 0])
-    add(new T.TorusGeometry(0.391, 0.009, 4, 17), 0, h, 0, 0x737983, [1.39, 0, 0])
-  }
+  for (const h of [0.171, 0.239])
+    add(new T.TorusGeometry(0.391, 0.009, 4, 24), 0, h, 0, 0x737983, [pi / 2, 0, 0])
   finish()
+  const rotor = assembly(scout)
+  rotor.box(0, 0.171, 0, 0.78, 0.017, 0.066, 0x393a42)
+  rotor.box(0, 0.239, 0, 0.066, 0.017, 0.78, 0x393a42)
+  rotor.finish().name = 'rotor'
   for (const [x, y, z] of [
     [30, 4.34, 29],
     [36, 9.22, 21],
@@ -387,9 +390,49 @@ export function aerialModels(parent, art) {
   ]) {
     const group = scout.clone()
     group.position.set(x, y, z)
-    group.rotation.y = rad(-67)
+    group.name = 'drone'
+    group.rotation.y = Math.atan2(7 - x, 37 - z)
     parent.add(group)
-    targets.push({ group, y, width: 0.68, delay: 0 })
+    targets.push({
+      group,
+      width: 0.68,
+      delay: 0,
+      rotor: group.getObjectByName('rotor'),
+      center: group.position.clone(),
+      yaw: group.rotation.y,
+    })
   }
   return targets
+}
+
+// Fixed hanging plates only bob. The smaller twin-rotor craft patrol
+// laterally across the horizon. Evaluate from time so motion is FPS independent.
+// Group transforms are shared by rendering, hit testing and the break effect.
+export function updateAircraft(aircraft, dt, time) {
+  for (const [i, a] of aircraft.entries()) {
+    a.delay = Math.max(0, a.delay - dt)
+    a.group.visible = a.delay === 0
+    if (!a.rotor) {
+      a.group.position.y = a.y + 0.06 * Math.sin(time * 1.8 + i * 3.7)
+      continue
+    }
+    const j = i - floaters.length
+    const phase = time * (0.49 + 0.047 * (j % 4)) + j * 2.4
+    const side = (3.6 + (j % 3) * 0.85) * Math.sin(phase)
+    const depth = 1.15 * Math.sin(phase * 2)
+    const c = Math.cos(a.yaw),
+      s = Math.sin(a.yaw)
+    a.group.position.set(
+      a.center.x + c * side + s * depth,
+      a.center.y + 0.74 * Math.sin(phase * 1.5),
+      a.center.z - s * side + c * depth,
+    )
+    a.group.rotation.set(
+      0.05 * Math.sin(2 * phase),
+      a.yaw + 0.32 * Math.cos(phase),
+      -0.17 * Math.sin(phase),
+      'YXZ',
+    )
+    a.rotor.rotation.y = time * 26 + j
+  }
 }

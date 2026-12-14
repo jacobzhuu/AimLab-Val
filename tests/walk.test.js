@@ -54,7 +54,10 @@ test('rear opening, courtyard walls and the offset gate match the floor plan', (
   close(advance([0, 17], 0, 3)[1], 20)
   assert.ok(advance([7, 11], 0, 6)[1] < 14)
   assert.ok(advance([0, 16], 8, 0)[0] < yard.mouth)
-  assert.ok(advance([0, 21], 9, 0)[0] < 7.04)
+  // The east arch opens onto a short balcony. Its railing is at the
+  // outside edge, not across the mouth of the arch.
+  close(advance([0, 21], 9, 0)[0], 8.94 - 0.29)
+  assert.ok(advance([0, 19.2], 9, 0)[0] < 7.04)
   assert.ok(advance([0, 21], 0, 5)[1] < yard.quay)
   close(advance([yard.gate, 21], 0, 5)[1], 26)
   close(advance([yard.gate, 26], 0, -5)[1], 21)

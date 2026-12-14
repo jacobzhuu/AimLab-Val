@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { hall, stairs as a, loft, loading, crates, score } from './layout.js'
+import { roof, roofRows, remnants, trusses, girders } from './structure.js'
 import masonry from './art/masonry.webp?inline'
 import west from './art/loading.webp?inline'
 import plaster from './art/loft.webp?inline'
@@ -55,7 +56,7 @@ function loadingBay(kit) {
       d = (ramp - top) / 12
     box(mid, h / 2, ramp - d * (j + 0.5), width, h, d + 0.004, 0x916d50, null, 0.39)
   }
-  box(mid, height - 0.11, (hall.back + platform) / 2, width, 0.2, platform - hall.back, 0x745039)
+  box(mid, height / 2, (hall.back + platform) / 2, width, height, platform - hall.back, 0x745039)
   for (let j = 0; j < 8; j++) {
     const z = 2.38 - j * 1.79
     box(lip - 0.12, 0.52, z, 0.16, 1.04, 0.14, dark)
@@ -346,8 +347,16 @@ export function createHall(kit) {
   box(0, 5.96, -0.34, 25.65, 12, 0.66, 0x704a30)
   facade(west, 25.65, 10.5)()
   local()
-  box(xMax + 0.22, 5.4, 2.18, 0.44, 11, 25.65, 0x7e664d, null, 0.45)
-  box(18.23, 5.4, 14.63, 5.74, 11, 0.42, dark)
+  box(xMax + 0.22, 5.9, 2.18, 0.44, 12, 25.65, 0x7e664d, null, 0.45)
+  // Close the returns behind the arch and the stair landing. The planks
+  // meet a solid fascia instead of ending above a strip of visible sky.
+  for (const sign of [-1, 1]) {
+    box(sign * 15.83, 11.58, 14.67, 10.74, 0.56, 0.64, dark)
+    box(sign * 10.49, 5.87, 14.35, 0.38, 11.85, 1.09, timber)
+    box(sign * 15.83, -0.18, 14.16, 10.74, 0.33, 1.07, 0x544644)
+  }
+  box(18.54, 2.05, -9.02, 4.74, 4.37, 3.27, 0x756456)
+  box(18.36, 11.4, 3.4, 5.3, 0.81, 21.58, dark)
   for (const x of [-20.57, -span, 0, span]) {
     pier(kit, x, back + 0.57)
     shadow(x, 0, back + 0.99, 2.88, 2.1)
@@ -413,6 +422,60 @@ export function ivy({ add, random, beam }, x, y, z, length) {
   }
 }
 
+// The footage shows the underside of the broken hall and the clay caps on
+// the quay eaves. Continue those tiles across the sound sections, stopping
+// short of the splinters. Long half-rounds share the existing static batch.
+function tileRoof({ box, add }) {
+  const colors = [0xa55034, 0xa95532, 0xb05a39, 0x98432a, 0xa64b2b]
+  const roll = new T.CylinderGeometry(1, 1, 1, 7, 1, true, pi / 2, pi)
+  const edge = 21.16
+  for (const [i, { z, left, right }] of roofRows.entries()) {
+    const course = (from, to) => {
+      box(
+        (from + to) / 2,
+        roof.top - 0.027,
+        z,
+        to - from,
+        0.054,
+        roof.step - 0.012,
+        colors[(i * 7 + Math.floor(i / 4)) % colors.length],
+        [0.036, 0, 0],
+      )
+    }
+    course(-edge, right === null ? edge : left - 0.35)
+    if (right !== null) course(right + 0.35, edge)
+  }
+  for (let i = -52; i <= 52; i++) {
+    const x = i * 0.4
+    let start
+    for (let j = 0; j <= roofRows.length; j++) {
+      const row = roofRows[j]
+      const intact = row && (row.right === null || x < row.left - 0.44 || x > row.right + 0.44)
+      if (intact && start === undefined) start = row.z - roof.step / 2
+      if (!intact && start !== undefined) {
+        const end = roofRows[j - 1].z + roof.step / 2
+        add(
+          roll,
+          x,
+          roof.top - 0.026,
+          (start + end) / 2,
+          0.091,
+          end - start,
+          0.087,
+          i % 3 ? 0xc66a40 : 0xd07948,
+          [pi / 2, 0, 0],
+        )
+        start = undefined
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    box(side * 21.08, roof.top, 1.82, 0.23, 0.14, 25.72, 0x613826)
+    box(side * 21.08, roof.top + 0.062, 1.82, 0.25, 0.066, 25.69, 0xb66642)
+  }
+  for (const z of [-10.86, 14.51]) box(0, roof.top + 0.042, z, 42, 0.116, 0.19, 0xcc8054)
+}
+
 export function createRoof(kit) {
   const { local, box, add, iron, beam, random, pick } = kit
   const boards = [0x664939, 0x62402e, 0x684131, 0x695139, 0x5d4032]
@@ -436,20 +499,19 @@ export function createRoof(kit) {
   }
   // The open bay starts above the front truss. The sheathing on either
   // side ends independently, with a few remnants above the broken chords.
-  for (let i = 0; i < 48; i++) {
-    const z = -10.75 + i * 0.535
-    const open = z > -1.36 && z < 12.9
-    const left = open ? -0.38 + random() * 1.14 : 21.25
-    box((-21.24 + left) / 2, 11.84, z, 21.24 + left, 0.19, 0.538, pick(boards))
-    if (open) {
-      const right = 9.4 + random() * 1.8
-      box((right + 21.2) / 2, 11.84, z, 21.2 - right, 0.19, 0.537, pick(boards))
+  tileRoof(kit)
+  const thickness = roof.top - roof.bottom - 0.042
+  const level = roof.bottom + thickness / 2
+  for (const { z, left, right, torn } of roofRows) {
+    box((-21.24 + left) / 2, level, z, 21.24 + left, thickness, roof.step, pick(boards))
+    if (right !== null) {
+      box((right + 21.2) / 2, level, z, 21.2 - right, thickness, roof.step, pick(boards))
       fracture(left, 11.84, z, 1, 0.32)
       fracture(right, 11.84, z, -1, 0.32)
-      if (i % 8 === 2) {
-        const mid = 5.01 + random(),
-          altitude = 12.65 + random() * 0.7
-        const width = 2.17 + random() * 1.62
+      if (torn) {
+        const mid = right - 0.83,
+          altitude = level - 0.13
+        const width = 2.58
         for (let j = -1; j <= 1; j++)
           box(
             mid + j * 0.16,
@@ -470,12 +532,7 @@ export function createRoof(kit) {
   // Broken roof over the rear vault, seen from below during the ascent.
   // Each hanging patch is carried by its own torn purlin. Keep the front
   // truss and the opening above the score screen untouched.
-  for (const [z, edge, end, slope] of [
-    [5.72, -0.55, 3.46, -0.081],
-    [8.64, -0.35, 2.42, -0.147],
-    [10.52, -0.6, 4.37, -0.048],
-    [11.85, -0.1, 6.2, 0.054],
-  ]) {
+  for (const [z, edge, end, slope] of remnants) {
     const y = 11.22
     const pitch = Math.atan(slope)
     const length = end - edge
@@ -522,7 +579,7 @@ export function createRoof(kit) {
     if (x > 0 && x < 10) box(x, 11.52, -6.24, 0.17, 0.41, 9.17, timber)
     else box(x, 11.51, 1.79, 0.21, 0.46, 25.37, 0x745039)
   }
-  for (const z of [-10.05, -1.64, 5.72, 13.07]) {
+  for (const z of trusses) {
     for (const s of [-1, 1]) {
       const broken = z === 5.72 && s === 1
       const end = broken ? 9.35 : 0
@@ -536,16 +593,18 @@ export function createRoof(kit) {
       }
     }
   }
-  for (const x of [-20.53, -10.13, 0, 10.13, 20.53]) {
-    const split = x === 10.13 || x === 0
-    const end = split ? (x === 0 ? 4.11 : 1.45) : 13.6
+  for (const [x, start, end] of girders) {
+    if (start > 0) {
+      box(x, 8.05, (start + end) / 2, 0.86, 0.78, end - start, timber)
+      continue
+    }
+    const split = end < 13.6
     const mid = (end - 10.63) / 2
     box(x, 8.01, mid, 0.89, 0.86, end + 10.63, 0x886039, null, 0.49)
     if (split) {
       local(x, end, -pi / 2)
       fracture(0, 8.03, 0, 1, 0.87)
       local()
-      box(x, 8.05, 10.53, 0.86, 0.78, 5.96, timber)
       local(x, 7.58, pi / 2)
       fracture(0, 8.03, 0, 1, 0.86)
       local()

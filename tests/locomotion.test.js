@@ -460,3 +460,84 @@ test('diagonal dash retains its heading while waiting for lift above the desk', 
     }
   }
 })
+
+test('chained lifts clear the broken bay, land on the roof and fall through the opening again', () => {
+  const { body, skill, move, position } = setup(4.5, 3)
+  for (let i = 1; i <= 3; i++) {
+    assert.equal(trigger(skill, 1), 'lift')
+    move(castTimes.lift, i === 3 ? run : {})
+    close(body.height, 5 * i)
+  }
+  move(1.15, { ...run, glide: true })
+  move(0.7)
+  assert.ok(body.grounded && position.x > 11)
+  close(body.height, 11.935)
+  move(1.42, { right: -1 })
+  move(1.8)
+  assert.ok(body.grounded && position.x > 1 && position.x < 7)
+  close(body.height, 0)
+})
+
+test('intact ceilings stop ascent but do not push a player down from a higher floor', () => {
+  for (const [x, z, ceiling] of [
+    [-5, 2, 11.745],
+    [0, 2, 7.58],
+    [0, 16, 7.25],
+    [18, 1, 8.26],
+  ]) {
+    const { body, skill, move } = setup(x, z)
+    if (x === 18) body.floor = body.height = stairs.height
+    for (let n = 0; n < 3; n++) {
+      trigger(skill, 1)
+      const result = move(castTimes.lift)
+      assert.ok(result.eyeHeight < ceiling && body.height >= body.floor)
+    }
+    move(2)
+    close(body.height, x === 18 ? stairs.height : 0)
+  }
+})
+
+test('Q clears the low stair rail and can reach the quay cornice from a bridge', () => {
+  const stairsRun = setup(11.5, -8.3)
+  trigger(stairsRun.skill, 1)
+  stairsRun.move(castTimes.lift, run)
+  stairsRun.move(0.21, run)
+  assert.ok(stairsRun.position.x > stairs.left)
+  const dock = setup(1, 27.54)
+  trigger(dock.skill, 1)
+  dock.move(castTimes.lift, forward)
+  dock.move(0.53, { ...forward, glide: true })
+  assert.ok(dock.position.z < 25 && dock.body.height > 3.8)
+})
+
+test('crossing the water in flight reaches both sloped roofs and stays grounded on their incline', () => {
+  for (const [x, z, direction] of [
+    [-7.15, 27.49, -1],
+    [5.2, 19.54, 1],
+  ]) {
+    const { skill, body, move, position } = setup(x, z)
+    for (let n = 0; n < 2; n++) {
+      trigger(skill, 1)
+      move(castTimes.lift)
+    }
+    move(direction < 0 ? 0.65 : 0.91, { right: direction, glide: true })
+    move(0.7)
+    assert.ok(body.grounded, JSON.stringify({ position, body }))
+    assert.ok(body.height > 4.9 && body.height < 8.9, JSON.stringify({ position, body }))
+    const start = body.height
+    move(0.23, { forward: direction })
+    move(0.12)
+    assert.ok(body.grounded && body.height > start + 0.1)
+  }
+})
+
+test('a fall beyond the last platform returns to a solid landing with no residual momentum', () => {
+  const { body, position, move } = setup(4.1, 37)
+  requestJump(body)
+  move(2.6, { forward: -1 })
+  assert.ok(body.grounded)
+  close(body.height, 0)
+  close(position.x, yard.gate)
+  close(position.z, 25.2)
+  close(body.vz, 0)
+})

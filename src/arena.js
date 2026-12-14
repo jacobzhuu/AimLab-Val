@@ -385,7 +385,9 @@ export function createArena(scene) {
   const atlas = loader.load(jetty)
   atlas.colorSpace = T.SRGBColorSpace
   atlas.anisotropy = 8
-  const surface = new T.MeshBasicMaterial({ map: atlas })
+  // A small constant depth bias keeps the printed faces above their backing
+  // at long distances without moving the actual geometry or hit points.
+  const surface = new T.MeshBasicMaterial({ map: atlas, polygonOffset: true, polygonOffsetUnits: -2 })
   function patch(tile, x, y, z, w, h, geometry) {
     const mesh = jettyPatch(surface, tile, geometry)
     mesh.position.set(x, y, z)
