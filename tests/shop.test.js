@@ -33,7 +33,30 @@ test('the free range lists each current gun exactly once with art, credits and b
   assert.doesNotMatch(html, /undefined|NaN/)
 })
 
-test('all shop profiles are distinct transparent renders bundled with the stylesheet', () => {
+test('shop order follows the reference without changing inventory indices or adding purchase actions', () => {
+  const inventory = weapons.map((w) => w.id)
+  const html = shopMarkup()
+  assert.deepEqual([...html.matchAll(/data-weapon="(\w+)"/g)].map((m) => m[1]), [
+    'classic', 'shorty', 'frenzy', 'ghost', 'bandit', 'sheriff',
+    'stinger', 'spectre', 'bucky', 'judge',
+    'bulldog', 'guardian', 'warden', 'phantom', 'vandal',
+    'marshal', 'outlaw', 'operator', 'ares', 'odin',
+  ])
+  assert.deepEqual(weapons.map((w) => w.id), inventory)
+  for (const [section, ids] of [
+    ['shop-defense', ['light', 'regen', 'heavy']],
+    ['shop-abilities', ['drift', 'cloud', 'lift', 'gust']],
+  ]) {
+    const content = html.split(section)[1].split('</section>')[0]
+    assert.deepEqual([...content.matchAll(/data-symbol="(\w+)"/g)].map((m) => m[1]), ids)
+    assert.doesNotMatch(content, /<button|data-(action|weapon|setting|ability)=/)
+  }
+  assert.match(html, /data-action="equipment"/)
+  assert.match(html, /id="back" data-action="resume"/)
+  assert.match(html, /无限信用点/)
+})
+
+test('all shop profiles are distinct transparent sprites bundled with the stylesheet', () => {
   const file = new URL('../src/ui/shop.css', import.meta.url)
   const css = readFileSync(file, 'utf8')
   const images = new Set()
@@ -72,12 +95,15 @@ test('hovering or focusing a card only updates stats, across every damage band a
   })
   const catalog = new EventTarget()
   const detail = {}
-  catalog.querySelector = (selector) => selector === '.shop-detail' && detail
+  const held = { hidden: false }
+  catalog.querySelector = (selector) =>
+    ({ '.shop-detail': detail, '.shop-equipped [data-art="vandal"]': held })[selector]
   catalog.querySelectorAll = (selector) => selector === '[data-weapon]' && buttons
   mountShop(catalog, 2, (slot) => slot === 1)
   const dropped = buttons.find((b) => b.dataset.weapon === 'vandal')
   assert.equal(dropped.tag.textContent, '取回')
   assert.equal(dropped.getAttribute('aria-pressed'), 'false')
+  assert.equal(held.hidden, true)
   assert.ok(detail.innerHTML.includes('标配'))
   for (const [index, button] of buttons.entries()) {
     button.dispatchEvent(new Event(index % 2 ? 'focus' : 'pointerenter'))
@@ -86,6 +112,11 @@ test('hovering or focusing a card only updates stats, across every damage band a
     assert.ok(button.viewing)
     assert.ok(detail.innerHTML.includes(w.name))
     assert.ok(detail.innerHTML.includes(`class="shop-art" data-art="${w.id}"`))
+    const bars = [...detail.innerHTML.matchAll(/--bar:(\d+)%/g)]
+    assert.equal(bars.length, 6)
+    assert.ok(bars.every(([, percent]) => Number(percent) <= 100))
+    assert.ok(detail.innerHTML.includes(`data-bands="${w.damage.length}"`))
+    assert.equal(detail.innerHTML.includes('class="shop-notes"'), w.zoom > 1)
     assert.doesNotMatch(detail.innerHTML, /undefined|NaN/)
     const cues = {
       operator: 'Z 切换',
