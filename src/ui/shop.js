@@ -2,19 +2,12 @@ import { byId, weapons } from '../gameplay/arsenal.js'
 import { skills } from '../gameplay/controller.js'
 import { armorTypes, buyArmor, vitals } from '../gameplay/vitals.js'
 import { icon } from './icons.js'
+import { abilityIcon, profile } from './rangeArt.js'
+import { abilities, agent, skins } from '../gameplay/catalogData.js'
 
 const columns = [['sidearm'], ['smg', 'shotgun'], ['rifle'], ['sniper', 'heavy']]
-const categories = {
-  sidearm: '副武器',
-  smg: '冲锋枪',
-  shotgun: '霰弹枪',
-  rifle: '步枪',
-  sniper: '狙击枪',
-  heavy: '机枪',
-}
 const penetration = { low: '低', medium: '中', high: '高' }
 const credits = (price) => (price ? price.toLocaleString('en-US') : '免费')
-const profile = (id) => `<span class="shop-art" data-art="${id}" aria-hidden="true"></span>`
 const priceTag = (price) =>
   `<span class="shop-price" aria-label="${price} 信用点">${price ? '<i class="credit"></i>' : ''}${credits(price)}</span>`
 
@@ -36,8 +29,10 @@ function weaponGroup(category, selected) {
     category === 'rifle'
       ? ['bulldog', 'guardian', 'warden', 'phantom', 'vandal'].map((id) => byId[id])
       : weapons.filter((w) => w.category === category)
-  return `<section class="shop-group" data-category="${category}" style="--count:${list.length}" aria-label="${categories[category]}">
-    <div class="shop-label">${categories[category]}</div>
+  // One column contains both 步枪 and 突击步枪. Keep the exact type in each detail panel.
+  const label = category === 'rifle' ? '步枪' : list[0].categoryText
+  return `<section class="shop-group" data-category="${category}" style="--count:${list.length}" aria-label="${label}">
+    <div class="shop-label">${label}</div>
     ${list.map((w) => card(w, selected.includes(w.id))).join('')}
   </section>`
 }
@@ -51,11 +46,26 @@ function option(title, key, choices, settings) {
     .join('')}</div>`
 }
 
-function player(primary, secondary, legacySkin, settings, life) {
+function finishPreview(imported) {
+  const visible = [
+    ['vandal', 'prop', 'grove', 1],
+    ['classic', 'side', 'prism', 2],
+    ['knife', 'melee', 'tide', 3],
+  ].filter(([, role]) => !imported[role])
+  if (!visible.length) return ''
+  return `<div class="shop-finishes">${visible.map(([id, , sheet, slot]) =>
+    `<button data-action="gallery" data-look="${slot}" title="查看${skins[id]}">
+      <canvas aria-hidden="true" data-finish="${sheet}"></canvas>
+      <b>${skins[id]}</b>
+    </button>`,
+  ).join('')}</div>`
+}
+
+function player(primary, secondary, legacySkin, settings, life, imported) {
   return `<aside class="shop-player" aria-label="玩家信息">
     <div class="shop-identity">
       <div class="shop-avatar" aria-hidden="true"></div>
-      <b>捷风</b>
+      <b>${agent.name}</b>
       <div class="shop-equipped"><i aria-label="护甲 ${life.shield}"><b>${life.shield || ''}</b></i>${profile(secondary)}${profile(primary)}</div>
     </div>
     <div class="shop-wallet">
@@ -68,9 +78,10 @@ function player(primary, secondary, legacySkin, settings, life) {
     </div>
     <div class="shop-tools">
       <button data-slot="3">近战武器</button>
-      <button data-action="skin" aria-pressed="${legacySkin}">狂徒 / 标配　${legacySkin ? '原有外观' : '基础外观'}</button>
+      <button data-action="skin" aria-pressed="${legacySkin}">${byId.vandal.name} / ${byId.classic.name}　${legacySkin ? '原有外观' : '基础外观'}</button>
       <button data-action="equipment">自定义模型</button>
     </div>
+    ${legacySkin ? finishPreview(imported) : ''}
   </aside>`
 }
 
@@ -96,7 +107,7 @@ function armorTile(id, life) {
 function armorDetails(id, life) {
   const { name, capacity, absorption, reserve, price } = armorTypes[id]
   return `<div class="shop-overview">
-    <div class="shop-title"><b>${name}</b> | 护甲</div>
+    <div class="shop-title"><b>${name}</b> | ${armorTypes[id].categoryText}</div>
     <div class="shop-type"><span>${armorStatus(id, life)}</span>${credits(price)} 信用点</div>
   </div>
   <div class="shop-protection">
@@ -109,34 +120,53 @@ function armorDetails(id, life) {
   </div>`
 }
 
-// The dots indicate full skills, independent of casts and animation locks.
-function skillTile(id, name, dots = 0) {
-  return `<div class="shop-tile owned" data-symbol="${id}">
-    <i class="shop-symbol" aria-hidden="true"></i>
+const skillInfo = {
+  drift: { key: '空格', detail: '下落时按住空格缓降，保持到着地可免除坠落伤害。' },
+  ...Object.fromEntries(skills.map((skill) => [skill.icon, skill])),
+}
+
+function skillDetails(id) {
+  const { key, detail } = skillInfo[id]
+  return `<div class="shop-overview">
+    <div class="shop-title"><b>${abilities[id]}</b> | ${id === 'drift' ? '被动技能' : '技能'}</div>
+    <div class="shop-type"><span>${agent.name}</span>${agent.role}</div>
+  </div>
+  <div class="shop-skill">
+    <div>${abilityIcon(id)}</div>
+    <p><kbd>${key}</kbd>${id === 'drift' ? '空中长按' : '不限次数'}</p>
+    <p>${detail}</p>
+  </div>`
+}
+
+// Previewing a full skill never purchases or activates it.
+function skillTile(id, dots = 0) {
+  const name = abilities[id]
+  return `<div class="shop-tile owned" data-symbol="${id}" tabindex="0" role="group" aria-label="${name}">
+    ${abilityIcon(id)}
     ${dots ? `<span class="charges" aria-hidden="true">${'<i></i>'.repeat(dots)}</span>` : ''}
     <span class="shop-caption"><span>已满</span><b>${name}</b></span>
   </div>`
 }
 
-export function shopMarkup(primaryId = 'vandal', secondaryId = 'classic', legacySkin = false, settings = {}, life = vitals()) {
+export function shopMarkup(primaryId = 'vandal', secondaryId = 'classic', legacySkin = false, settings = {}, life = vitals(), imported = {}) {
   const selected = [primaryId, secondaryId]
   return `<div id="catalog" class="shop">
     <button id="back" data-action="resume" aria-label="关闭装备选择" title="关闭 (B)">${icon('close')}</button>
-    ${player(primaryId, secondaryId, legacySkin, settings, life)}
+    ${player(primaryId, secondaryId, legacySkin, settings, life, imported)}
     <div class="shop-main">
       <div class="shop-grid">
         ${columns.map((column) => `<div class="shop-column">${column.map((c) => weaponGroup(c, selected)).join('')}</div>`).join('')}
         <section class="shop-group shop-defense" aria-label="购买护甲" style="--count:3">
-          <div class="shop-label">护甲</div>
+          <div class="shop-label">${armorTypes.light.categoryText}</div>
           ${Object.keys(armorTypes).map((id) => armorTile(id, life)).join('')}
         </section>
       </div>
       <section class="shop-abilities" aria-label="技能展示">
         <div class="shop-label">技能</div>
-        ${skillTile('drift', '漂移')}
-        ${skillTile('cloud', skills[0].name, 2)}
-        ${skillTile('lift', skills[1].name, 1)}
-        ${skillTile('gust', skills[2].name, 1)}
+        ${skillTile('drift')}
+        ${skillTile('cloud', 2)}
+        ${skillTile('lift', 1)}
+        ${skillTile('gust', 1)}
       </section>
     </div>
     <aside class="shop-detail" aria-live="polite" aria-atomic="true"></aside>
@@ -215,7 +245,7 @@ function details(w) {
       : ['首发偏移', w.spread, '°', 1 / (1 + w.spread)],
   ]
   return `<div class="shop-overview">
-      <div class="shop-title" title="${w.id.toUpperCase()}"><b>${w.name}</b> | ${categories[w.category]}</div>
+      <div class="shop-title" title="${w.id.toUpperCase()}"><b>${w.name}</b> | ${w.categoryText}</div>
       <div class="shop-type"><span>${w.slot === 1 ? '主武器' : '副武器'}</span>${profile(w.id)}${w.auto ? '全自动' : '单发'}<span>穿透力 · ${penetration[w.penetration]}</span></div>
     </div>
     <div class="shop-data">
@@ -251,7 +281,7 @@ function neighbour(current, buttons, key) {
   return nearest
 }
 
-const items = '[data-weapon], [data-armor]'
+const items = '[data-weapon], [data-armor], .shop-abilities [data-symbol]'
 
 export function mountShop(catalog, activeSlot, missing, life = vitals()) {
   const buttons = Array.from(catalog.querySelectorAll(items))
@@ -262,9 +292,10 @@ export function mountShop(catalog, activeSlot, missing, life = vitals()) {
     current?.classList.remove('viewing')
     current = button
     button.classList.add('viewing')
-    detail.innerHTML = button.dataset.armor
-      ? armorDetails(button.dataset.armor, life)
-      : details(byId[button.dataset.weapon])
+    const { weapon, armor, symbol } = button.dataset
+    if (weapon) detail.innerHTML = details(byId[weapon])
+    else if (armor) detail.innerHTML = armorDetails(armor, life)
+    else detail.innerHTML = skillDetails(symbol)
   }
   // Replacing the dialog on purchase would re-trigger pointerenter under a
   // stationary mouse, stealing the preview from the focused keyboard item.

@@ -1,5 +1,6 @@
 import { startView } from './arena/layout.js'
 import { showCatalog } from './ui/catalog.js'
+import { previewFinishes } from './ui/catalogArt.js'
 import {
   createTrack,
   cancelTrack,
@@ -182,6 +183,7 @@ async function boot() {
   }
   let phase = 'lobby',
     panel = '',
+    shopPreviewSlot = 0,
     s = session(freeMode(), settings.level, read('loadout', []))
   const loadoutIds = () => [s.loadout[0].id, s.loadout[1].id]
   function syncEquipment() {
@@ -234,12 +236,16 @@ async function boot() {
     hud.screen(phase, panel, s, record, newRecord, report, lockReason)
     hud.sync()
     hud.update(s, skillsNow, motion)
-    if (panel === 'loadout') mountShop($('catalog'), s.slot, marker.missing, player)
+    if (panel === 'loadout') {
+      const catalog = $('catalog')
+      mountShop(catalog, s.slot, marker.missing, player)
+      previewFinishes(catalog)
+    }
     if (panel === 'gallery') {
       const previews = document.querySelectorAll('[data-preview]')
       const catalog = $('gallery')
       view.preview(previews).then((angle) => {
-        if (catalog.isConnected) showCatalog(catalog, s.slot, previews, angle)
+        if (catalog.isConnected) showCatalog(catalog, shopPreviewSlot || s.slot, previews, angle)
       })
       for (const b of $('dialog').querySelectorAll('[data-slot]')) {
         if (marker.missing(+b.dataset.slot)) b.lastElementChild.textContent = '取回'
@@ -521,7 +527,7 @@ async function boot() {
   }
   function back() {
     if (panel === 'mouse') open('pause')
-    else if (panel === 'gallery') open('equipment')
+    else if (panel === 'gallery') open(shopPreviewSlot ? 'loadout' : 'equipment')
     else if (panel === 'equipment') open('loadout')
     else if (phase === 'paused') start()
     else {
@@ -789,7 +795,10 @@ async function boot() {
     loadout: () => open('loadout'),
     settings: () => open('settings'),
     equipment: () => open('equipment'),
-    gallery: () => open('gallery'),
+    gallery: (button) => {
+      shopPreviewSlot = Number(button.dataset.look) || 0
+      open('gallery')
+    },
     skin: () => {
       settings.legacySkin = !settings.legacySkin
       settingsChanged('legacySkin')
@@ -845,7 +854,7 @@ async function boot() {
     } else if (setting) {
       settings[setting] = setting === 'challenge' ? value : setting === 'unlimited' ? Boolean(+value) : +value
       settingsChanged(setting)
-    } else if (Object.hasOwn(actions, action)) actions[action]()
+    } else if (Object.hasOwn(actions, action)) actions[action](el)
   })
   $('app').addEventListener('input', (e) => {
     if (e.target.id === 'targetAngle') return calibration()
@@ -920,7 +929,7 @@ async function boot() {
         e.preventDefault()
         back()
       } else if (k === 'Tab') {
-        const focus = [...$('dialog').querySelectorAll('button:not([hidden]),input')]
+        const focus = [...$('dialog').querySelectorAll('button:not([hidden]),input,[tabindex="0"]')]
         if (e.shiftKey && document.activeElement === focus[0]) {
           e.preventDefault()
           focus.at(-1).focus()

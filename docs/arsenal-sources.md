@@ -4,6 +4,12 @@
 
 采用《无畏契约》PC 版 13.11 的可购买装备范围，共 20 款。版本核对日期为 2026 年 12 月 15 日。近战与技能单独处理。页面直接读取本地表，离线运行时无需访问以下网站。
 
+## 中文目录与图标
+
+[Valorant-API](https://valorant-api.com/) 的简体中文目录已保存为[本地快照](../src/gameplay/catalogData.js)。本次版本为 13.11.00.6022148。运行 `npm run sync:catalog` 时，[更新脚本](../scripts/sync-catalog.mjs)请求 version、weapons、gear 和 agents 四个端点，按 UUID 对应装备、护甲、外观和特工，按技能槽位对应图标。日常测试和构建使用已提交的快照，不联网。更新后核对差异并运行测试。训练参数仍由项目维护。
+
+本版的短炮和雄鹿缺少 `gridPosition`，鬼魅与追猎、飞将与莽侠的坐标分别重复。商店按用户截图排布，步枪列内的具体分类显示在详情区。20 款装备的商店图和快捷栏共用本地透明图。C、Q、E、X 的图标和顶部头像取自用户提供的《靶场视频.mp4》第 1 秒，可用 FFmpeg、libwebp 和 `node scripts/hud-art.mjs` 重新生成。被动图标来自购买页截图。三张彩色预览与外观图库共用原图。网页不请求 API 媒体文件。
+
 ## 购买页参考
 
 [esports.gg 的实机截图](https://media.esports.gg/uploads/2026/09/warden-valorant-2.webp)来自[悍狼上线报道](https://esports.gg/guides/valorant/warden-what-we-know/)。截图用于核对分类、价格和右侧信息的位置。截图早于 13.11，对应数值以更新后的版本为准。靶场保留无限信用点、持握方向、轮廓和自定义模型选项。
@@ -22,7 +28,7 @@
 
 ## 数据来源和取舍
 
-[VALORANT Wiki 装备目录](https://wiki.playvalorant.com/en-us/Weapons)链接到每款的独立条目。价格、弹匣与备弹、常规装备时间、移动、倍率、分段伤害和散布主要取自这些条目。中文名称对照[国服社区百科](https://wiki.biligame.com/valorant/)。当页面摘要、详细表格和官方更新记录有差异时，优先采用对应版本的官方改动。
+[VALORANT Wiki 装备目录](https://wiki.playvalorant.com/en-us/Weapons)链接到每款的独立条目。弹匣与备弹、常规装备时间、移动、倍率、分段伤害和散布主要取自这些条目。中文名称另行对照[国服社区百科](https://wiki.biligame.com/valorant/)。当页面摘要、详细表格和官方更新记录有差异时，优先采用对应版本的官方改动。
 
 | 相关装备 | 核对依据 |
 | --- | --- |

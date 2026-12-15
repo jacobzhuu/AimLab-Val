@@ -1,3 +1,4 @@
+import { skins } from './catalogData.js'
 import { byId } from './arsenal.js'
 import { hitDamage, isMelee } from './damage.js'
 import { advanceReaction, reactionGap } from './reaction.js'
@@ -101,14 +102,14 @@ export const difficulty = ['简单', '普通', '困难']
 export const { capacity, refill } = byId.vandal
 // These are the three original cosmetic slots. Session equipment is independent.
 export const devices = [
-  { ...byId.vandal, id: 1, name: '盖亚的复仇', title: '主武器', delay: 1 / byId.vandal.rate },
-  { ...byId.classic, id: 2, name: '紫阙金琅', title: '副武器', delay: 1 / byId.classic.rate },
-  { id: 3, name: '黑波之刃', title: '近战武器', capacity: 0, reserve: 0, delay: 0.49, equip: 0.6, refill: 0 },
+  { ...byId.vandal, id: 1, name: skins.vandal.replace(' ' + byId.vandal.name, ''), title: '主武器', delay: 1 / byId.vandal.rate },
+  { ...byId.classic, id: 2, name: skins.classic.replace(' ' + byId.classic.name, ''), title: '副武器', delay: 1 / byId.classic.rate },
+  { id: 3, name: skins.knife, title: '近战武器', capacity: 0, reserve: 0, delay: 0.49, equip: 0.6, refill: 0 },
 ]
 
 export const equipped = (s) => s.loadout[s.slot - 1]
 
-function initialLoadout(ids) {
+export function initialLoadout(ids) {
   const primary = byId[ids?.[0]]
   const sidearm = byId[ids?.[1]]
   return [primary?.slot === 1 ? primary : byId.vandal, sidearm?.slot === 2 ? sidearm : byId.classic, devices[2]]

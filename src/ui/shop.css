@@ -187,6 +187,39 @@
   outline: 1px solid var(--rule);
   outline-offset: -1px;
 }
+.shop-finishes {
+  margin-top: 9em;
+  display: grid;
+  width: 100%;
+  gap: var(--gutter);
+  background: none;
+}
+.shop-finishes button {
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4em 6em 3em;
+  display: grid;
+  gap: 2em;
+  background: linear-gradient(120deg, #203d50e6, #102133eb);
+  border-left: 0.8em solid var(--mint);
+}
+.shop-finishes canvas {
+  width: 100%;
+  height: 47em;
+  object-fit: contain;
+  justify-self: center;
+  mask-image: linear-gradient(90deg, transparent, black 4% 96%, transparent),
+    linear-gradient(transparent, black 8% 92%, transparent);
+  mask-composite: intersect;
+}
+.shop-finishes canvas[data-finish='prism'] { width: 71em }
+.shop-finishes canvas[data-finish='tide'] { width: 120em }
+.shop-finishes b {
+  font-size: 6.6em;
+  font-weight: 500;
+  text-align: left;
+}
+.shop-finishes button:is(:hover, :focus-visible) b { color: var(--mint) }
 .shop-player button:hover {
   color: white;
   background: #47cd9b70;
@@ -342,8 +375,12 @@
   position: absolute;
   inset: var(--cell);
 }
-.shop-card.viewing:is(:hover, :focus-visible) .shop-art {
-  filter: brightness(1.05);
+.shop-card .shop-art {
+  filter: contrast(1.14) brightness(1.1);
+}
+.shop-card.viewing .shop-art,
+.shop-card[aria-pressed='true'] .shop-art {
+  filter: contrast(1.15) brightness(1.25) drop-shadow(0 0.36em 0.65em #032b284a);
 }
 /* Per-card sprite insets include the transparent samples around each crop. */
 .shop-art[data-art='classic'] { background-image: url('../art/shop/classic.webp?inline'); --cell: 7.5em 20.3em 16.6em }
@@ -393,10 +430,50 @@
 [data-symbol='light'] .shop-symbol { background-image: url('../art/shop/light.webp?inline'); --cell: 21.5em 11.8em 21.5em 12em }
 [data-symbol='regen'] .shop-symbol { background-image: url('../art/shop/regen.webp?inline'); --cell: 21.8em 9.8em 21.3em 10em }
 [data-symbol='heavy'] .shop-symbol { background-image: url('../art/shop/heavy.webp?inline'); --cell: 24em 11.8em 24.1em 12em }
-[data-symbol='drift'] .shop-symbol { background-image: url('../art/shop/drift.webp?inline'); --cell: 22.7em 47.7em 22.1em 47.3em }
-[data-symbol='cloud'] .shop-symbol { background-image: url('../art/shop/cloud.webp?inline'); --cell: 17.7em 46.4em 18.1em 44.6em }
-[data-symbol='lift'] .shop-symbol { background-image: url('../art/shop/lift.webp?inline'); --cell: 17.7em 48.1em 18.1em 44.9em }
-[data-symbol='gust'] .shop-symbol { background-image: url('../art/shop/gust.webp?inline'); --cell: 20.7em 44.8em 20.1em 40.2em }
+.shop-abilities .ability-mark {
+  width: 36em;
+  height: 36em;
+  color: #e5e9e6;
+}
+.shop-abilities [data-icon='drift'] {
+  width: 31em;
+  height: 31em;
+}
+.shop-abilities [data-icon='gust'] {
+  width: 38em;
+  height: 38em;
+}
+.shop-abilities .shop-tile:focus-visible {
+  outline: 1px solid white;
+  outline-offset: -1px;
+}
+.shop-skill {
+  align-self: start;
+  background: var(--tile);
+  padding-bottom: 5em;
+}
+.shop-skill > div {
+  display: grid;
+  place-items: center;
+  height: 84em;
+  background: radial-gradient(ellipse at bottom, var(--agent), var(--agent-base));
+}
+.shop-skill .ability-mark {
+  font-size: 40em;
+}
+#catalog .shop-skill p {
+  margin: 1em 1.25em;
+  font-size: 7.2em;
+  line-height: 1.7;
+  white-space: normal;
+}
+.shop-skill kbd {
+  font: 700 1.05em/1.4 var(--num);
+  margin-right: 0.8em;
+  color: var(--mint);
+  border: 1px solid;
+  padding: 0 0.5em;
+}
 .charges {
   position: absolute;
   left: 24.5em;
@@ -464,7 +541,7 @@
 .shop-protection .shop-specs {
   grid-template-rows: 46em;
 }
-.shop-protection p {
+#catalog .shop-protection p {
   font-size: 6.6em;
   white-space: normal;
   margin: 1.1em 1.4em 0;

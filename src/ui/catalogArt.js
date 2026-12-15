@@ -18,6 +18,19 @@ function photo(key) {
   return cache.get(key)
 }
 
+// Use the same local sheets in the buy menu and the full gallery. An old
+// decode can only paint the original canvas, even if the menu has reopened.
+export function previewFinishes(catalog) {
+  for (const canvas of catalog.querySelectorAll('canvas[data-finish]')) {
+    const key = canvas.dataset.finish
+    photo(key)
+      .then((image) => {
+        if (canvas.isConnected) drawSheet(canvas, image, key)
+      })
+      .catch(() => { canvas.hidden = true })
+  }
+}
+
 // Each invocation owns its canvases. Opening another dialog while a WebP
 // decodes cannot overwrite the next session or replace a newly imported model.
 export async function renderCatalog(canvases, imported, renderModels) {

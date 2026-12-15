@@ -1,8 +1,10 @@
+import { armor } from './catalogData.js'
+
 // Separate from the training session's target armour and score settings.
 export const armorTypes = {
-  light: { name: '轻型护甲', price: 400, capacity: 25, absorption: 0.66, reserve: 0 },
-  regen: { name: '再生护甲', price: 650, capacity: 25, absorption: 1, reserve: 50 },
-  heavy: { name: '重型护甲', price: 1000, capacity: 50, absorption: 0.66, reserve: 0 },
+  light: { ...armor.light, capacity: 25, absorption: 0.66, reserve: 0 },
+  regen: { ...armor.regen, capacity: 25, absorption: 1, reserve: 50 },
+  heavy: { ...armor.heavy, capacity: 50, absorption: 0.66, reserve: 0 },
 }
 export const respawnDelay = 1.6
 const regenDelay = 3

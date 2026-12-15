@@ -1,3 +1,5 @@
+import { abilities } from './catalogData.js'
+
 const radians = Math.PI / 180
 // Magnification divides the horizontal angle, not tan(angle / 2).
 // At 1.25x the 103° reference becomes 82.4° (1.436x screen scale).
@@ -27,28 +29,28 @@ export function speed(slot, walk, crouch, ads, boost, weapon) {
 export const skills = [
   {
     key: 'C',
-    name: '瞬云',
+    name: abilities.cloud,
     icon: 'cloud',
     detail: '轻按抛出，按住随准星转向。松开后下落，烟幕持续 2.5 秒。',
     sound: 'cloud',
   },
   {
     key: 'Q',
-    name: '凌空',
+    name: abilities.lift,
     icon: 'lift',
-    detail: '快速升空。下落时按住空格漂移，保持到着地可免除坠落伤害。',
+    detail: `快速升空。下落时按住空格${abilities.drift}，保持到着地可免除坠落伤害。`,
     sound: 'lift',
   },
   {
     key: 'E',
-    name: '逐风',
+    name: abilities.gust,
     icon: 'gust',
     detail: '按 E 准备 1 秒，随后 7.5 秒内再按 E，沿当前移动方向冲刺。静止时向前。',
     sound: 'wind',
   },
   {
     key: 'X',
-    name: '飓刃',
+    name: abilities.storm,
     icon: 'storm',
     detail: '装备五枚飞刃。左键单发，击破补满。右键齐发，击破不补。',
     sound: 'storm',

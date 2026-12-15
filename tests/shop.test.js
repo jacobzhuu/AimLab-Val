@@ -116,7 +116,7 @@ test('hovering or focusing a card only updates stats, across every damage band a
   const held = { hidden: false }
   catalog.querySelector = (selector) =>
     ({ '.shop-detail': detail, '.shop-equipped [data-art="vandal"]': held })[selector]
-  catalog.querySelectorAll = (selector) => selector === '[data-weapon], [data-armor]' && buttons
+  catalog.querySelectorAll = (selector) => selector === '[data-weapon], [data-armor], .shop-abilities [data-symbol]' && buttons
   mountShop(catalog, 2, (slot) => slot === 1)
   const dropped = buttons.find((b) => b.dataset.weapon === 'vandal')
   assert.equal(dropped.tag.textContent, '取回')
@@ -227,5 +227,43 @@ test('purchasing with a stationary pointer keeps the new keyboard selection and 
     assert.equal(buttons.filter((b) => b['aria-pressed'] === 'true').length, 1)
     assert.equal(button['aria-pressed'], 'true')
     assert.ok(detail.innerHTML.includes(name) && detail.innerHTML.includes('已装备'))
+  }
+})
+
+test('the three finish previews keep their gallery slots when an imported model hides a row', () => {
+  const page = (imported) => shopMarkup('phantom', 'ghost', true, {}, vitals(), imported)
+  assert.doesNotMatch(shopMarkup(), /data-finish=/)
+  const html = page({})
+  assert.deepEqual([...html.matchAll(/data-look="(\d)"/g)].map((m) => m[1]), ['1', '2', '3'])
+  for (const name of ['盖亚的复仇 狂徒', '紫阙金琅 标配', '黑波之刃']) assert.ok(html.includes(name))
+  const custom = page({ prop: 'primary.glb', melee: 'custom.glb' })
+  assert.match(custom, /data-look="2"[^>]*>\s*<canvas [^>]*data-finish="prism"/)
+  assert.doesNotMatch(custom, /data-look="[13]"/)
+  assert.doesNotMatch(page({ prop: 'a', side: 'b', melee: 'c' }), /shop-finishes/)
+  assert.match(html, /data-weapon="phantom" aria-pressed="true"/)
+})
+
+test('previewing full skills shows key bindings without changing equipment or armour', () => {
+  const life = vitals()
+  const catalog = new EventTarget()
+  const detail = {}
+  const items = ['drift', 'cloud', 'lift', 'gust'].map((symbol) => {
+    const tile = new EventTarget()
+    tile.dataset = { symbol }
+    tile.classList = { add() {}, remove() {} }
+    return tile
+  })
+  catalog.querySelector = () => detail
+  catalog.querySelectorAll = () => items
+  mountShop(catalog, 1, null, life)
+  for (const [i, tile] of items.entries()) {
+    tile.dispatchEvent(new Event(i % 2 ? 'pointerenter' : 'focus'))
+    const name = ['飘移', '瞬云', '凌空', '逐风'][i]
+    const key = ['空格', 'C', 'Q', 'E'][i]
+    assert.ok(detail.innerHTML.includes('<b>' + name + '</b>'))
+    assert.ok(detail.innerHTML.includes('<kbd>' + key + '</kbd>'))
+    assert.ok(detail.innerHTML.includes('data-icon="' + tile.dataset.symbol + '"'))
+    tile.dispatchEvent(new Event('click'))
+    assert.deepEqual(life, vitals())
   }
 })

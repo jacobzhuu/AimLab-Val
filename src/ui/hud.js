@@ -1,12 +1,14 @@
 import { scopeMarkup, centreMarkup, createSights } from './reticle.js'
 import { shopMarkup } from './shop.js'
 import { silhouette } from './silhouettes.js'
-import { portrait } from './portraits.js'
+import { abilityIcon, portrait, profile } from './rangeArt.js'
+import { abilities, agent } from '../gameplay/catalogData.js'
 import { icon } from './icons.js'
 import { skills, active, dashReady, dashWindow, castTimes } from '../gameplay/controller.js'
 import { vitals } from '../gameplay/vitals.js'
 import {
   devices,
+  initialLoadout,
   practice,
   modes,
   formatTime,
@@ -66,10 +68,10 @@ const helpers = [
   ['G', '放下装备'],
   ['F', '拾取 / 清空环靶'],
   ['T', '返回控制台'],
-  ['C Q E X', '捷风技能'],
+  ['C Q E X', agent.name + '技能'],
   ['M', '地图'],
   ['B', '装备'],
-  ['F2', '捷风技能'],
+  ['F2', agent.name + '技能'],
   ['F3', '靶场设置'],
   ['O', '偏好设置'],
   ['Tab', '查看成绩'],
@@ -102,7 +104,7 @@ const hudTemplate = `
       <span>无限弹药 <b id="infinite"></b></span>
       <span id="configure">按 F3 更改设置</span>
     </button>
-    <button class="shortcut" data-action="agent">按 <kbd>F2</kbd> 捷风技能</button>
+    <button class="shortcut" data-action="agent">按 <kbd>F2</kbd> ${agent.name}技能</button>
     <button class="shortcut" id="gearMenu" data-action="loadout">按 <kbd>B</kbd> 装备选择</button>
     <button class="shortcut" id="go" data-action="start" aria-label="进入靶场"><kbd>↵</kbd> 进入靶场</button>
   </div>
@@ -132,7 +134,7 @@ const hudTemplate = `
       ${skills
         .map(
           ({ key, icon: ico, name }, i) =>
-            `<button aria-label="${name}" data-ability="${i}">${icon(ico)}${key === 'E' ? '<span id="windClock" aria-hidden="true"></span>' : ''}${key === 'X' ? '<em id="bladeCount"></em>' : ''}<small>${key}</small></button>`,
+            `<button aria-label="${name}" data-ability="${i}">${abilityIcon(ico)}<i class="ready" aria-hidden="true"></i>${key === 'E' ? '<span id="windClock" aria-hidden="true"></span>' : ''}${key === 'X' ? '<em id="bladeCount"></em>' : ''}<small>${key}</small></button>`,
         )
         .join('')}
     </div>
@@ -187,7 +189,7 @@ export function createHUD(settings, player = vitals()) {
     }
     bars.append(bar)
   }
-  let loadout = devices
+  let loadout = initialLoadout()
   const legacyName = (i) => imported[['prop', 'side', 'melee'][i]] ? '自定义' : devices[i].name
   function loadoutName(i) {
     const w = loadout[i]
@@ -201,7 +203,8 @@ export function createHUD(settings, player = vitals()) {
     setText($('armored'), settings.armor ? '已启用' : '已停用')
     setText($('infinite'), settings.unlimited ? '已启用' : '已停用')
     if (!$('portrait').children.length) $('portrait').innerHTML = portrait()
-    app.style.setProperty('--agent', '#68ffde')
+    app.style.setProperty('--agent', agent.colors[0])
+    app.style.setProperty('--agent-base', agent.colors[1])
 
     for (const slot of document.querySelectorAll('[data-asset]')) {
       const name = imported[slot.dataset.asset]
@@ -209,12 +212,12 @@ export function createHUD(settings, player = vitals()) {
       slot.querySelector('button').hidden = !name
     }
     for (let i = 0; i < 3; i++) {
-      for (const name of document.querySelectorAll('[data-index="' + (i + 1) + '"] span'))
+      for (const name of document.querySelectorAll('[data-index="' + (i + 1) + '"] > span'))
         setText(name, loadoutName(i))
-      for (const node of document.querySelectorAll('[data-index="' + (i + 1) + '"] i')) {
+      for (const node of document.querySelectorAll('[data-index="' + (i + 1) + '"] > i')) {
         const id = i === 2 ? 'knife' : loadout[i].id
         if (node.dataset.id !== id) {
-          node.innerHTML = silhouette(id)
+          node.innerHTML = i === 2 ? silhouette(id) : profile(id)
           node.dataset.id = id
         }
       }
@@ -304,14 +307,14 @@ export function createHUD(settings, player = vitals()) {
       ${row('无限弹药', options('unlimited', ['关闭', '开启']))}
       <footer>${call('back', '返回')}${call('practice', '自由练习')}${call('challenge', '开始挑战', true)}</footer>`
     } else if (panel === 'agent') {
-      title = '捷风'
+      title = agent.name
       sub = 'F2　/　JETT'
-      body = `<div class="jettHead">${portrait()}<b>决斗者</b><span>被动 · 漂移　空中按住空格缓降</span></div>
-      <div class="skillList">${skills.map(({ key, icon: ico, name, detail }) => `<div>${icon(ico)}<kbd>${key}</kbd><b>${name}</b><span>${detail}</span></div>`).join('')}</div>
-      <p>靶场技能不限次数。逐风就绪后，Q 和 E 可同时按或前后衔接。超时后可立即重新准备。</p>
+      body = `<div class="jettHead">${portrait()}<b>${agent.role}</b><div>${abilityIcon('drift')}<span>被动 · ${abilities.drift}　空中按住空格缓降</span></div></div>
+      <div class="skillList">${skills.map(({ key, icon: ico, name, detail }) => `<div>${abilityIcon(ico)}<kbd>${key}</kbd><b>${name}</b><span>${detail}</span></div>`).join('')}</div>
+      <p>靶场技能不限次数。${abilities.gust}就绪后，Q 和 E 可同时按或前后衔接。超时后可立即重新准备。</p>
       <footer>${call('loadout', '更换装备')}${call('back', '返回靶场', true)}</footer>`
     } else if (panel === 'loadout') {
-      body = shopMarkup(loadout[0].id, loadout[1].id, settings.legacySkin, settings, player)
+      body = shopMarkup(loadout[0].id, loadout[1].id, settings.legacySkin, settings, player, imported)
     } else if (panel === 'gallery') {
       title = '原有外观'
       sub = 'COLLECTION'
@@ -404,7 +407,7 @@ export function createHUD(settings, player = vitals()) {
       sub = report ? 'LAST SESSION' : 'PAUSED'
       body = `<div class="summary">${icon(mode.icon)} ${mode.title} · ${formatTime(score.elapsed)}<span>${score.hits} / ${score.shots} 命中</span></div>
         ${stats(score)}${report && record !== null ? `<p class="record">${icon('trophy')}${newRecord ? '新纪录' : '历史最佳'}　${record}</p>` : ''}
-        <footer class="menu">${call('resume', '继续训练', true)}${call('retry', '重新开始')}${call('mode', '靶场设置')}${call('agent', '捷风技能')}${call('loadout', '装备选择')}${call('map', '靶场地图')}${call('settings', '偏好设置')}${call('full', '切换全屏')}${call('finish', '结束训练')}</footer>`
+        <footer class="menu">${call('resume', '继续训练', true)}${call('retry', '重新开始')}${call('mode', '靶场设置')}${call('agent', agent.name + '技能')}${call('loadout', '装备选择')}${call('map', '靶场地图')}${call('settings', '偏好设置')}${call('full', '切换全屏')}${call('finish', '结束训练')}</footer>`
     }
     $('dialog').dataset.menu = panel
     $('dialog').innerHTML = panel === 'loadout' ? body :
@@ -510,7 +513,7 @@ export function createHUD(settings, player = vitals()) {
         ? difficulty[practice(s.mode) ? settings.level : s.level]
         : { century: '100 靶', fifty: '50 靶', time: '60 秒', drill: '追踪' }[challenge],
     )
-    setText($('caption'), limits[s.mode] ? formatTime(second(s)) : storm ? '飓刃' : loadoutName(s.slot - 1))
+    setText($('caption'), limits[s.mode] ? formatTime(second(s)) : storm ? abilities.storm : loadoutName(s.slot - 1))
     setText($('ammo'), storm ? state.blades : s.slot === 3 ? '◇' : s.ammo)
     setText($('reserve'), storm ? '刃' : s.slot === 3 ? '双刃' : s.reserve[s.slot - 1])
     $('ammo').classList.toggle('low', !storm && s.ammo <= Math.floor(s.capacity / 5) && s.slot !== 3)

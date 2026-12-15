@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { weapons } from '../src/gameplay/arsenal.js'
 import { createHUD } from '../src/ui/hud.js'
 import { skillState, skills } from '../src/gameplay/controller.js'
 import { defaults, session } from '../src/gameplay/training.js'
@@ -111,4 +112,39 @@ test('E shows remaining seconds only after preparation, and clears on dash, expi
   hud.update(score, state)
   assert.equal(nodes.windClock.textContent, '')
   assert.ok(!buttons[2].classList.contains('primed'))
+})
+
+test('the HUD, agent panel and shop share the four active icons and passive label', (t) => {
+  const { hud, nodes, score } = fixture(t)
+  const icons = (html) => [...html.matchAll(/class="ability-mark" data-icon="(\w+)"/g)].map((m) => m[1])
+  const keys = ['cloud', 'lift', 'gust', 'storm']
+  assert.deepEqual(icons(nodes.app.innerHTML), keys)
+  hud.screen('paused', 'agent', score)
+  assert.deepEqual(icons(nodes.dialog.innerHTML), ['drift', ...keys])
+  assert.match(nodes.dialog.innerHTML, /被动 · 飘移/)
+  hud.screen('paused', 'loadout', score)
+  assert.deepEqual(icons(nodes.dialog.innerHTML), ['drift', ...keys.slice(0, 3)])
+  assert.match(nodes.dialog.innerHTML, /class="shop-label">佩枪</)
+  assert.match(nodes.dialog.innerHTML, /class="shop-label">重武器</)
+})
+
+test('every loadout change shares the shop profile without overwriting the slot caption', (t) => {
+  const { hud, score } = fixture(t)
+  const slots = [1, 2, 3].map(() => ({ image: { dataset: {} }, label: {} }))
+  const find = document.querySelectorAll
+  document.querySelectorAll = (selector) => {
+    const match = selector.match(/^\[data-index="(\d)"\] > (span|i)$/)
+    if (!match) return find(selector)
+    const slot = slots[Number(match[1]) - 1]
+    return [match[2] === 'i' ? slot.image : slot.label]
+  }
+  hud.screen('paused', 'loadout', score)
+  for (const item of weapons) {
+    score.loadout[item.slot - 1] = item
+    hud.sync()
+    const { image, label } = slots[item.slot - 1]
+    assert.ok(image.innerHTML.includes('data-art="' + item.id + '"'))
+    assert.equal(label.textContent, item.name)
+  }
+  assert.match(slots[2].image.innerHTML, /<svg /)
 })
