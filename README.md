@@ -17,6 +17,10 @@ npm run build
 
 用支持 WebGL 2 的桌面浏览器打开页面。按 **Enter** 进入练习，按 **B** 从六类共 20 款装备中选择主副武器，按 **F3** 选择模式，按 **O** 调整操作和画质。更多按键见[操作指南](docs/guide.md)。装备参数参照 PC 版 13.11，见[截图、数值来源和近似范围](docs/arsenal-sources.md)。
 
+### 第一人称动作预览
+
+运行 `npm run review:motion` 生成离线预览和逐项素材清单。当前 20 款沿用项目已有 3D 外观。构建后运行 `npm run review:shop` 可用本地购买截图生成商店对照页。具体路径、核验结果和采样方法见[第一人称画面与素材核验](docs/first-person.md)。
+
 ### Windows 双显卡电脑
 
 如果转动视角时掉帧，Windows 构建后可双击 `dist/Play-Windows.cmd`。请将它和 `IndoorRange.html` 放在一起。它用本机 Google Chrome 单独启动靶场，请求使用高性能显卡。实际使用的显卡取决于浏览器、驱动和系统配置。

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一人称动作预览 · AimLab-Val</title>
+<style>
+  * { box-sizing:border-box }
+  :root {
+    color-scheme:dark; font:14px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:#0b131a; color:#eff4f6; --mint:#77edc7; --muted:#a3b8c4; --edge:#293c47;
+    --panel:#13212b; --lift:#1c303d; --warn:#f5c28d
+  }
+  body,h1,h2,p,figure { margin:0 }
+  main { width:min(96vw,1460px,max(990px,calc(178vh - 246px))); margin:0 auto; padding:12px 0 10px }
+  header,header div,.line,.actions,.timebar,figcaption,.switches,footer { display:flex; align-items:center; gap:10px }
+  header,footer,.actions,.line { justify-content:space-between }
+  header { margin-bottom:14px }
+  h1 { font-size:clamp(20px,2.1vw,27px); letter-spacing:.04em }
+  .eyebrow { margin:0 0 2px; color:var(--mint); letter-spacing:.18em; font:700 11px/1.4 ui-monospace,monospace }
+  .text { display:block }
+  button,select {
+    border:0; border-radius:5px; padding:8px 12px; background:var(--lift); color:#dfebed;
+    font:inherit; font-weight:600; cursor:pointer; touch-action:manipulation; white-space:nowrap
+  }
+  button:hover,select:hover { background:#314c59 }
+  button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid white; outline-offset:2px }
+  button[aria-pressed=true],#play { background:var(--mint); color:#0d2628 }
+  button:disabled { opacity:.55; cursor:default }
+  main[aria-busy=true] .workspace { pointer-events:none }
+  #coverage { color:var(--warn); font-variant-numeric:tabular-nums; font-size:13px }
+  #export { padding-inline:15px; color:var(--mint); border:1px solid #396358; background:#172f30 }
+  #export:hover { background:#23403f }
+  .workspace { display:grid; grid-template-columns:236px minmax(0,1fr); gap:16px }
+  nav { display:flex; flex-direction:column; justify-content:space-between; gap:8px }
+  h2 { display:flex; gap:9px; align-items:center; color:var(--muted); font-size:12px; margin:0 0 5px }
+  h2:after { content:""; height:1px; flex:auto; background:var(--edge) }
+  .group { display:grid; grid-template-columns:repeat(2,1fr); gap:4px }
+  .group button { padding:0 11px; height:clamp(32px,4.8vh,51px); display:flex; align-items:center; justify-content:space-between }
+  .group img { width:50px; height:21px; object-fit:contain }
+  .group [aria-pressed=true] img { filter:brightness(.17) }
+  .screen { align-self:start; background:var(--panel); border-radius:8px; overflow:hidden }
+  figure { position:relative; aspect-ratio:16/9; overflow:hidden; background:#091017 }
+  main[aria-busy=true] figure::after {
+    content:"正在渲染…"; position:absolute; inset:0; display:grid; place-content:center;
+    background:#101d26; color:var(--mint); font-size:16px; letter-spacing:.08em
+  }
+  canvas { display:block; width:100%; aspect-ratio:16/9 }
+  figcaption { position:absolute; top:0; left:0; right:0; padding:13px; justify-content:space-between; pointer-events:none }
+  figcaption div { background:#091419da; padding:6px 12px; border-radius:4px; font-weight:600; font-size:13px }
+  figcaption b { font-size:17px; color:white }
+  #name { border-left:3px solid var(--mint) }
+  #name span { margin-left:9px; font-weight:500; color:#d9e7ee }
+  #source { color:var(--mint) }
+  .controls { padding:14px 16px 16px }
+  .actions { gap:6px }
+  .actions button { background:#1c303d; color:#f0f6f7; flex:1; display:flex; align-items:center; justify-content:center; gap:9px; padding:8px 3px; border:1px solid transparent }
+  .actions button:hover { background:#314c59 }
+  .actions button[aria-pressed=true] { background:#173a38; border-color:#5aba9f; color:var(--mint) }
+  .actions small { font-weight:400; color:var(--warn); font-size:12px }
+  .actions small.present { color:var(--muted) }
+  .timebar { gap:15px; padding:13px 0 }
+  #time { flex:1; margin:0; accent-color:var(--mint); cursor:pointer; min-width:0 }
+  output { color:#cedde3; font:600 13px ui-monospace,monospace; white-space:nowrap }
+  #play { min-width:78px }
+  .switches { gap:5px }
+  .line button,.line select { font-size:13px; padding:7px 11px }
+  .line select { min-height:34px }
+  footer { color:var(--muted); margin-top:11px; font-size:12px; flex-wrap:wrap }
+  #status { color:var(--mint) }
+  #status.error { color:#ffad98 }
+  @media(max-width:990px) {
+    main { width:95vw; padding-top:12px }
+    .workspace { grid-template-columns:minmax(0,1fr); gap:16px }
+    nav { display:grid; grid-template-columns:repeat(3,1fr); order:2 }
+    .group button { height:36px }
+    .group img { width:46% }
+  }
+  @media(max-width:640px) {
+    header { flex-wrap:wrap; gap:6px }
+    header div:last-child { width:100%; justify-content:space-between }
+    #export { padding:6px 9px }
+    .controls { padding:10px }
+    .actions button { flex-direction:column; gap:0; padding:5px 3px }
+    .actions small { font-size:10px }
+    .line { flex-wrap:wrap; gap:6px }
+    .line button,.line select { padding:7px 9px }
+    .switches:first-child { order:3; width:100% }
+    .switches:first-child button { flex:1 }
+    nav { grid-template-columns:repeat(2,1fr) }
+    .group button { padding:0 7px; font-size:13px }
+    figcaption { padding:6px }
+    figcaption div { font-size:11px; padding:4px 6px }
+    figcaption b { font-size:14px }
+  }
+</style>
+</head>
+<body>
+<main aria-busy="true">
+  <header>
+    <div class="text"><p class="eyebrow">AIMLAB-VAL</p><h1>第一人称动作预览</h1></div>
+    <div><span id="coverage"></span><button id="export" disabled>导出待机总图 ↓</button></div>
+  </header>
+  <div class="workspace" inert>
+    <nav aria-label="购买顺序"></nav>
+    <section class="screen" aria-label="动作回放">
+      <figure>
+        <canvas width="1280" height="720" aria-label="项目第一人称渲染"></canvas>
+        <figcaption><div id="name"></div><div id="source">项目内置 3D</div></figcaption>
+      </figure>
+      <div class="controls">
+        <div class="actions" role="group" aria-label="跳至动作"></div>
+        <div class="timebar">
+          <input id="time" type="range" min="0" step="0.0001" value="0" aria-label="回放进度">
+          <output id="clock" for="time"></output>
+        </div>
+        <div class="line">
+          <div class="switches"><button id="prev">上一款</button><button id="next">下一款</button></div>
+          <div class="switches">
+            <button id="back">上一帧</button><button id="play">播放</button><button id="forward">下一帧</button>
+          </div>
+          <div class="switches">
+            <button id="loop" aria-pressed="true">循环</button>
+            <select id="speed" aria-label="播放速度">
+              <option value=".125">0.125×</option><option value=".25">0.25×</option>
+              <option value=".5">0.5×</option><option value="1" selected>1×</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer>
+    <p>缺少实机素材的动作仅展示项目现有 3D 效果。空格播放或暂停，左右键按 1/60 秒步进。</p>
+    <p id="status" role="status">正在加载场景…</p>
+  </footer>
+</main>
+<!-- bundle -->
+</body>
+</html>

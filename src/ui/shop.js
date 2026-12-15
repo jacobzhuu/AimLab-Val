@@ -1,10 +1,12 @@
-import { byId, weapons } from '../gameplay/arsenal.js'
+import { byId } from '../gameplay/arsenal.js'
+import { presentationIds } from '../assets/first-person/catalog.js'
 import { skills } from '../gameplay/controller.js'
 import { armorTypes, buyArmor, vitals } from '../gameplay/vitals.js'
 import { icon } from './icons.js'
 import { abilityIcon, profile } from './rangeArt.js'
 import { abilities, agent, skins } from '../gameplay/catalogData.js'
 
+const displayItems = presentationIds.map((id) => byId[id])
 const columns = [['sidearm'], ['smg', 'shotgun'], ['rifle'], ['sniper', 'heavy']]
 const penetration = { low: '低', medium: '中', high: '高' }
 const credits = (price) => (price ? price.toLocaleString('en-US') : '免费')
@@ -25,10 +27,7 @@ function card({ id, name, price }, equipped) {
 
 function weaponGroup(category, selected) {
   // This is a presentation order only. Preserve the inventory and saved slot indices.
-  const list =
-    category === 'rifle'
-      ? ['bulldog', 'guardian', 'warden', 'phantom', 'vandal'].map((id) => byId[id])
-      : weapons.filter((w) => w.category === category)
+  const list = displayItems.filter((w) => w.category === category)
   // One column contains both 步枪 and 突击步枪. Keep the exact type in each detail panel.
   const label = category === 'rifle' ? '步枪' : list[0].categoryText
   return `<section class="shop-group" data-category="${category}" style="--count:${list.length}" aria-label="${label}">

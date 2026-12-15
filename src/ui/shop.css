@@ -5,7 +5,7 @@
 }
 #modal:has(> .shop-open) {
   padding: 0;
-  background: rgb(4 4 8 / 81%);
+  background: rgb(15 14 19 / 84%);
   backdrop-filter: none;
 }
 #dialog.shop-open[data-menu='loadout'] {
@@ -30,6 +30,7 @@
   --muted: #d0cecc;
   --mint: #68e4b8;
   --gutter: 1.7em;
+  --edge-width: max(1px, 0.6em);
   position: relative;
   font-size: min(100vw / 900, 100vh / 506);
   font-size: min(100vw / 900, 100dvh / 506);
@@ -318,31 +319,30 @@
 .shop-card[aria-pressed='true'],
 .shop-tile[aria-pressed='true'],
 .shop-tile.owned {
-  background: linear-gradient(to bottom, rgb(166 232 211 / 24%), rgb(119 224 184 / 32%) 57%, rgb(103 246 186 / 48%));
-  outline: 1px solid #8dfad8a8;
-  outline-offset: -1px;
+  background: linear-gradient(rgb(163 210 199 / 26%), rgb(109 216 177 / 35%) 55%, rgb(94 241 182 / 50%));
+  box-shadow: inset 0 0 0 var(--edge-width) #8dfad8a8;
 }
 .shop-card.viewing,
 .shop-tile.viewing {
   background: linear-gradient(#34c79ba8, #17bd87ad);
-  outline: 1px solid #9cfadbba;
-  outline-offset: -1px;
+  box-shadow: inset 0 0 0 var(--edge-width) #9cfadbba;
 }
 .shop-card.viewing:is(:hover, :focus-visible),
 .shop-tile.viewing:is(:hover, :focus-visible) {
-  background: linear-gradient(#2abe8ede, #0fc483d4);
-  outline: 1px solid #99ffdcdb;
-  outline-offset: -1px;
+  background: linear-gradient(#45bd91dd, #2bb688e0 56%, #2cb37fe0);
+  box-shadow: inset 0 0 0 var(--edge-width) #91fbd4c9;
 }
 .shop-card.viewing:active,
 .shop-tile.viewing:active {
   background: #76eac0d6;
 }
-/* Use the next tile's empty top edge for the hover legend. */
+/* Keep the hint on the active card. The last row in each group has no
+   adjacent blank edge, so use the space beside its caption instead. */
 .shop-hint {
   display: none;
   position: absolute;
-  top: 0;
+  top: calc(100% + 0.27em);
+  left: 0;
   z-index: 1;
   width: 100%;
   height: 1.75em;
@@ -353,12 +353,21 @@
   font-size: 6em;
   pointer-events: none;
 }
-.shop-card.viewing[aria-pressed='false']:is(:hover, :focus-visible) + .shop-card .shop-hint {
+.shop-card.viewing[aria-pressed='false']:is(:hover, :focus-visible) .shop-hint {
   display: flex;
 }
 [data-category='sidearm'] .shop-hint {
+  top: 100%;
   height: 1.4em;
   font-size: 5.5em;
+}
+.shop-card:last-child .shop-hint {
+  top: auto;
+  bottom: 0.54em;
+  left: 0.95em;
+  height: 1.52em;
+  width: auto;
+  background: none;
 }
 .shop-hint svg {
   height: 1.52em;
@@ -375,12 +384,14 @@
   position: absolute;
   inset: var(--cell);
 }
-.shop-card .shop-art {
-  filter: contrast(1.14) brightness(1.1);
-}
-.shop-card.viewing .shop-art,
+/* The sprites already encode the neutral luminance of the supplied sheet.
+   Let selected tiles show a trace of their green through the sprite. */
 .shop-card[aria-pressed='true'] .shop-art {
-  filter: contrast(1.15) brightness(1.25) drop-shadow(0 0.36em 0.65em #032b284a);
+  opacity: 0.94;
+}
+.shop-card.viewing .shop-art {
+  filter: brightness(1.18);
+  opacity: 0.9;
 }
 /* Per-card sprite insets include the transparent samples around each crop. */
 .shop-art[data-art='classic'] { background-image: url('../art/shop/classic.webp?inline'); --cell: 7.5em 20.3em 16.6em }
@@ -404,13 +415,13 @@
 .shop-art[data-art='ares'] { background-image: url('../art/shop/ares.webp?inline'); --cell: 20.2em 14.6em 20.6em 14.4em }
 .shop-art[data-art='odin'] { background-image: url('../art/shop/odin.webp?inline'); --cell: 17.7em 14.6em 17.1em 14.4em }
 
-/* The divider and ability strip use the exact outer grid boundaries. */
+/* The divider spans the board. The last skill ends one gutter before it. */
 .shop-abilities {
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--gutter);
-  padding-top: 22.25em;
+  padding: 22.25em var(--gutter) 0 0;
   background: linear-gradient(90deg, #fffa 1.7%, var(--rule) 1.7% 98.3%, #fffa 98.3%) top / 100% 0.65em no-repeat;
 }
 .shop-abilities .shop-label {

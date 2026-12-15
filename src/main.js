@@ -186,6 +186,21 @@ async function boot() {
     shopPreviewSlot = 0,
     s = session(freeMode(), settings.level, read('loadout', []))
   const loadoutIds = () => [s.loadout[0].id, s.loadout[1].id]
+  // Prepare only a settled hover/focus. Sweeping across the store should
+  // never synchronously build an entire catalogue of meshes.
+  let warmTimer
+  function warmCard(event) {
+    const card = event.target.closest('[data-weapon]')
+    if (!card || card.contains(event.relatedTarget)) return
+    clearTimeout(warmTimer)
+    warmTimer = setTimeout(() => {
+      if (card.isConnected && card.matches(':hover, :focus')) {
+        view.prepare(byId[card.dataset.weapon], settings.legacySkin)
+      }
+    }, 80)
+  }
+  $('dialog').addEventListener('pointerover', warmCard)
+  $('dialog').addEventListener('focusin', warmCard)
   function syncEquipment() {
     const w = equipped(s)
     motion.slot = s.slot
@@ -615,6 +630,7 @@ async function boot() {
     sound.stopAction()
     queuedTap = ''
     syncEquipment()
+    view.prepare(equipped(s), settings.legacySkin)
     swapTime = s.cooldown = phase === 'lobby' ? 0 : motion.equipDuration
     motion.equipAge = swapTime ? 0 : Infinity
     if (!swapTime) return
@@ -1084,7 +1100,7 @@ async function boot() {
     requestJump(body)
   }
   function reload() {
-    if (skillsNow.armed || swapTime || skillsNow.lock || s.burstLeft) return
+    if (skillsNow.armed || swapTime || skillsNow.lock || s.burstLeft || motion.reload) return
     // In free practice infinite ammunition would otherwise hide the entire
     // animation. This preview only drives the pose; any action cancels it.
     if (
@@ -1779,6 +1795,7 @@ async function boot() {
   }
   settingsChanged()
   home()
+  for (const item of s.loadout) view.prepare(item, settings.legacySkin)
   frame(performance.now() + 34)
   $('loading').remove()
 }

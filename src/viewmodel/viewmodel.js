@@ -462,5 +462,5 @@ export function createViewmodel() {
     return shell?.rest || gallery()[slot - 1]
   }
   const isImported = (source) => source === custom || (poseKit.hasSide() && source === poseKit.getKit()[0])
-  return { group, update, fire: pulse.trigger, setCustom, equipped, dropped, gallery, isImported }
+  return { group, update, fire: pulse.trigger, prepare: finish, setCustom, equipped, dropped, gallery, isImported }
 }

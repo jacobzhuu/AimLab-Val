@@ -6,7 +6,9 @@ import { hallYaw, hallX, hallZ } from './arena/walk.js'
 import { verticalFov } from './gameplay/controller.js'
 import { createArena } from './arena/arena.js'
 import { disposeLocalModel } from './imports.js'
-import { stowDuration } from './viewmodel/equipMotion.js'
+import { clips } from './assets/first-person/frames.js'
+import { createPresentation } from './viewmodel/presentation.js'
+import { createRecordedLayer } from './viewmodel/recordedFrames.js'
 import { createViewmodel } from './viewmodel/viewmodel.js'
 import { hallDepth, isWindows } from './input/windows.js'
 
@@ -143,19 +145,21 @@ export function createScene(canvas, lowLatency = false) {
       camera.updateProjectionMatrix()
     }
   }
-  let exit = 0
+  const present = createPresentation()
+  const recorded = createRecordedLayer(clips)
+  function prepare(item, legacySkin) {
+    if (item.slot !== 1 && item.slot !== 2) return
+    prop.prepare(item.slot, item.id, legacySkin)
+    recorded?.prepare(item.id)
+  }
   function render(dt, time, motion, fx) {
     const lowered = fx?.hands ?? 0
-    handed.visible = lowered < 1 && !(motion.sniper && (motion.optical ?? motion.ads) >= 0.74)
+    const state = present(motion, time, lowered)
+    handed.visible = state.visible
     handed.scale.x = motion.left ? -1 : 1
-    // Keep the actual last rendered pose (even mid-inspect or mid-swing)
-    // while it clears the bottom edge. A second switch cannot revive it.
-    if (motion.equipAge < stowDuration && !motion.volleyCount && !motion.castKind) {
-      exit = Math.max(exit, T.MathUtils.smoothstep(motion.equipAge, 0, stowDuration))
-    } else {
-      exit = 0
-      prop.update(dt, time, motion, handFovScale)
-    }
+    const exiting = state.phase === 'unequip'
+    const exit = exiting ? T.MathUtils.smoothstep(state.progress, 0, 1) : 0
+    if (!exiting) prop.update(dt, time, motion, handFovScale)
     const drop = Math.max(exit, lowered)
     handed.position.y = -0.79 * drop
     handed.rotation.x = -0.41 * drop
@@ -182,9 +186,15 @@ export function createScene(canvas, lowLatency = false) {
     }
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
-    renderer.render(hands, handsCamera)
+    if (recorded) {
+      const imported = (customProp.prop && state.id === 'vandal') || (customProp.side && state.id === 'classic')
+      if (imported || Math.abs(camera.aspect - 16 / 9) > 0.005) state.allowFrames = false
+      state.recorded = recorded.draw(renderer, state)
+    }
+    if (!state.recorded) renderer.render(hands, handsCamera)
     // Submit both passes together without waiting for the GPU to finish.
     if (direct) context.flush()
+    return state
   }
   function preview(canvases) {
     return renderCatalog(canvases, customProp, renderModels)
@@ -263,6 +273,7 @@ export function createScene(canvas, lowLatency = false) {
     camera,
     renderer,
     render,
+    prepare,
     project,
     prop,
     resize,

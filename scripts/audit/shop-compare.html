@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>购买界面复核 · AimLab-Val</title>
+<style>
+* {box-sizing:border-box}
+:root {color-scheme:dark;--mint:#7de2bf;--line:#2c393b;--dim:#a7bbbb}
+body {margin:0;color:#ebf4f1;background:#0c1216;font:14px/1.6 'PingFang SC','Microsoft YaHei',sans-serif}
+main {width:min(96%,1920px,max(860px,calc(178dvh - 330px)));margin:0 auto;padding:18px 0}
+header,nav,.slider,.control {display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+header {justify-content:space-between;margin-bottom:14px;gap:12px}
+h1 {margin:0;font-weight:600;letter-spacing:.045em;font-size:21px}
+p {margin:10px 0;color:var(--dim);font-size:13px}
+nav {gap:2px}
+button,select {font:inherit;color:inherit;cursor:pointer;display:inline-block;padding:6px 14px;background:#1e2a2f;border:0}
+select {margin-left:6px}
+button[aria-pressed=true] {background:var(--mint);color:#0b2620;font-weight:600}
+button:hover {filter:brightness(1.18)}
+:focus-visible {outline:2px solid var(--mint);outline-offset:3px}
+#stage {position:relative;aspect-ratio:900/506;width:100%;isolation:isolate;background:#080c0d;overflow:hidden;--level:50%;touch-action:pan-y;user-select:none}
+#stage[data-mode=split],#stage[data-mode=overlay] {cursor:ew-resize}
+iframe,img {position:absolute;inset:0;border:0;display:block;width:100%;height:100%;pointer-events:none}
+#stage[data-mode=split] img {clip-path:inset(0 calc(100% - var(--level)) 0 0)}
+#stage[data-mode=split]::after {content:'';position:absolute;left:var(--level);top:0;bottom:0;border-right:1px solid var(--mint);pointer-events:none}
+#stage[data-mode=split]::before {z-index:1;content:'‹  ›';font:bold 19px/31px system-ui;text-align:center;color:#102924;position:absolute;left:var(--level);top:5.5%;translate:-50% -50%;width:31px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px #0c121670;pointer-events:none}
+#stage[data-mode=overlay] img {opacity:var(--level)}
+#stage[data-mode=shop] img {display:none}
+.slider {border-bottom:1px solid var(--line);padding:11px 0;justify-content:space-between}
+output {min-width:3.5em;text-align:right;color:var(--mint);font:600 14px/1.3 system-ui}
+input {accent-color:var(--mint);flex:1;min-width:100px;cursor:pointer}
+@media (max-width:760px) {
+  button,select{padding:5px 9px} h1{font-size:20px} main{padding-top:12px}
+  header{gap:8px;margin-bottom:10px} .slider,.control{gap:6px} body{font-size:13px}
+}
+</style>
+<main>
+  <header>
+    <h1>购买界面复核</h1>
+    <div class="control">
+      <label>预览装备<select id="item"><!-- options --></select></label>
+      <nav aria-label="对照方式">
+        <button data-mode="split" aria-pressed="true">分屏</button>
+        <button data-mode="overlay" aria-pressed="false">叠加</button>
+        <button data-mode="reference" aria-pressed="false">参考截图</button>
+        <button data-mode="shop" aria-pressed="false">当前靶场</button>
+      </nav>
+    </div>
+  </header>
+  <div id="stage" data-mode="split">
+    <iframe id="game" title="内嵌靶场购买页" sandbox="allow-scripts" inert></iframe>
+    <img src="__SHEET__" alt="用户提供的 900 × 506 商店截图">
+  </div>
+  <label class="slider">
+    <span id="caption">左侧参考图占比</span>
+    <input id="amount" type="range" min="0" max="100" step="1" value="50">
+    <output for="amount" id="value">50%</output>
+  </label>
+  <p>拖动画面比较左侧参考图与右侧靶场。参考图为 900 × 506，固定高亮悍狼。右侧运行本地构建，保留中文、靶场背景和已装备状态。预览不会更改存档。</p>
+</main>
+<script>
+const stage = document.getElementById('stage')
+const game = document.getElementById('game')
+const item = document.getElementById('item')
+const amount = document.getElementById('amount')
+const buttons = document.querySelectorAll('nav button')
+function update() {
+  const mode = stage.dataset.mode
+  const value = mode === 'reference' ? 100 : mode === 'shop' ? 0 : amount.value
+  const label = mode === 'split' ? '左侧参考图占比' : '参考图不透明度'
+  document.getElementById('caption').textContent = label
+  document.getElementById('value').value = value + '%'
+  stage.style.setProperty('--level', value + '%')
+  amount.disabled = mode === 'shop' || mode === 'reference'
+  amount.setAttribute('aria-label',label)
+  item.disabled = mode === 'reference'
+  for (const node of buttons) node.setAttribute('aria-pressed',String(node.dataset.mode===mode))
+}
+for (const button of buttons) button.onclick = () => {
+  stage.dataset.mode = button.dataset.mode
+  update()
+}
+function slide(event) {
+  if (amount.disabled) return
+  const {left,width}=stage.getBoundingClientRect()
+  amount.value=100*(event.clientX-left)/width
+  update()
+}
+stage.onpointerdown = event => {if(!amount.disabled){stage.setPointerCapture(event.pointerId);slide(event)}}
+stage.onpointermove = event => {if(stage.hasPointerCapture(event.pointerId)) slide(event)}
+item.onchange = () => game.contentWindow.postMessage({weapon:item.value},'*')
+game.onload = item.onchange
+game.srcdoc=__GAME__
+amount.oninput = update
+update()
+</script>
+</html>

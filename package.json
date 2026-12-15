@@ -7,6 +7,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build && node scripts/standalone.mjs",
     "preview": "vite preview --host 127.0.0.1",
+    "review:shop": "node scripts/audit/shop-compare.mjs",
+    "review:motion": "node scripts/audit/motion-review.mjs",
     "sync:catalog": "node scripts/sync-catalog.mjs",
     "test": "node --test tests/*.test.js"
   },
