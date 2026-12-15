@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { byId, weapons } from '../src/gameplay/arsenal.js'
 import { shopMarkup, mountShop } from '../src/ui/shop.js'
 
@@ -21,7 +23,7 @@ test('the free range lists each current gun exactly once with art, credits and b
   for (const [, id, , body] of cards) {
     assert.ok(body.includes(byId[id].name))
     assert.ok(body.includes(byId[id].price ? byId[id].price.toLocaleString('en-US') : '免费'))
-    assert.match(body, /<svg [^>]*fill-rule="evenodd"/)
+    assert.ok(body.includes(`class="shop-art" data-art="${id}"`))
   }
   assert.equal((html.match(/data-category=/g) || []).length, 6)
   assert.match(html, /data-setting="left" data-value="1" aria-pressed="true"/)
@@ -29,6 +31,25 @@ test('the free range lists each current gun exactly once with art, credits and b
   assert.match(html, /data-action="skin" aria-pressed="true"/)
   assert.match(html, /data-slot="3"/)
   assert.doesNotMatch(html, /undefined|NaN/)
+})
+
+test('all shop profiles are distinct transparent renders bundled with the stylesheet', () => {
+  const file = new URL('../src/ui/shop.css', import.meta.url)
+  const css = readFileSync(file, 'utf8')
+  const images = new Set()
+  const rules = [...css.matchAll(/\.shop-art\[data-art='(\w+)'\]\s*\{\s*background-image:\s*url\('([^']+)'\)/g)]
+  assert.deepEqual(rules.map(([, id]) => id).sort(), weapons.map(({ id }) => id).sort())
+  for (const [, id, url] of rules) {
+    assert.equal(url, `../art/shop/${id}.webp?inline`)
+    const bytes = readFileSync(new URL(url, file))
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X', id)
+    assert.ok(bytes[20] & 0x10, id + ' lacks an alpha channel')
+    const width = bytes.readUIntLE(24, 3) + 1
+    const height = bytes.readUIntLE(27, 3) + 1
+    assert.ok(width > height && width >= (byId[id].slot === 1 ? 760 : 400), id)
+    images.add(createHash('sha256').update(bytes).digest('hex'))
+  }
+  assert.equal(images.size, weapons.length)
 })
 
 test('hovering or focusing a card only updates stats, across every damage band and class', () => {
@@ -64,6 +85,7 @@ test('hovering or focusing a card only updates stats, across every damage band a
     assert.equal(buttons.filter((b) => b.viewing).length, 1)
     assert.ok(button.viewing)
     assert.ok(detail.innerHTML.includes(w.name))
+    assert.ok(detail.innerHTML.includes(`class="shop-art" data-art="${w.id}"`))
     assert.doesNotMatch(detail.innerHTML, /undefined|NaN/)
     const cues = {
       operator: 'Z 切换',

@@ -15,7 +15,7 @@ const { PI, sin, cos } = Math
 const { clamp, smoothstep } = THREE.MathUtils
 
 // Join the static panels and fittings in each animated assembly into one draw.
-function buildPart(parent, material, build) {
+export function buildPart(parent, material, build) {
   const parts = []
   function piece(geo, color, x = 0, y = 0, z = 0, ax = 0, ay = 0, az = 0) {
     if (geo.index) geo = geo.toNonIndexed()

@@ -132,6 +132,44 @@ function edgePower(buffer, beginMs, endMs) {
   return sum / (data.length - 1)
 }
 
+test('guardian and phantom rotate cached textures independently, at stable levels', (t) => {
+  const { sound, sources } = fixture(t)
+  const play = (weaponId) => {
+    sound.play('pulse', { weaponId })
+    return sources.at(-1).buffer
+  }
+  for (const weaponId of ['guardian', 'phantom']) {
+    const takes = Array.from({ length: 3 }, (_, variant) => {
+      const buffer = play(weaponId)
+      const samples = buffer.getChannelData(0)
+      assert.deepEqual(samples, renderSkillCue('pulse', { weaponId, variant }).samples)
+      assert.ok(samples.every((v) => Math.abs(v) <= 0.781))
+      play('vandal')
+      return buffer
+    })
+    assert.equal(new Set(takes.map((b) => b.getChannelData(0).slice(0, 128).join())).size, takes.length)
+    const levels = takes.map((b) => power(b, 0, 90))
+    assert.ok(10 * Math.log10(Math.max(...levels) / Math.min(...levels)) < 1)
+    for (const take of takes) assert.equal(play(weaponId), take)
+  }
+})
+
+test('guardian keeps its second accent and dark tail, phantom peaks late and clears quickly', (t) => {
+  const { sound, sources } = fixture(t)
+  for (let i = 0; i < 3; i++) {
+    sound.play('pulse', { weaponId: 'guardian' })
+    sound.play('pulse', { weaponId: 'phantom' })
+    const [g, p] = sources.slice(-2).map(({ buffer }) => buffer)
+    // Compare relative windows in the dry voices, independent of the master volume and room.
+    const tail = (buffer) => 10 * Math.log10(power(buffer, 220, 350) / power(buffer, 0, 90))
+    assert.ok(edgePower(g, 72, 92) > 1.5 * edgePower(g, 42, 62))
+    assert.ok(tail(g) > -12 && tail(g) < -6)
+    assert.ok(power(p, 50, 90) > 1.35 * power(p, 0, 15))
+    assert.ok(edgePower(p, 0, 15) > 8 * edgePower(p, 50, 90))
+    assert.ok(tail(p) > -35 && tail(p) < -21)
+  }
+})
+
 test('footsteps alternate cached contacts with a scuff and keep quiet movement below normal', (t) => {
   const { sound, sources } = fixture(t)
   for (const surface of ['stone', 'wood', 'tile']) {

@@ -6,17 +6,32 @@ function curve(rise, pulse, decay, intervals, extra = {}) {
   return { rise, pulse, decay, intervals, ...extra }
 }
 const rifleSwitch = { chance: 0.10, turn: 0.60 }
+// Screen movement sampled against stationary scenery. The single-shot
+// camera trace can end well before the precision penalty clears. Peak is
+// in degrees, trace in fractions of that peak, carry caps the *previous*
+// camera excursion retained on another tap (also in degrees).
+function sidearm(rise, peak, trace, carry, intervals, extra) {
+  return curve(rise, peak, (trace.length - 1) / 30, intervals, { trace, carry, ...extra })
+}
 export const responses = {
-  classic: curve([0, 0.19, 0.49, 0.92, 1.44, 2.1, 2.6], 0.16, 0.090, 5, { returnTime: 0.31, width: 0.61 }),
-  classicBurst: curve([0, 0.75, 1.48, 2.65, 3.25], 0.57, 0.14, 2, { returnTime: 0.92, width: 0.8 }),
-  shorty: curve([0, 1.02, 2.04], 0.76, 0.14, 1, { returnTime: 0.44 }),
-  frenzy: curve([0, 0.28, 0.83, 1.78, 2.78, 3.4], 0.36, 0.078, 4,
+  classic: sidearm([0, 0.23, 0.58, 1.06, 1.66, 2.26, 2.6], 0.72,
+    [1, 0.84, 0.69, 0.54, 0.36, 0.22, 0.1, 0], 1.15, 5, { returnTime: 0.31, width: 0.61 }),
+  classicBurst: sidearm([0, 0.75, 1.48, 2.65, 3.25], 0.76,
+    [1, 0.95, 0.91, 0.87, 0.8, 0.75, 0.69, 0.65, 0.6, 0.55, 0.51, 0.45, 0.4, 0.35, 0.2, 0.08, 0],
+    0.58, 2, { returnTime: 0.92, width: 0.8 }),
+  shorty: sidearm([0, 1.02, 2.04], 3.5,
+    [1, 0.96, 0.85, 0.71, 0.55, 0.39, 0.21, 0.09, 0.02, 0], 0, 1, { returnTime: 0.44 }),
+  frenzy: sidearm([0, 0.28, 0.83, 1.78, 2.78, 3.4], 0.42,
+    [1, 0.77, 0.47, 0.32, 0.19, 0.05, 0], 1.48, 4,
     { width: 1.23, protect: 4, chance: 0.16, turn: 0.22, returnTime: 0.34 }),
-  ghost: curve([0, 0.13, 0.34, 0.66, 1.12, 1.68, 2.13], 0.14, 0.078, 6,
-    { returnTime: 0.30, width: 0.5 }),
-  bandit: curve([0, 0.29, 0.76, 1.46, 2.12, 2.7, 3], 0.38, 0.11, 6, { width: 0.74 }),
-  sheriff: curve([0, 0.59, 1.52, 2.61, 3.65, 4.18], 0.73, 0.154, 5,
-    { returnTime: 0.48, width: 0.89 }),
+  ghost: sidearm([0, 0.18, 0.43, 0.79, 1.29, 1.8, 2.13], 1.13,
+    [1, 0.83, 0.62, 0.45, 0.28, 0.16, 0.07, 0], 1, 6, { returnTime: 0.30, width: 0.5 }),
+  bandit: sidearm([0, 0.55, 1.21, 1.96, 2.48, 2.86, 3], 1.62,
+    [1, 0.86, 0.69, 0.55, 0.41, 0.28, 0.2, 0.13, 0.065, 0], 1.22, 6,
+    { width: 0.82, hold: 0.23, spread: [0, 0.16, 0.37, 0.59, 0.78, 0.92, 1] }),
+  sheriff: sidearm([0, 0.97, 2.17, 3.23, 3.97, 4.18], 3.86,
+    [1, 0.89, 0.78, 0.65, 0.54, 0.43, 0.32, 0.21, 0.15, 0.115, 0.055, 0], 1.55, 5,
+    { returnTime: 0.48, chainTime: 0.535, width: 1.02, hold: 0.285, spread: [0, 0.2, 0.48, 0.73, 0.9, 1] }),
   stinger: curve([0, 0.2, 0.72, 1.55, 2.83, 4.18, 4.95], 0.61, 0.06, 5,
     { width: 1.65, protect: 4, chance: 0.16, turn: 0.23, returnTime: 0.34 }),
   spectre: curve([0, 0.1, 0.3, 0.68, 1.13, 1.68, 2.36, 3.05, 3.49], 0.44, 0.07, 7,
@@ -57,6 +72,8 @@ const volleyStages = [0, 0.6 / (5.78 - 1.9), 1]
 const stingerBurst = [0, 0.035, 0.095, 0.185, 0.36, 0.62, 0.86, 1]
 const bulldogBurst = [0, 0.028, 0.11, 0.21, 0.48, 0.76, 1]
 export function spreadProgress(w, count, grouped) {
+  const stages = responses[w.id].spread
+  if (stages) return sampleCurve(stages, count)
   if (w.id === 'spectre') return sampleCurve(spectreStages, count)
   if (w.id === 'guardian') return sampleCurve(guardianStages, count)
   if (w.id === 'warden') return sampleCurve(wardenStages, count)

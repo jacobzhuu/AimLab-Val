@@ -18,12 +18,13 @@ function makeClip(w, alternate = false) {
   const weight = motionWeight(w.id)
   if (w.slot === 2) {
     const rate = alternate ? w.alternate.rate : w.rate
-    const duration = 0.115 + 0.49 / rate + 0.035 * weight
+    const duration = w.id === 'sheriff' ? 0.37 : w.id === 'bandit' ? 0.2 : 0.115 + 0.49 / rate + 0.035 * weight
     return {
       compact: true,
+      id: w.id,
       duration,
       weight: weight * (alternate ? 1.65 : 1),
-      flash: Math.min(0.066, duration * 0.21),
+      flash: w.id === 'bandit' ? 0.072 : Math.min(0.066, duration * 0.21),
       twist: w.auto ? 1.4 : w.pellets > 1 ? 0.5 : 1,
     }
   }
@@ -52,21 +53,51 @@ export function shotClip(motion, slot) {
   if (clip?.compact === (slot === 2)) return clip
 }
 
-// A short push back at the palm pivots into a delayed wrist lift. A small
-// opposite rotation then settles the wrist without leaving a persistent bias.
-function compactPose(group, phase, gap, lean, clip) {
-  const push = 1 - smoothstep(phase, 0.035, 0.47)
-  const lift = smoothstep(phase, 0, 0.19) * (1 - smoothstep(phase, 0.19, 0.82))
-  const settle = smoothstep(phase, 0.49, 0.76) * (1 - smoothstep(phase, 0.76, 1))
+// The Sheriff moves towards the eye under the flash, then rotates up at
+// 65–100 ms. Its hand has already returned while the scene is still moving.
+function sheriffPose({ position, rotation }, t, drift) {
+  const pull = 1 - smoothstep(t, 0.032, 0.07)
+  const flip = smoothstep(t, 0.041, 0.069) * (1 - smoothstep(t, 0.093, 0.277))
+  const settle = smoothstep(t, 0.225, 0.296) * (1 - smoothstep(t, 0.296, 0.37))
+  const depth = 1 - smoothstep(t, 0.103, 0.28)
+  position.x += -0.026 * depth + 0.009 * flip + 0.009 * drift * depth
+  position.y += 0.027 * pull + 0.073 * flip - 0.004 * settle
+  position.z += 0.152 * depth - 0.051 * pull - 0.008 * settle
+  rotation.x += -0.108 * pull + 0.587 * flip - 0.019 * settle
+  rotation.y += 0.023 * pull + 0.008 * flip - 0.014 * drift * depth
+  rotation.z += -0.042 * pull + 0.056 * flip - 0.014 * settle + 0.033 * drift * depth
+}
+
+// A short rearward snap with a much smaller tip excursion. These contacts
+// are independent of the world-camera trace and mirrored by the hand rig.
+function banditPose({ position, rotation }, t, drift) {
+  const snap = 1 - smoothstep(t, 0.026, 0.083)
+  const lift = smoothstep(t, 0, 0.04) * (1 - smoothstep(t, 0.04, 0.087))
+  const returnStroke = smoothstep(t, 0.06, 0.103) * (1 - smoothstep(t, 0.103, 0.2))
+  position.x += (0.019 + 0.006 * drift) * snap - 0.005 * returnStroke
+  position.y -= 0.029 * snap - 0.005 * returnStroke
+  position.z += 0.159 * snap - 0.022 * returnStroke
+  rotation.x += 0.19 * snap + 0.047 * lift + 0.01 * returnStroke
+  rotation.y += 0.036 * snap - 0.018 * drift * lift
+  rotation.z += (0.044 + 0.023 * drift) * snap - 0.016 * returnStroke
+}
+
+function compactPose(group, t, phase, gap, lean, clip) {
   const carry = 1 - smoothstep(gap, 0.36, 1)
-  const bend = clip.weight * (0.38 * push + 0.74 * lift - 0.13 * settle)
+  if (clip.id === 'sheriff') return sheriffPose(group, t, lean * carry)
+  if (clip.id === 'bandit') return banditPose(group, t, lean * carry)
+  const push = 1 - smoothstep(phase, 0.085, 0.44)
+  const lift = smoothstep(phase, 0, 0.15) * (1 - smoothstep(phase, 0.15, 0.49))
+  const settle = smoothstep(phase, 0.31, 0.58) * (1 - smoothstep(phase, 0.58, 1))
+  const bend = clip.weight * (0.44 * push + 0.69 * lift - 0.13 * settle)
+  const depth = clip.id === 'frenzy' ? 0.041 : clip.id === 'shorty' ? 0.114 : 0.102
   const twist = bend * clip.twist + lean * carry * lift
-  group.position.z += clip.weight * (0.026 * push + 0.008 * lift + 0.006 * carry * push)
-  group.position.y += 0.006 * bend
-  group.position.x += 0.003 * twist
-  group.rotation.x += 0.055 * bend
-  group.rotation.y -= 0.008 * twist
-  group.rotation.z += 0.018 * twist
+  group.position.z += clip.weight * (depth * push - 0.01 * settle + 0.006 * carry * push)
+  group.position.y -= clip.weight * (0.016 * push - 0.009 * lift)
+  group.position.x += 0.008 * twist
+  group.rotation.x += (clip.id === 'shorty' ? 0.043 : 0.114) * bend
+  group.rotation.y += 0.014 * twist
+  group.rotation.z += 0.026 * twist
 }
 
 // The project recording shows two distinct timescales: a sharp dip under
@@ -104,7 +135,7 @@ export function applyShot(group, motion, clip, ads, offAxis) {
   const { shotAge, shotGap = Infinity, shotLean = 0 } = motion
   if (!(shotAge >= 0 && shotAge < clip.duration)) return 0
   const phase = shotAge / clip.duration
-  if (clip.compact) compactPose(group, phase, shotGap / clip.duration, clamp(shotLean, -1, 1), clip)
+  if (clip.compact) compactPose(group, shotAge, phase, shotGap / clip.duration, clamp(shotLean, -1, 1), clip)
   else {
     const scale = 0.315 / clip.duration
     longPose(group, shotAge * scale, shotGap * scale, shotLean, clip, ads, offAxis * clip.weight)

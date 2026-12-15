@@ -25,9 +25,9 @@ function links(at, gain, pitch = 1) {
 }
 
 // Narrow resonances follow the passing object, then separate in pitch.
-// The decay starts at the crest, independently of the pitch glide.
-function bend(at, from, to, glide, gain, rise, decay) {
-  return [at, from, gain, decay, to, glide, { rise, pitched: true }]
+// Amplitude can hold at the crest while the pitch continues to glide.
+function bend(at, from, to, glide, gain, rise, decay, hold = 0) {
+  return [at, from, gain, decay, to, glide, { rise, hold, pitched: true }]
 }
 
 // Two offset brushes and a short contact at the end of a hand movement.
@@ -248,6 +248,55 @@ function strike(bass, body, edge, decayMs, brightness, weight, texture) {
   return layers
 }
 
+// Broad initial snap, followed by a separate splash of high frequencies.
+// The lower returning bands outlast the treble even in the outdoor dry mix.
+const guardian = [
+  [0, -14700, 0.22, 0.011, 2120],
+  band(0, 1170, 768, 0.105, 0.014, 0.0005),
+  band(0.001, 800, 294, 0.108, 0.021, 0.004),
+  band(0.002, 2260, 1610, 0.045, 0.062, 0.002),
+  band(0.003, 420, 231, 0.105, 0.028, 0.008),
+  bend(0.004, 352, 94, 0.007, 0.151, 0.011, 0.022),
+  band(0.014, 744, 413, 0.084, 0.034, 0.018),
+  band(0.018, 267, 189, 0.081, 0.056, 0.014),
+  band(0.014, 9870, 7890, 0.032, 0.049, 0.008),
+  bend(0.028, 144, 48, 0.032, 0.177, 0.044, 0.049, 0.061),
+  band(0.031, 108, 73, 0.062, 0.095, 0.052),
+  band(0.055, 2080, 1730, 0.037, 0.062, 0.013),
+  band(0.063, 8030, 6180, 0.058, 0.021, 0.014),
+  band(0.071, 4830, 545, 0.035, 0.023, 0.007),
+  band(0.074, 427, 155, 0.035, 0.037, 0.015),
+  band(0.089, 132, 94, 0.045, 0.184, 0.042),
+  band(0.097, 1100, 712, 0.046, 0.092, 0.045),
+  band(0.112, 2280, 1580, 0.021, 0.088, 0.035),
+  band(0.125, 735, 337, 0.041, 0.194, 0.039),
+  band(0.132, 74, 48, 0.039, 0.137, 0.068),
+  band(0.158, 197, 161, 0.032, 0.182, 0.041),
+  band(0.197, 524, 248, 0.029, 0.209, 0.135),
+  band(0.229, 917, 462, 0.017, 0.167, 0.122),
+]
+
+// A very short papery edge and a hollow tap over a late, rounded low glide.
+// The glide holds briefly, then clears just as the following pulse arrives.
+const phantom = [
+  [0, -15100, 0.126, 0.016, 3170],
+  band(0, 3640, 1240, 0.026, 0.029, 0.0006),
+  band(0.001, 8160, 7740, 0.063, 0.026, 0.005),
+  bend(0.001, 381, 230, 0.007, 0.116, 0.006, 0.013),
+  band(0.002, 728, 567, 0.031, 0.022, 0.004),
+  band(0.003, 287, 133, 0.049, 0.015, 0.005),
+  bend(0.008, 189, 39, 0.027, 0.184, 0.021, 0.013, 0.054),
+  band(0.016, 4940, 2450, 0.035, 0.017, 0.019),
+  band(0.029, 11900, 4810, 0.016, 0.009, 0.01),
+  band(0.044, 281, 202, 0.013, 0.064, 0.012),
+  band(0.027, 712, 391, 0.012, 0.025, 0.009),
+  band(0.048, 3320, 1070, 0.024, 0.029, 0.009),
+  band(0.068, 1550, 841, 0.016, 0.094, 0.031),
+  band(0.076, 172, 91, 0.013, 0.052, 0.047),
+  band(0.088, 74, 45, 0.018, 0.055, 0.048),
+  band(0.096, 2430, 1740, 0.007, 0.155, 0.044),
+]
+
 const strikes = {
   classic: strike(127, 578, 4380, 27, 0.81, 0.82),
   classicBurst: strike(99, 431, 3510, 42, 0.96, 1, 'scatter'),
@@ -261,8 +310,8 @@ const strikes = {
   bucky: strike(71, 309, 3620, 56, 0.94, 1.09, 'scatter'),
   judge: strike(88, 423, 2890, 35, 0.84, 0.96, 'scatter'),
   bulldog: strike(108, 446, 4030, 23, 0.88, 0.95),
-  guardian: strike(82, 499, 5660, 41, 1, 1.03),
-  phantom: strike(87, 361, 2380, 30, 0.47, 0.9, 'soft'),
+  guardian,
+  phantom,
   vandal: strike(91, 312, 3670, 34, 1, 1),
   warden: strike(72, 388, 4940, 38, 0.9, 1.05),
   marshal: strike(93, 522, 5980, 46, 0.93, 1, 'ring'),
@@ -273,6 +322,12 @@ const strikes = {
 }
 const strikeCues = Object.fromEntries(Object.entries(strikes).map(([id, layers]) => ['strike_' + id, layers]))
 const strikeLayers = new Set(Object.values(strikes))
+// Rotate the texture independently for each sound. A gliding fundamental
+// stays in phase with its own onset, while the noisy layers change on repeats.
+const strikeSeeds = new Map([
+  [guardian, [64, 109, 38]],
+  [phantom, [59, 122, 28]],
+])
 
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
 // Negative Hz selects filtered noise. All times are in seconds.
@@ -765,6 +820,10 @@ function noiseGenerator(index) {
   }
 }
 
+function layerEnd(at, decay, shape) {
+  return at + (shape?.rise ?? 0) + (shape?.hold ?? 0) + decay * 6
+}
+
 function synth(context, layers, seed = layers.length) {
   // Stable timbres across sessions. Rendering a new cue does not consume
   // the simulation's random stream, regardless of idle-callback order.
@@ -772,12 +831,12 @@ function synth(context, layers, seed = layers.length) {
   const length =
     layers === cues.tailwind
       ? tailwindDuration
-      : Math.max(...layers.map(([at, , , decay, , , shape]) => at + (shape?.rise ?? 0) + decay * 6))
+      : Math.max(...layers.map(([at, , , decay, , , shape]) => layerEnd(at, decay, shape)))
   const buffer = context.createBuffer(1, Math.ceil(length * rate), rate)
   const samples = buffer.getChannelData(0)
   for (const [at, hz, level, decay, end = hz, glide = 0.017, shape] of layers) {
     const offset = Math.floor(at * rate)
-    const count = Math.min(samples.length - offset, Math.floor(((shape?.rise ?? 0) + decay * 6) * rate))
+    const count = Math.min(samples.length - offset, Math.floor(layerEnd(0, decay, shape) * rate))
     if (shape?.width) {
       renderBand(samples, offset, count, level, decay, hz, shape, noise)
       continue
@@ -789,6 +848,7 @@ function synth(context, layers, seed = layers.length) {
       continue
     }
     const rise = shape ? Math.round(shape.rise * rate) : 44
+    const release = shape ? rise + Math.round((shape.hold ?? 0) * rate) : 0
     const pitchStep = Math.exp(-1 / (rate * glide))
     const amplitudeStep = Math.exp(-1 / (rate * decay))
     let phase = 0,
@@ -809,7 +869,7 @@ function synth(context, layers, seed = layers.length) {
         sample = Math.sin(phase)
       }
       samples[offset + i] += sample * gain * Math.min(1, i / rise, (count - i) / 128)
-      if (!shape || i >= rise) gain *= amplitudeStep
+      if (i >= release) gain *= amplitudeStep
     }
   }
   if (layers === cues.tailwind) {
@@ -1073,6 +1133,7 @@ export function renderSkillCue(event, details = {}) {
       },
     },
     cues[key],
+    strikeSeeds.get(cues[key])?.[details.variant ?? 0],
   )
   const samples = buffer.getChannelData(0)
   const gain = cueLevel(key, details)
@@ -1093,6 +1154,7 @@ export function createSound() {
     foot = 0
   const buffers = new Map()
   const voices = new Map()
+  const nextTake = new Map()
 
   // The preparation bed can outlive several hand actions. One bounded
   // source owns its complete timeline, independent of the short-voice pool.
@@ -1141,19 +1203,22 @@ export function createSound() {
     breeze.whisper.setTargetAtTime(drifting ? whisperGain : 0, context.currentTime, drifting ? 0.03 : 0.046)
   }
 
-  function cached(key) {
-    if (!buffers.has(key)) buffers.set(key, synth(context, cues[key]))
-    return buffers.get(key)
+  function cached(key, take = 0) {
+    const id = take ? key + ':' + take : key
+    if (!buffers.has(id)) buffers.set(id, synth(context, cues[key], strikeSeeds.get(cues[key])?.[take]))
+    return buffers.get(id)
   }
 
   // Keep synthesis off the first control event. Older engines can render
   // one buffer at a time between frames, with on-demand playback throughout.
-  function warmMotion(i = 0) {
+  function warmMotion(i = 0, take = 0) {
     if (!context || i >= warmCues.length) return
     const render = () => {
       if (!context) return
-      cached(warmCues[i])
-      warmMotion(i + 1)
+      const key = warmCues[i]
+      cached(key, take)
+      if (take + 1 < (strikeSeeds.get(cues[key])?.length ?? 1)) warmMotion(i, take + 1)
+      else warmMotion(i + 1)
     }
     if (window.requestIdleCallback) window.requestIdleCallback(render, { timeout: 180 })
     else window.setTimeout?.(render, 24)
@@ -1208,6 +1273,10 @@ export function createSound() {
     if (key === 'pulse') {
       source.buffer = pulses[nextPulse]
       nextPulse = (nextPulse + 1) % pulses.length
+    } else if (strikeSeeds.has(cues[key])) {
+      const take = nextTake.get(key) ?? 0
+      source.buffer = cached(key, take)
+      nextTake.set(key, (take + 1) % strikeSeeds.get(cues[key]).length)
     } else source.buffer = cached(key)
     if (event === 'step' || event === 'jump' || event === 'land') {
       source.playbackRate.value = 1 + inflection() * 0.026

@@ -1,5 +1,11 @@
 # 第一人称视图的逐帧检查
 
+## 手枪与音效对照
+
+在包含 `97f744c` 历史的仓库根目录运行 `node scripts/audit/feedback.mjs`。脚本直接从 Git 读取该版本的相关模块，在 `../media/手枪与音效对照.html` 生成离线对照页，不切换工作区。用支持 WebGL 2 的浏览器打开，左右画面共用机位与场景，可切换六款手枪、调整连续输入间隔、慢放和拖动时间。音效按钮先播放一次，再连续播放三次。
+
+商店使用预先生成的透明 WebP。基础模型有变化时，可安装 libwebp 的 `cwebp`，在仓库根目录运行 `node scripts/shop-art.mjs` 更新 `src/art/shop/`，再运行 `npm run build`。日常构建不依赖 `cwebp`。
+
 ## 基础外观对照
 
 1. 修改外观前，在仓库根目录运行 `node scripts/audit/render.mjs --shells`，用支持 WebGL 2 的浏览器打开终端输出的本机地址。页面提示检查完成后，记录截图目录为 `BEFORE`，按 Ctrl+C 停止服务。

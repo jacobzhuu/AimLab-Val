@@ -51,6 +51,69 @@ test('public progression samples are met at the legal cadence', () => {
   assert.ok(frenzy[3].rise < frenzy[4].rise)
 })
 
+const pixels1080 = (h) => Math.tan(offsets(h, 0, true).pitch) * 540 / Math.tan(verticalFov(16 / 9) * rad / 2)
+
+test('the six sidearm views follow separate single-shot traces against a fixed background', () => {
+  for (const [id, peak, frames] of [
+    ['sheriff', 51, 11], ['bandit', 21.3, 9], ['classic', 9.3, 7],
+    ['ghost', 15, 7], ['shorty', 46.7, 9], ['frenzy', 5.3, 6],
+  ]) {
+    const { h } = run(byId[id], 1)
+    h.time = 0
+    near(pixels1080(h), peak, 1.2)
+    let last = pixels1080(h)
+    for (let i = 1; i <= frames; i++) {
+      h.time = i / 30
+      const now = pixels1080(h)
+      assert.ok(last > now && now >= 0, id)
+      last = now
+    }
+    near(last, 0)
+  }
+})
+
+test('a valid second tap still carries camera motion and spread independently of refresh rate', () => {
+  for (const [id, gap, second, centered, reset] of [
+    ['sheriff', 0.25, 0.75, 11 / 30, 0.48], ['bandit', 1 / 5.1, 0.5462, 0.3, 0.4],
+  ]) {
+    const w = byId[id]
+    for (const fps of [30, 60, 144, 240]) {
+      const s = session('free', 1, ['vandal', id])
+      switchSlot(s, 2)
+      advance(s, s.cooldown)
+      const h = handling()
+      const wait = (seconds) => {
+        while (seconds > 1e-9) {
+          const dt = Math.min(1 / fps, seconds)
+          h.time += dt
+          advance(s, dt)
+          seconds -= dt
+        }
+      }
+      const click = () => {
+        assert.ok(spendRound(s))
+        impulse(h, 2, 0, 0, () => 0.6, w)
+        return offsets(h, 0, true).pitch
+      }
+      const peak = click()
+      wait(gap - 0.001)
+      assert.equal(spendRound(s), null)
+      wait(0.001)
+      const residual = offsets(h, 0, true).pitch
+      assert.ok(residual > 0)
+      near(spread(w, h), second)
+      near(click(), peak + residual)
+      wait(id === 'sheriff' ? 0.535 : reset)
+      near(click(), peak)
+      wait(centered)
+      near(pixels1080(h), 0)
+      assert.ok(spread(w, h) > w.spread && spread(w, h) < second)
+      wait(reset - centered)
+      near(spread(w, h), w.spread)
+    }
+  }
+})
+
 test('protected counts, direction probability and turn duration are independent', () => {
   for (const [id, protect, turn] of [['phantom', 8, 0.6], ['vandal', 6, 0.6], ['spectre', 5, 0.28]]) {
     const w = byId[id]

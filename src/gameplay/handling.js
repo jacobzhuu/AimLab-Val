@@ -25,7 +25,7 @@ export function releaseKick(h) {
   h.weaponId = ''
   h.stack = h.precisionStack = h.sequence = 0
   h.turnFrom = h.turnAge = h.turnDuration = h.direction = 0
-  h.hold = h.duration = h.heat = h.rise = h.side = h.impulse = h.decay = 0
+  h.hold = h.duration = h.heat = h.rise = h.side = h.impulse = h.decay = h.carryPitch = 0
   h.tap = 4
 }
 
@@ -69,6 +69,13 @@ function lateral(h, profile, scale, random, carry) {
   return drift * profile.width * (0.88 + random() * 0.12) * scale
 }
 
+// Sample the old camera position just before a click, then start the next
+// impulse there. The recovery clock, not the last rendered frame, drives it.
+function sidearmPitch(h, profile, retention) {
+  const index = (h.time / h.decay) * (profile.trace.length - 1)
+  return h.impulse * sampleCurve(profile.trace, index) + h.carryPitch * retention
+}
+
 export function impulse(h, slot, ads, crouch, random = Math.random, weapon, grounded = true, grouped = false) {
   const w = weapon ?? (slot === 2 ? byId.classic : byId.vandal)
   const p = responses[w.id]
@@ -87,6 +94,7 @@ export function impulse(h, slot, ads, crouch, random = Math.random, weapon, grou
   // Physical timing and the discrete sequence number serve different roles.
   // In particular, partial recovery must not silently shorten the protected run.
   const remaining = carry ? spreadRetention(h) : 0
+  h.carryPitch = p.trace && carry ? Math.min(p.carry * vertical, sidearmPitch(h, p, carry)) : 0
   h.sequence = carry ? h.sequence + 1 : 1
   h.stack = Math.min(p.rise.length - 1, h.stack * carry + 1)
   h.precisionStack = Math.min(14, h.precisionStack * remaining + 1)
@@ -100,11 +108,12 @@ export function impulse(h, slot, ads, crouch, random = Math.random, weapon, grou
   h.weaponId = w.id
   h.tap = w.tap ?? 4
   h.duration = p.returnTime ?? w.recovery
+  if (p.chainTime) h.duration += (p.chainTime - h.duration) * Math.min(1, h.stack - 1)
   if (burst) h.duration = w.recovery
   const gap = burst ? 1 / w.burstRate : 1 / (w.rate + ((w.adsRate ?? w.rate) - w.rate) * ads)
   // Keep continuous fire on its sampled curve. The slow single-shot profiles
   // can recover fully between shots; burst intervals include the group gap.
-  h.hold = gap >= h.duration ? 0.115 : Math.max(0.114, gap)
+  h.hold = gap >= h.duration ? 0.115 : Math.max(p.hold ?? 0.114, gap)
   if (burst && h.sequence % w.burst === 0) h.hold = w.burst / w.adsRate - (w.burst - 1) / w.burstRate
   if (w.id === 'outlaw') {
     // Fit the public 2.25° peak and the community's ~2.14° earliest
@@ -125,9 +134,14 @@ export function offsets(h, ads, enabled) {
   const up = h.rise * recover * rad
   const side = horizontalKick(h) * recover * rad
   const cameraShare = 0.46 + 0.54 * ads
-  const pulse = h.impulse * (1 - smooth(clamp(h.time / h.decay, 0, 1))) * rad
+  const profile = responses[h.weaponId]
+  // A measured trace already includes the camera's share of the lift.
+  // Only the remaining, off-centre component belongs in the projected ray.
+  const pitch = profile.trace
+    ? sidearmPitch(h, profile, recover) * rad
+    : up * cameraShare + h.impulse * (1 - smooth(clamp(h.time / h.decay, 0, 1))) * rad
   return {
-    pitch: up * cameraShare + pulse,
+    pitch,
     yaw: -side * cameraShare,
     dx: side * (1 - cameraShare),
     dy: up * (1 - cameraShare),

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AimLab-Val · 手枪与音效对照</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#92efcf;color:#e8f1f5;background:#0b141b;font:15px system-ui,sans-serif}
+main{max-width:1500px;width:94%;margin:auto;padding:22px 0 30px}
+header,nav,.bar,.line,.sounds section,.track{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.line,.sounds section{justify-content:space-between}
+h1,h2,figure,p{margin:0}
+h1{font-size:clamp(20px,2.2vw,30px);letter-spacing:.04em} h2{font-size:18px}
+button{font:inherit;cursor:pointer;font-weight:600;color:#cbdde3;background:#20333e;border:none;border-radius:5px;padding:9px 16px}
+button:hover{background:#324c5b;color:white}
+button[aria-pressed=true],#play{background:var(--mint);color:#092524}
+button:disabled{opacity:.4}
+.views,.sounds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+figure{position:relative;border-radius:7px;overflow:hidden;background:#172731}
+canvas{width:100%;display:block;aspect-ratio:16/9}
+figcaption{position:absolute;left:12px;top:12px;background:#0b151ce0;padding:5px 12px;border-left:3px solid;font-weight:600}
+figure+figure figcaption,output,strong{color:var(--mint)}
+figure:after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;background:#5effd2;box-shadow:0 0 0 1px black;transform:translate(-50%,-50%)}
+.bar{gap:10px}
+input{accent-color:var(--mint);min-width:0;cursor:pointer}
+.track{flex:1;flex-wrap:nowrap}
+.track input{flex:1}
+.track output{min-width:68px;text-align:right;font-variant-numeric:tabular-nums}
+.line{margin:18px 0 10px;padding-top:15px;border-top:1px solid #2b414a}
+small,p{color:#acc2cb;font-size:13px}
+.sounds section{background:#14242e;border:1px solid #283e48;border-radius:7px;padding:14px 18px}
+.sounds b{font-size:18px;margin-right:auto}
+#gap{width:9em}
+#status{margin-top:11px;min-height:1.5em}
+#status:empty{visibility:hidden}
+@media(max-width:940px){header{gap:12px}button{padding:8px 11px}.track{flex-basis:100%}.sounds section{padding:10px}}
+@media(max-width:680px){main{padding-top:12px}.views,.sounds{grid-template-columns:1fr;gap:8px}nav{gap:4px}button{font-size:14px;padding:8px}figcaption{left:6px;top:6px;font-size:12px;padding:3px 7px}.bar{gap:6px}#gap{width:6em}}
+</style>
+<main>
+  <header><h1>手枪反馈对照</h1><nav aria-label="手枪"></nav></header>
+  <div class="views">
+    <figure><canvas></canvas><figcaption>旧版</figcaption></figure>
+    <figure><canvas></canvas><figcaption>新版</figcaption></figure>
+  </div>
+  <div class="bar">
+    <button id="play" disabled>重放</button>
+    <button id="chain" aria-pressed="true">连续点射</button>
+    <label id="spacing">间隔 <input type="range" id="gap" max="600"> <output id="delay"></output></label>
+    <button id="slow" aria-pressed="true">¼ 倍速</button>
+    <label class="track">进度 <input aria-label="回放进度" type="range" id="time" min="0"><output id="ms"></output></label>
+  </div>
+  <p id="status">正在载入两组画面…</p>
+  <div class="line"><h2>音效试听</h2><small>每次先播放单发，再播放连续三发。使用项目合成干声，不加场景混响。</small></div>
+  <div class="sounds">
+    <section data-id="guardian"><b>戍卫</b><button>▶ 旧版</button><button>▶ 新版</button></section>
+    <section data-id="phantom"><b>幻影</b><button>▶ 旧版</button><button>▶ 新版</button></section>
+  </div>
+  <p>左右画面均为项目实时渲染。拖动进度可逐帧比较镜头位置与手部动作，画面回放静音。</p>
+</main>
+<!-- bundle -->
+</html>

@@ -6,7 +6,9 @@
 
 ## 购买页参考
 
-[esports.gg 的实机截图](https://media.esports.gg/uploads/2026/09/warden-valorant-2.webp)来自[悍狼上线报道](https://esports.gg/guides/valorant/warden-what-we-know/)。截图用于核对分类、价格和右侧信息的位置。截图早于 13.11，对应数值以更新后的版本为准。靶场保留无限信用点、持握方向、轮廓和自定义模型选项。界面、剪影和深灰色基础模型均为独立设计，未嵌入截图或官方模型。
+[esports.gg 的实机截图](https://media.esports.gg/uploads/2026/09/warden-valorant-2.webp)来自[悍狼上线报道](https://esports.gg/guides/valorant/warden-what-we-know/)。截图用于核对分类、价格和右侧信息的位置。截图早于 13.11，对应数值以更新后的版本为准。靶场保留无限信用点、持握方向、轮廓和自定义模型选项。
+
+参考[追猎介绍视频](https://www.bilibili.com/video/BV1W4iCBnEPx/)约 95.7 至 98 秒的购买画面，用[离线渲染脚本](../scripts/shop-art.mjs)从项目的 20 套基础模型生成朝右的银灰色透明侧视图。卡片与详情共用图片，均内嵌在独立网页中。网页没有嵌入演示帧或官方贴图。
 
 ## 基础外观与取景
 
@@ -45,6 +47,34 @@
 | 莽侠 | [8.0](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-0/) 说明首发后保留开镜。[13.01](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-13-01/) 的首发后散布峰值为 2.25°，后坐力为 4，恢复段为 0.15 秒。结合[莽侠条目](https://wiki.playvalorant.com/en-us/Outlaw)拟合恢复起点，最快第二发约为 2.14°。 |
 
 [后坐力曲线](../src/gameplay/recoil.js)和[动作响应](../src/viewmodel/shotMotion.js)由本项目编写。未公开的逐发上扬、横摆幅度、镜头瞬时震动、手部回弹和点射效率换算均为近似值。测试能检查公开采样点和不同帧率下的行为，无法证明完整随机分布与客户端一致。
+
+### 手枪的镜头位移和抬手动作
+
+在 1920 × 1080、每秒 30 帧的实机片段中跟踪固定背景，排除手部、火光和界面，测量画面中心附近的垂直位移。按水平视场角 103° 将像素换算成视角。以下时间从第一帧明显变化算起，时间分辨率约为 33 毫秒。镜头回正只表示背景回到初始位置。
+
+| 实机片段与起点 | 单次上跳峰值 | 镜头回正 |
+| --- | ---: | ---: |
+| [正义](https://www.bilibili.com/video/BV1T64y1Y72a/?p=1) 14.57 秒，另见追猎介绍右侧 92.93 秒 | 51–53 像素 | 367 毫秒 |
+| [追猎](https://www.bilibili.com/video/BV1W4iCBnEPx/) 左侧 89.37 秒 | 21–22 像素 | 300 毫秒 |
+| [标配](https://www.bilibili.com/video/BV1JQ4y1h7q5/) 14.43 秒，右键 16.60 秒 | 9–10 像素 | 233 毫秒，右键 533 毫秒 |
+| [鬼魅](https://www.bilibili.com/video/BV1Sf4y1N7Hb/) 14.80 秒 | 约 15 像素 | 233 毫秒 |
+| [短炮](https://www.bilibili.com/video/BV1bQ4y1h7At/) 15.30 秒 | 约 47 像素 | 300 毫秒 |
+| [狂怒](https://www.bilibili.com/video/BV1sy4y1G7Vq/) 17.00 秒，仅参考首发 | 5–6 像素 | 200 毫秒 |
+
+手部动作单独投影。正义前端在约 67 至 100 毫秒时抬高约 22% 画面高度，随后有小幅回摆。追猎的明显变化发生得更早，靠近视点的一端向右移约 8% 画面宽度、向下移约 9% 画面高度。
+
+游戏输入按[正义](https://wiki.playvalorant.com/en-us/Sheriff)每秒 4 发、[追猎](https://wiki.playvalorant.com/en-us/Bandit)每秒 5.1 发限制。再次触发时保留尚未消退的镜头位移和精度误差。正义连续三次的实机背景位移约为 49、57、63 像素，最后一次约 533 毫秒后回正。本地将正义的精度恢复时间从单次的 480 毫秒逐渐延长至连续输入的 535 毫秒，这是手感拟合值。追猎采用 [13.00](https://playvalorant.com/en-gb/news/game-updates/valorant-patch-notes-13-00/) 公布的 400 毫秒。旧演示仅用于观察动态，未公开的精度曲线由项目估计。
+
+### 戍卫和幻影的声音
+
+采用[戍卫基础外观演示](https://www.bilibili.com/video/BV1rU4y117Cg/?p=1)约 28.97、33.23、34.00 秒和[幻影基础外观演示](https://www.bilibili.com/video/BV1hZ4y1S7Gy/?p=1)约 24.92、25.29、28.75、29.18 秒的声音作对照。将多个片段的起音对齐，以前 90 毫秒的均方根电平为基准，比较不同时段的相对强度。项目取第一种合成音色，不含额外场景混响。
+
+| 测量段 | 演示 | 修改前 | 修改后 |
+| --- | ---: | ---: | ---: |
+| 戍卫 220–350 毫秒的尾声 | −8.0 dB | −32.3 dB | −8.7 dB |
+| 幻影 50–90 毫秒的主体 | +0.8 dB | −7.3 dB | +0.4 dB |
+
+以上比较反映声音随时间的强弱变化。视频压缩、环境回声和播放设备仍会影响听感。项目在本地合成两种声音，每种轮换三个变体，不包含演示录音。可生成[手枪与音效对照页](../scripts/audit/README.md#手枪与音效对照)试听。
 
 ## 开镜画面与准星
 

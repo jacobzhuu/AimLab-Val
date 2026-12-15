@@ -13,12 +13,17 @@ const categories = {
 }
 const penetration = { low: '低', medium: '中', high: '高' }
 const credits = (price) => (price ? price.toLocaleString('en-US') : '免费')
+// The grid and detail panel reuse the same rendered profile. The adjacent
+// caption already provides the accessible name for the control.
+const profile = (id) => `<span class="shop-art" data-art="${id}" aria-hidden="true"></span>`
 
 function card({ id, name, price }, equipped) {
   return `<button class="shop-card" data-weapon="${id}" aria-pressed="${equipped}">
-    ${equipped ? `<span class="shop-owned">${icon('check')} 已装备</span>` : ''}
-    ${silhouette(id)}
-    <span class="shop-caption"><b>${name}</b><span aria-label="${price} 信用点">${credits(price)}</span></span>
+    ${profile(id)}
+    <span class="shop-caption"><b>${name}</b>
+      ${equipped ? `<small class="shop-owned">${icon('check')}<strong>已装备</strong></small>` : ''}
+      <span aria-label="${price} 信用点">${credits(price)}</span>
+    </span>
   </button>`
 }
 
@@ -117,7 +122,7 @@ function details(w) {
   ]
   return `<div class="shop-overview">
       <div class="shop-title"><b>${w.name}</b><span>${w.id.toUpperCase()}</span><small>${categories[w.category]}</small></div>
-      <div class="shop-preview">${silhouette(w.id)}</div>
+      <div class="shop-preview">${profile(w.id)}</div>
       <div class="shop-type"><span>${w.auto ? '全自动' : '单发'}</span><span>穿透力 · ${penetration[w.penetration]}</span></div>
     </div>
     <dl class="shop-specs">${stats.map(([label, value, unit]) => `<div><dt>${label}</dt><dd>${value}<small>${unit}</small></dd></div>`).join('')}</dl>

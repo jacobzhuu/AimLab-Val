@@ -154,17 +154,39 @@
     background-color 0.1s,
     border-color 0.1s;
 }
-.shop-card svg,
-.shop-preview svg {
-  width: 100%;
+.shop-art {
+  place-self: center;
+  width: 94%;
   height: 100%;
   min-height: 0;
   min-width: 0;
-  padding: 3% 4% 0;
-  color: #eef5f5;
-  filter: drop-shadow(0 2px 1px #06152050);
+  background: center / contain no-repeat;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 1px #03101985);
 }
+/* Transparent views baked by scripts/shop-art.mjs. Inline in the standalone HTML. */
+.shop-art[data-art='classic'] { background-image: url('../art/shop/classic.webp?inline') }
+.shop-art[data-art='shorty'] { background-image: url('../art/shop/shorty.webp?inline') }
+.shop-art[data-art='frenzy'] { background-image: url('../art/shop/frenzy.webp?inline') }
+.shop-art[data-art='ghost'] { background-image: url('../art/shop/ghost.webp?inline') }
+.shop-art[data-art='bandit'] { background-image: url('../art/shop/bandit.webp?inline') }
+.shop-art[data-art='sheriff'] { background-image: url('../art/shop/sheriff.webp?inline') }
+.shop-art[data-art='stinger'] { background-image: url('../art/shop/stinger.webp?inline') }
+.shop-art[data-art='spectre'] { background-image: url('../art/shop/spectre.webp?inline') }
+.shop-art[data-art='bucky'] { background-image: url('../art/shop/bucky.webp?inline') }
+.shop-art[data-art='judge'] { background-image: url('../art/shop/judge.webp?inline') }
+.shop-art[data-art='bulldog'] { background-image: url('../art/shop/bulldog.webp?inline') }
+.shop-art[data-art='guardian'] { background-image: url('../art/shop/guardian.webp?inline') }
+.shop-art[data-art='phantom'] { background-image: url('../art/shop/phantom.webp?inline') }
+.shop-art[data-art='vandal'] { background-image: url('../art/shop/vandal.webp?inline') }
+.shop-art[data-art='warden'] { background-image: url('../art/shop/warden.webp?inline') }
+.shop-art[data-art='marshal'] { background-image: url('../art/shop/marshal.webp?inline') }
+.shop-art[data-art='outlaw'] { background-image: url('../art/shop/outlaw.webp?inline') }
+.shop-art[data-art='operator'] { background-image: url('../art/shop/operator.webp?inline') }
+.shop-art[data-art='ares'] { background-image: url('../art/shop/ares.webp?inline') }
+.shop-art[data-art='odin'] { background-image: url('../art/shop/odin.webp?inline') }
 .shop-caption {
+  container-type: inline-size;
   justify-content: space-between;
   width: 100%;
   gap: 0.3em;
@@ -188,16 +210,22 @@
   color: #b5ffeb;
 }
 .shop-owned {
-  position: absolute;
-  top: 0;
-  right: 0;
   gap: 0.24em;
-  font-size: 0.78em;
+  font-size: 0.8em;
   font-weight: 700;
+  white-space: nowrap;
   background: var(--gold);
   color: #092925;
-  padding: 0.23em 0.52em 0.27em 1em;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0.68em 100%);
+  padding: 0.12em 0.45em;
+}
+@container (width < 11em) {
+  .shop-owned strong {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .shop-owned {
+    padding-inline: 0.15em;
+  }
 }
 .shop-card .shop-owned svg {
   color: inherit;
@@ -212,8 +240,8 @@
   border-color: #a0ffe4;
   box-shadow: inset 0 0 0 1px #a0ffe4;
 }
-.shop-card.viewing > svg {
-  color: white;
+.shop-card.viewing .shop-art {
+  filter: brightness(1.15) drop-shadow(0 3px 2px #061520a6);
 }
 .shop-detail {
   grid-template-rows: minmax(0, 1.22fr) 1.54fr 1.28fr auto;
@@ -251,8 +279,9 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background: radial-gradient(ellipse closest-side, #57798940, transparent);
 }
-.shop-preview svg {
-  padding: 0.68em 0.8em;
+.shop-preview .shop-art {
+  height: 88%;
+  filter: contrast(1.06) drop-shadow(0 4px 3px #030e1abd);
 }
 .shop-type {
   justify-content: space-between;

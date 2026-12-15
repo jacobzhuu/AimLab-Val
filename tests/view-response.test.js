@@ -56,6 +56,33 @@ test('the built-in primary pose meets the ADS brackets across screen shapes and 
   }
 })
 
+test('the Sheriff lifts late while the Bandit moves back immediately and settles early', () => {
+  const prop = createRig()
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
+  // Track a fixed foreground landmark on each model in fractions of the viewport.
+  function displacement(weaponId, y, z) {
+    const point = (shotAge) => {
+      prop.update(1 / 60, 0, { slot: 2, weaponId, shotAge })
+      prop.group.updateMatrixWorld(true)
+      const model = prop.equipped()[1].children[0]
+      return new Vector3(0, y, z).applyMatrix4(model.matrixWorld).project(camera)
+    }
+    const base = point(Infinity)
+    return (age) => point(age).sub(base).multiplyScalar(0.5)
+  }
+  const tip = displacement('sheriff', 78, -357)
+  assert.ok(Math.abs(tip(0.033).y) < 0.025)
+  for (const age of [0.067, 0.083, 0.1]) {
+    assert.ok(Math.abs(tip(age).y - 0.219) < 0.015)
+    assert.ok(Math.abs(tip(age).x - 0.025) < 0.01)
+  }
+  assert.ok(tip(0.3).y < 0 && tip(0.37).length() < 1e-8)
+  const back = displacement('bandit', 68, 42)
+  assert.ok(Math.abs(back(0.017).x - 0.079) < 0.015)
+  assert.ok(Math.abs(back(0.017).y + 0.092) < 0.02)
+  assert.ok(back(0.1).x < 0 && back(0.2).length() < 1e-8)
+})
+
 test('ground travel drives cadence at any frame rate and a stop clears lateral motion', () => {
   function travel(fps) {
     const prop = createRig()
