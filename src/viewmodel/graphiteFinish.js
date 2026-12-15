@@ -1,0 +1,62 @@
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhongMaterial, RepeatWrapping } from 'three'
+
+// One tile for the whole set. Long, faint streaks stay in the object's frame
+// while a broad, low-contrast sky band moves with the eye during inspection.
+function brushedCoating() {
+  const n = 256, pixels = new Uint8Array(n * n * 4)
+  let seed = 1491
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  for (let y = 0; y < n; y++) {
+    const line = random() * 8 - 4
+    for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4
+      const a = 2 * Math.PI * x / n, b = 2 * Math.PI * y / n
+      const mottling = 3 * Math.sin(4 * a + Math.sin(5 * b)) + 4 * Math.sin(2 * b - a) + 2 * Math.cos(5 * a + 27 * b)
+      const v = 214 + line + mottling + 26 * (random() - 0.5)
+      pixels.fill(v, i, i + 3)
+      pixels[i + 3] = 255
+    }
+  }
+  for (let k = 0; k < 115; k++) {
+    const x = Math.floor(n * random()), y = Math.floor(n * random())
+    const length = 3 + Math.floor(random() ** 3 * 48)
+    const d = (random() - 0.5) * 0.44
+    const value = random() > 0.6 ? 248 : 181
+    for (let j = 0; j < length; j++) {
+      const i = (((y + Math.round(j * d) + n) % n) * n + (x + j) % n) * 4
+      pixels.fill(value, i, i + 3)
+    }
+  }
+  const map = new DataTexture(pixels, n, n)
+  map.name = 'Graphite / satin'
+  map.wrapS = map.wrapT = RepeatWrapping
+  map.minFilter = LinearMipmapLinearFilter
+  map.magFilter = LinearFilter
+  map.anisotropy = 4
+  map.generateMipmaps = map.needsUpdate = true
+  return map
+}
+
+export function graphiteFinish() {
+  const mat = new MeshPhongMaterial({
+    vertexColors: true, map: brushedCoating(), specular: 0x343538, shininess: 28,
+  })
+  mat.name = 'Graphite / graphite and nickel'
+  mat.userData.graphite = true
+  // A soft reflection lobe on the upper planes and a thinner bright line on
+  // grazing bevels. One opaque pass for the whole model, including its glass.
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_fragment>', `
+      #include <envmap_fragment>
+      vec3 eyeDir = normalize(vViewPosition);
+      vec3 reflected = reflect(-eyeDir, normal);
+      float grazing = 1.0 - clamp(dot(eyeDir, normal), 0.0, 1.0);
+      float skylight = smoothstep(0.07, 0.78, reflected.y - 0.22 * reflected.x);
+      float stripe = 1.0 - smoothstep(0.0, 0.18, abs(reflected.y + reflected.x * 0.37 - 0.61));
+      float finish = smoothstep(0.002, 0.063, diffuseColor.g);
+      float intensity = (0.005 + 0.026 * grazing * grazing) * (0.19 + 0.81 * finish);
+      outgoingLight += vec3(0.93, 0.97, 1.0) * intensity * (skylight + stripe * 0.7);
+    `)
+  }
+  return mat
+}

@@ -26,6 +26,10 @@ function buildPart(parent, material, build) {
       uv = []
     const pos = geo.attributes.position,
       norm = geo.attributes.normal
+    const dye = (material.userData.handScale || material.userData.graphite) && geo.attributes.color
+    const accent = material.userData.graphite && tint.r > 1.8 * tint.g
+    const neutral = accent || tint.g > 1.8 * tint.r ? 0 : 0.68
+    const level = tint.g * 0.75 + tint.r * 0.25
     for (let i = 0; i < pos.count; i++) {
       // A soft occlusion gradient under the side panels and inside the grip.
       const ao = material.userData.handScale
@@ -37,9 +41,19 @@ function buildPart(parent, material, build) {
         material.userData.hard && norm.getY(i) > 0.21 && norm.getY(i) < 0.93
           ? (0.02 + (0.5 + 0.5 * sin(pos.getZ(i) * 0.07)) * 0.064) * Math.abs(norm.getX(i))
           : 0
-      const dye = material.userData.handScale && geo.attributes.color
       if (dye) colors.push(dye.getX(i) * ao, dye.getY(i) * ao, dye.getZ(i) * ao)
-      else colors.push(tint.r * ao + rim, tint.g * ao + rim * 1.1, tint.b * ao + rim * 1.45)
+      else if (material.userData.graphite) {
+        // A slightly warm neutral coat on the broad faces. Break the edge
+        // highlight at intervals to avoid drawing continuous white outlines.
+        const nx = Math.abs(norm.getX(i)), ny = norm.getY(i), z = pos.getZ(i)
+        const glint = ny > 0.14 && ny < 0.97 ? nx * (0.012 + 0.007 * sin(0.064 * z)) : 0
+        const shade = accent ? 1.53 : ao * (0.97 + 0.09 * sin(0.013 * z + pos.getY(i) * 0.021))
+        colors.push(
+          (tint.r * (1 - neutral) + level * neutral) * shade * 1.1 + glint,
+          tint.g * shade + glint,
+          (tint.b * (1 - neutral) + level * neutral) * shade + glint,
+        )
+      } else colors.push(tint.r * ao + rim, tint.g * ao + rim * 1.1, tint.b * ao + rim * 1.45)
       if (material.map) {
         const u = pos.getZ(i) + pos.getX(i) * 0.28
         const v = pos.getY(i) + pos.getX(i) * 0.72
@@ -238,7 +252,7 @@ export function createViewmodel() {
   carrier.add(grove)
   const animateGrove = createGrove(grove, buildPart, paint)
   const poseKit = createFieldKit(group, buildPart, sweep, paint, grove)
-  const graphite = createGraphite(buildPart, paint)
+  const graphite = createGraphite(buildPart)
   let custom = null
   const selected = [null, null]
   let current = null
@@ -387,6 +401,26 @@ export function createViewmodel() {
         (0.014 * swayX + 0.018 * strafe) * side,
       'YXZ',
     )
+    // Fit the authored base models to the two contact points seen in the
+    // range recordings. Fade this small framing correction before inspection
+    // and full zoom so neither the display sweep nor HUD alignment changes.
+    if (current) {
+      const blend = offAxis * (1 - display)
+      if (compact) {
+        group.position.x -= 0.008 * blend
+        group.position.z += 0.027 * blend
+        group.rotation.y += 0.022 * blend
+        group.rotation.x -= 0.01 * blend
+      } else {
+        const balance = clamp((current.length - 961) / 340, -1, 1)
+        group.position.x -= 0.047 * blend
+        group.position.y -= (0.01 + 0.008 * balance) * blend
+        group.position.z += (0.153 - 0.016 * balance) * blend
+        group.rotation.x += (0.052 - balance * 0.024) * blend
+        group.rotation.y -= (0.049 + balance * 0.022) * blend
+        group.rotation.z += 0.033 * blend
+      }
+    }
     if (!blades && !relay) {
       applyEquip(group, motion, false, equipPose)
       applyDisplay(group, motion, equipPose)

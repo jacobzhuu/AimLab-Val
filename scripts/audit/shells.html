@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>基础外观检查</title>
+<style>
+  body { background:#12202c; color:white; margin:0; font:15px system-ui }
+  #source { position:absolute; left:-3000px; width:1600px; height:900px }
+  #contact { width:100%; display:block }
+  output { display:block; padding:6px }
+</style>
+<canvas id="source" width="1600" height="900"></canvas>
+<output>渲染中</output>
+<canvas id="contact" width="1600" height="1100"></canvas>
+<script type="module">
+import { createScene } from '../../src/scene.js'
+import { weapons } from '../../src/gameplay/arsenal.js'
+import { defaults, session } from '../../src/gameplay/training.js'
+
+const status = document.querySelector('output')
+const contact = document.querySelector('#contact').getContext('2d')
+const source = document.querySelector('#source')
+const endpoint = location.hash.slice(1)
+async function save(n) {
+  if (!endpoint.startsWith('/render-')) return
+  const body = await new Promise(r => source.toBlob(r, 'image/jpeg', 0.965))
+  const response = await fetch(endpoint + 'still/' + n, {method:'POST', body})
+  if (!response.ok) throw new Error('第 ' + n + ' 帧写入失败')
+}
+try {
+  const view = createScene(source)
+  await view.artReady
+  view.resize(0)
+  const s = session('free')
+  for (const [i, w] of weapons.entries()) {
+    s.slot = w.slot
+    const motion = { slot:w.slot, weaponId:w.id, charge:1, equipAge:Infinity, shotAge:Infinity,
+      recoil:0, inspect:0, ads:0, optical:0, focus:0, zoom:w.zoom, legacySkin:false }
+    view.project(motion)
+    view.refresh(s, defaults, 'playing')
+    const x = i % 4 * 400, y = Math.floor(i / 4) * 220
+    view.render(1/60, 1.25, motion)
+    contact.drawImage(source, 800, 460, 800, 440, x, y, 400, 220)
+    contact.fillStyle = '#0a151eda'
+    contact.fillRect(x, y, 88, 33)
+    contact.font = 'bold 19px system-ui'
+    contact.fillStyle = '#fff'
+    contact.fillText(w.name, x+12, y+24)
+    await save(i)
+    if (endpoint) {
+      view.render(1/60, 1.25, {...motion, inspect:0.31})
+      await save(100+i)
+    }
+    status.textContent = w.name + ' · ' + (i+1) + ' / ' + weapons.length
+  }
+  status.textContent = '检查完成 · ' + weapons.length + ' 款基础外观'
+} catch (e) {
+  status.textContent = e.stack
+}
+</script>
+</html>

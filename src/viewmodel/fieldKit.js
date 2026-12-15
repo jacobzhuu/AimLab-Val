@@ -342,7 +342,8 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     rightWind(time, wind)
     lead.wrist.scale.setScalar(1)
     support.wrist.scale.setScalar(1)
-    lead.wrist.position.set(58, -205, 144)
+    // Seat the closed hand slightly lower on the taller two-handed shells.
+    lead.wrist.position.set(58, graphite && slot === 1 ? -219 : -205, 144)
     lead.wrist.rotation.set(0, 0.03 * recoil + 0.02 * examine, 0.02 * roll)
     closedPalm.flex(recoil, examine, seat, time, (compact.visible || (slot === 2 && graphite)) && !m.reload ? m.inspect : 0)
     lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)

@@ -57,6 +57,63 @@ test('every store entry has its own cached shell, with only the selected model v
   for (const w of weapons) assert.equal(pose(w), models.get(w.id))
 })
 
+test('base finishes share one opaque coating with unit normals and texture coordinates', () => {
+  const materials = new Set()
+  const normal = new Vector3()
+  for (const w of weapons) {
+    const model = pose(w)
+    let meshes = 0
+    model.traverseVisible((mesh) => {
+      if (!mesh.isMesh) return
+      meshes++
+      materials.add(mesh.material)
+      const { position, normal: n, uv, color } = mesh.geometry.attributes
+      for (const attr of [n, uv, color]) assert.equal(attr.count, position.count, w.id)
+      let maxError = 0
+      for (let i = 0; i < n.count; i++)
+        maxError = Math.max(maxError, Math.abs(normal.fromBufferAttribute(n, i).lengthSq() - 1))
+      assert.ok(maxError < 0.001, w.id + ' normal error ' + maxError)
+    })
+    assert.ok(meshes > 0 && meshes <= 3, w.id)
+  }
+  assert.equal(materials.size, 1)
+  const [coat] = materials
+  assert.ok(!coat.transparent && coat.vertexColors)
+  assert.ok(coat.map.isDataTexture && coat.map.generateMipmaps)
+})
+
+test('the idle projection stays in the right-hand framing window for both sizes', () => {
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
+  const point = new Vector3()
+  for (const w of weapons) {
+    // Use the same field of view as the hand camera and measure on a 960 × 540 frame.
+    let left = Infinity, top = Infinity
+    pose(w).traverseVisible((mesh) => {
+      if (!mesh.isMesh) return
+      const p = mesh.geometry.attributes.position
+      for (let i = 0; i < p.count; i++) {
+        point.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).project(camera)
+        if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue
+        left = Math.min(left, 480 * (1 + point.x))
+        top = Math.min(top, 270 * (1 - point.y))
+      }
+    })
+    const [x0, x1, y0, y1] = w.slot === 1 ? [550, 615, 270, 325] : [570, 620, 300, 335]
+    assert.ok(left >= x0 && left <= x1 && top >= y0 && top <= y1, w.id + ' ' + [left, top])
+  }
+})
+
+test('shallow undersides and the two curved profiles remain distinct in inspection', () => {
+  function bounds(id) {
+    const w = weapons.find((entry) => entry.id === id)
+    const insert = pose(w, { inspect: 0.31 }).getObjectByName('Power cell')
+    insert.geometry.computeBoundingBox()
+    return insert.geometry.boundingBox.clone().applyMatrix4(insert.matrix)
+  }
+  for (const id of ['marshal', 'bucky', 'outlaw']) assert.ok(bounds(id).min.y > -100, id)
+  assert.ok(bounds('vandal').min.z < bounds('phantom').min.z - 25)
+})
+
 test('centred zoom keeps all projected vertices below the reticle across hand camera aspect ratios', () => {
   const point = new Vector3()
   for (const aspect of [16 / 9, 4 / 3, 9 / 16]) {
