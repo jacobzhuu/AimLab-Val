@@ -43,7 +43,7 @@ test('each shell fits both holds and the intervening turn at the three hand came
     const camera = new PerspectiveCamera(fov, aspect, 0.005, 10)
     for (const { slot, id } of weapons) {
       const samples = slot === 1
-        ? [0.173, 0.31, 0.41, 0.468, 0.51, 0.575, 0.68, 0.793]
+        ? [0.173, 0.31, 0.41, 0.468, 0.51, 0.575, 0.68, 0.793, 0.806]
         : [0.18, 0.25, 0.365, 0.427, 0.515, 0.6, 0.68, 0.806]
       for (const inspect of samples) {
         prop.update(0, inspect * inspectDuration[slot], { weaponId: id, slot, inspect }, scale, aspect)

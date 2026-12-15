@@ -1,8 +1,12 @@
+import { stingerCrest, spectreCrest } from './smgPortraits.js'
+import { aresCrest, odinCrest } from './heavyPortraits.js'
+import { judgeCrest, buckyCrest } from './scatterPortraits.js'
+import { bulldogCrest, guardianCrest, phantomCrest } from './sculptedShells.js'
 import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, RingGeometry } from 'three'
 import { loop, shell } from './shell.js'
 
 const ink = 0x12161d, coal = 0x20232b, graphite = 0x313743, slate = 0x424c59
-const edge = 0x626c78, nickel = 0x9aabb6, ivory = 0xe6e0c9, amber = 0xd99c57
+const edge = 0x626c78, nickel = 0x9aabb6, amber = 0xd99c57
 const sides = [-1, 1]
 
 // Bake the dark glass, sky gradient and glints into one shallow dome. Its
@@ -67,7 +71,7 @@ const lenses = {
   warden:   [-426, -153, 57, 151, [0.62, 0.51, 0.43]],
   marshal:  [-310,   18, 53, 168, [0.60, 0.50, 0.45]],
   outlaw:   [-346,   43, 47, 153, [0.59, 0.43, 0.35]],
-  operator: [-461,   65, 67, 193, [0.42, 0.49, 0.59]],
+  operator: [-582, -112, 67, 193, [0.42, 0.49, 0.59]],
 }
 
 export function lensHeight(id) {
@@ -114,10 +118,10 @@ function optic(id, h, tools) {
   lining.computeVertexNormals()
   piece(lining, id === 'marshal' ? ink : coal, 0, y, back - 5.5, Math.PI / 2)
   piece(new RingGeometry(inner - 1.7, inner, 32), id === 'marshal' ? graphite : edge, 0, y, back - 10)
-  glass(tools, y, back - 11, inner, tint, id === 'marshal')
+  glass(tools, y, back - 11, inner, tint, long)
   const centre = (front + back) / 2
   const span = id === 'marshal' ? 42 : long ? 54 : 32
-  const foot = id === 'marshal' ? 88 : h
+  const foot = id === 'marshal' ? 88 : id === 'operator' ? 94 : h
   const bridge = y - 0.63 * r
   shell(piece, graphite, [[centre - span - 44, 19, 23, foot, 7],
     [centre - span - 17, 32, 33, foot + 12, 8], [centre + span + 21, 32, 37, foot + 12, 8],
@@ -184,6 +188,23 @@ function optic(id, h, tools) {
       disc(edge, s * 38, 82, -109, 5, 8, 12, true)
     }
   } else if (id === 'operator') {
+    // Dark turned-out silhouette beside the gold reflection.
+    const leaf = r * 1.09
+    disc(ink, leaf, y, back - 39, r * .90, 14, 36, true)
+    disc(slate, leaf - 8, y, back - 39, r * .82, 6, 36, true)
+    disc(coal, leaf - 12, y, back - 39, r * .73, 5, 36, true)
+    disc(slate, leaf + 8, y, back - 39, r * .79, 7, 32, true)
+    disc(graphite, leaf + 12, y, back - 39, r * .69, 3, 32, true)
+    box(coal, r - 2, y, back - 25, 23, 44, 32, 3)
+    for (let j = 0; j < 21; j++) {
+      const a = j * Math.PI * 2 / 21
+      box(coal, Math.cos(a)*cap, top + 10, centre+Math.sin(a)*cap, 3, 12, 4, 0, -a)
+    }
+    for (const s of sides) {
+      box(slate, s*29, foot+1, centre, 15, 14, 170, 3)
+      disc(edge, s*39, foot+5, centre-21, 7, 7, 12, true)
+      disc(coal, s*43, foot+5, centre-21, 4, 3, 6, true)
+    }
     for (let i = 0; i < 22; i++) {
       const a = i * 2 * Math.PI / 22
       box(i === 0 ? edge : coal, Math.sin(a) * r * 0.97, y + Math.cos(a) * r * 0.97,
@@ -244,81 +265,20 @@ function wings({ piece, panel, disc }, z, h, half, rise, span, bead, light) {
 }
 
 export function crest(id, [, width], g) {
-  const { piece, box, panel, disc } = g
+  const { piece, box } = g
   const h = width >= 54 ? 57 : 46
   if (lenses[id]) optic(id, h + 10, g)
   switch (id) {
-    case 'stinger':
-      bridge(g, -154, h, 29, 120)
-      wings(g, -69, h, 24, 34, 47, false, false)
-      box(ink, 0, h + 12, -98, 31, 12, 29, 4)
-      for (const s of sides) disc(ivory, s * 12, h + 18, -83, 2.7, 5)
-      break
-    case 'spectre':
-      bridge(g, -211, h, 32, 90)
-      wings(g, -128, h, 23, 38, 57, false, false)
-      shell(piece, graphite, [[-167, 29, 36, 55, 8], [-115, 35, 36, 69, 9], [-74, 35, 35, 65, 12],
-        [-30, 26, 40, 53, 5]])
-      for (const s of sides) {
-        panel(ink, s * 44, 62, [[-44, 52], [-25, 63], [-12, 60], [3, 51], [-17, 39], [-35, 40]], 3)
-        box(slate, s * 49, 62, -24, 57, 8, 24, 3, 0, -s * 0.12)
-        for (let i = 0; i < 4; i++) box(ink, s * (50 + i * 7), 56, -9, 3, 12, 7)
-      }
-      box(coal, 0, 52, -19, 71, 27, 46, 6)
-      box(slate, 0, 65, -19, 53, 7, 42, 3)
-      break
-    case 'bucky':
-      shell(piece, graphite, [[-328,23,37,61,7], [-306,40,34,71,10],
-        [-226,41,38,70,8], [-188,24,48,66,7], [-172,18,47,59,5]])
-      for (const s of sides) {
-        panel(graphite, s * 36, 14, [[-307,54], [-293,109], [-285,116],
-          [-255,116], [-222,64], [-226,56]], 3)
-        panel(coal, s * 44, 3, [[-294,68], [-283,103], [-276,104], [-260,70]], 1)
-        panel(slate, s * 46, 2, [[-290,71], [-282,95], [-278,96], [-266,71]], 0.5)
-        disc(coal, s * 18, 105, -239, 7, 19, 16)
-        disc(amber, s * 18, 105, -229, 4, 4, 16)
-      }
-      box(ink, 0, 83, -246, 57, 28, 22, 6)
-      box(slate, 0, 80, -234, 55, 8, 9, 3)
-      loop(piece, coal, 104, -236, 15, 8, 14)
-      loop(piece, edge, 104, -229, 10, 8, 2)
-      break
-    case 'judge':
-      wings(g, -123, h, 30, 67, 57, true, false)
-      panel(coal, 0, 38, [[-163, 64], [-157, 95], [-137, 99], [-119, 71]], 3)
-      disc(ink, 0, 83, -126, 8, 11)
-      for (const s of sides) {
-        panel(graphite, s * 17, 9, [[-545, 36], [-535, 83], [-523, 80], [-512, 34]], 2)
-        box(coal, s * 22, 58, -416, 10, 32, 21, 2, -0.14)
-      }
-      break
-    case 'bulldog':
-      for (const s of sides) {
-        panel(slate, s * 21, 13, [[-486, 28], [-443, 72], [-304, 72], [-279, 46], [-314, 37],
-          [-337, 55], [-420, 55], [-448, 28]], 3)
-      }
-      bridge(g, -315, 65, 32, 138)
-      break
-    case 'guardian':
-      bridge(g, -301, h, 33, 112)
-      wings(g, -79, h, 28, 49, 55, true, false)
-      disc(ivory, 0, h + 37, -97, 6.9, 2, 20)
-      box(coal, 0, h + 5, -112, 69, 12, 91, 4)
-      for (const s of sides) {
-        box(slate, s * 25, h + 4, -218, 6, 8, 171, 3)
-        disc(coal, s * 36, h + 17, -113, 9, 7, 16, true)
-      }
-      break
-    case 'phantom':
-      bridge(g, -202, h, 35, 119)
-      wings(g, -51, h, 24, 39, 68, false, false)
-      shell(piece, coal, [[-133, 21, 44, 54, 5], [-81, 23, 47, 80, 7], [-60, 24, 47, 76, 7]])
-      loop(piece, ink, 76, -68, 11, 5.5, 12)
-      for (const s of sides) disc(amber, s * 13, 71, -57, 3.4, 9)
-      break
+    case 'stinger': return stingerCrest(g)
+    case 'spectre': return spectreCrest(g)
+    case 'bucky': return buckyCrest(g)
+    case 'judge': return judgeCrest(g)
+    case 'bulldog': return bulldogCrest(g)
+    case 'guardian': return guardianCrest(g)
+    case 'phantom': return phantomCrest(g)
     case 'vandal':
-      wings(g, -301, 39, 23, 44, 54, false, true)
-      bridge(g, -114, h, 37, 138)
+      wings(g, -363, 42, 23, 42, 49, false, true)
+      bridge(g, -188, 58, 46, 146)
       for (const s of sides) {
         box(slate, s * 30, 50, -263, 6, 6, 76, 2)
         box(ink, s * 40, 41, -211, 8, 24, 52, 3)
@@ -335,18 +295,7 @@ export function crest(id, [, width], g) {
       box(graphite, 0, 60, 13, 54, 6, 63, 3, 0.18)
       for (const s of sides) box(slate, s * 51, 47, 47, 27, 7, 7, 2, 0, -s * 0.34)
       break
-    case 'ares':
-      bridge(g, -187, h, 39, 123)
-      wings(g, -27, h, 32, 55, 68, true, false)
-      box(coal, 0, 75, -54, 81, 35, 64, 9)
-      box(ink, 0, 76, -21, 70, 9, 4, 2)
-      box(amber, 0, 75, -18, 48, 2, 2)
-      disc(graphite, 0, 79, -62, 24, 90, 20, true)
-      for (const s of sides) disc(ink, s * 45, 79, -62, 15, 5, 20, true)
-      break
-    case 'odin':
-      bridge(g, -220, h, 42, 135)
-      shell(piece, slate, [[-254, 26, 48, 68, 8], [-205, 37, 43, 73, 11], [-151, 40, 38, 60, 8]])
-      break
+    case 'ares': return aresCrest(g)
+    case 'odin': return odinCrest(g)
   }
 }

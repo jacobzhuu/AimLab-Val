@@ -95,3 +95,25 @@ export function loop(piece, color, y, z, outer, inner, depth, segments = 20) {
   geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   piece(geometry, color, 0, y, z)
 }
+
+// Blend the longitudinal reflections between stations, keeping the flat
+// end caps hard. Run once at mesh construction, never during playback.
+export function curved(piece, color, stations, offset) {
+  shell((geo, tint, x) => {
+    const { position, normal } = geo.attributes
+    const sums = new Map()
+    const refs = []
+    for (let i = 0; i < normal.count; i++) {
+      if (Math.abs(normal.getZ(i)) === 1) continue
+      const key = position.getX(i) + '/' + position.getY(i) + '/' + position.getZ(i)
+      if (!sums.has(key)) sums.set(key, new Vector3())
+      refs[i] = sums.get(key)
+      refs[i].x += normal.getX(i)
+      refs[i].y += normal.getY(i)
+      refs[i].z += normal.getZ(i)
+    }
+    for (const n of sums.values()) n.normalize()
+    refs.forEach((n, i) => normal.setXYZ(i, n.x, n.y, n.z))
+    piece(geo, tint, x)
+  }, color, stations, offset)
+}

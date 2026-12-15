@@ -27,7 +27,9 @@ export function frameInspection(group, motion, shell, aspect = 16 / 9, handFovSc
 
   // The limiting axis changes from width to height during the roll.
   // Use only part of the extra vertical FOV to keep the nearer palm clear.
-  const reverseDepth = (1.03 + 0.58 * extra) / Math.sqrt(handFovScale) - 0.586
+  // Leave room for the broader circular silhouette during the return.
+  const clearance = motion.weaponId === 'judge' ? .095 : 0
+  const reverseDepth = (1.03 + 0.58 * extra + clearance) / Math.sqrt(handFovScale) - 0.586
   const turn = smoothstep(t, 0.41, 0.575)
   const lift = 0.34 * turn * (1 - turn)
   group.position.x += hold * lerp(broadX, -0.115 + 0.24 * extra, turn)

@@ -1,3 +1,5 @@
+import { judgeCell } from './scatterPortraits.js'
+import { aresPack } from './heavyPortraits.js'
 import { Group, MathUtils, Quaternion, Vector3 } from 'three'
 import { compactShell, compactLengths, compactDecks } from './compactShells.js'
 import { longShell, movingTrim } from './longShells.js'
@@ -39,20 +41,13 @@ export function motionWeight(id) {
 }
 
 const coal = 0x191d24, dark = 0x252933, matte = 0x333b46
-const slate = 0x454d5a, rim = 0x606c7b
+const slate = 0x454d5a
 const sides = [-1, 1]
 const { smoothstep } = MathUtils
 
-function powerCell(id, [, w, , , , kind], { box, disc, panel }) {
-  if (kind === 'disc') {
-    for (const [r, d, color] of [[95, 122, matte], [85, 132, coal], [74, 141, slate], [62, 146, dark], [34, 154, coal], [22, 157, rim]])
-      disc(color, 0, -4, 0, r, d, 28, true)
-    for (const s of sides) for (let i = 0; i < 9; i++) {
-      const a = i * Math.PI * 2 / 9
-      box(matte, s * 74, -4 + 48 * Math.cos(a), 48 * Math.sin(a), 4, 21, 7, 0, a)
-    }
-    return
-  }
+function powerCell(id, [, w, , , , kind], tools) {
+  const { box, panel } = tools
+  if (kind === 'disc') return judgeCell(tools)
   if (kind === 'case') {
     box(dark, 0, -9, 0, 165, 188, 153, 12)
     box(slate, 0, 60, 0, 173, 28, 164, 6)
@@ -73,26 +68,15 @@ function powerCell(id, [, w, , , , kind], { box, disc, panel }) {
     }
     return
   }
-  if (kind === 'pack') {
-    const outline = [[-94, 81], [73, 81], [73, -64], [49, -90], [-28, -90], [-94, -17]]
-    panel(dark, 0, 119, outline, 6)
-    for (const s of sides) {
-      panel(matte, s * 64, 4, [[-87, 53], [62, 53], [62, -53], [41, -73], [-19, -73], [-87, -7]], 2)
-      for (let i = 0; i < 4; i++) {
-        box(coal, 68 * s, -2, -48 + i * 27, 5, 67, 13, 2, -0.44)
-        box(slate, 71 * s, -4, -46 + i * 27, 2, 58, 3, 0, -0.44)
-      }
-    }
-    return
-  }
+  if (kind === 'pack') return aresPack(tools)
   const stick = kind === 'stick'
   const half = stick ? 28 : kind === 'rear' ? 49 : 54
   const height = stick ? 148 : kind === 'arc' ? 131 : kind === 'rear' ? 103 : 72
   // The side ribs follow the actual silhouette instead of running diagonally
   // across a single rectangular slab. A shallow bend and a deeper sweep
   // read differently during the broadside pause.
-  const arc = kind === 'arc' ? (id === 'vandal' ? 72 : 32) : 0
-  const skew = stick ? (id === 'spectre' ? 32 : 14) : kind === 'rear' ? -15 : 0
+  const arc = id === 'spectre' ? 49 : kind === 'arc' ? (id === 'vandal' ? 72 : 32) : 0
+  const skew = stick ? 14 : kind === 'rear' ? -15 : 0
   const edgeAt = (t, offset) => [
     offset - arc * (0.12 * t + 0.88 * t * t) - skew * t,
     53 - t * (height + 53) + (offset / half) * (arc * 0.22) * t,
@@ -195,7 +179,12 @@ export function createGraphite(buildPart, manager) {
           const seat = smoothstep(t, 0.47, 0.575) * (1 - smoothstep(t, 0.58, 0.63))
           wrist.position.z += 361 * (lift + seat)
         }
-        transport.set(...palmCentre).applyQuaternion(wrist.quaternion).add(wrist.position)
+        if (id === 'judge') {
+          wrist.position.x += 145 * travel
+          wrist.position.y += 130 * travel
+          transport.set(179, 125, -89)
+        } else transport.set(...palmCentre)
+        transport.applyQuaternion(wrist.quaternion).add(wrist.position)
         cell.position.lerp(transport, travel)
         cell.quaternion.slerp(wrist.quaternion, travel)
       }

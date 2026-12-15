@@ -1,32 +1,14 @@
+import { stingerBody, spectreBody } from './smgPortraits.js'
+import { aresBody, odinBody } from './heavyPortraits.js'
+import { judgeBody } from './scatterPortraits.js'
 import { buckyBody, marshalBody } from './cyclingShells.js'
-import { shell } from './shell.js'
+import { curved, shell } from './shell.js'
 import { bulldogBody, guardianBody, phantomBody } from './sculptedShells.js'
 
 const ink = 0x10131a, black = 0x1c2028, shadow = 0x242931, carbon = 0x303642
 const grey = 0x404754, trim = 0x59606b, amber = 0xdf9849
 const slateGrey = 0x393f48, coalGrey = 0x282d35
 const sides = [-1, 1]
-
-// The short diagonal planes matter most at the near end. Vary their position,
-// taper and length as well as the side silhouette. The flat middle section
-// seats the separate, animated top without changing the glove anchors.
-// Rows: break point, shoulder length, drop, chamfer, nose height, side design.
-const profiles = {
-  stinger:  [-9,  51, 34, 19, 23, 'inset'],
-  spectre:  [10,  60, 25, 16, 29, 'sweep'],
-  bucky:    [16, 118, 46, 21, 16, 'slide'],
-  judge:    [12, 112, 34, 14, 42, 'collar'],
-  bulldog:  [67,  65, 14, 13, 36, 'inset'],
-  guardian: [-5,  65, 36, 20, 25, 'flute'],
-  phantom:  [41, 127, 21, 21, 31, 'sweep'],
-  vandal:   [46,  78, 41, 16, 30, 'step'],
-  warden:   [57,  81, 28, 11, 37, 'ridge'],
-  marshal:  [24,  80, 39, 17, 18, 'slide'],
-  outlaw:   [39,  69, 19, 13, 35, 'collar'],
-  operator: [49,  64, 26, 17, 32, 'flute'],
-  ares:     [21,  98, 39, 20, 28, 'ridge'],
-  odin:     [51,  82, 19, 12, 49, 'collar'],
-}
 
 function fastener({ disc, box }, side, x, y, z, r = 6) {
   disc(ink, x * side, y, z, r + 1, 3, 12, true)
@@ -43,102 +25,16 @@ function recess(g, s, x, y, z, width, height, tilt = 0) {
   g.box(shadow, s * (x + 2.6), y - 0.21 * height, z, 0.65, 1.6, width - 3, 0, tilt)
 }
 
-function cheek(g, id, w, h, start, style) {
-  const { panel, box, disc } = g
-  for (const s of sides) {
-    const layer = (c, d, points, bevel = 1.5) => panel(c, (w + d) * s, 3, points, bevel)
-    const shoulder = h - 23
-    const end = start + 24
-    if (style === 'step' || style === 'ridge') {
-      const split = id === 'ares' ? -124 : id === 'warden' ? -81 : -41
-      layer(black, 1, [[-318, 15], [-302, shoulder], [start, shoulder],
-        [end, 5], [end - 23, -36], [-289, -36], [-317, -8]])
-      layer(grey, 4, [[-313, 11], [-300, shoulder - 5], [split, shoulder - 5],
-        [split + 26, -9], [split + 15, -23], [-282, -23]])
-      layer(carbon, 7, [[-310, 12], [split - 3, shoulder - 8], [split + 11, 0], [-295, -3]])
-      layer(carbon, 4, [[split + 13, shoulder - 5], [start, shoulder - 5], [end - 4, 2],
-        [end - 26, -30], [split + 42, -30], [split + 29, -7]])
-      if (style === 'step') {
-        recess(g, s, w + 9, 8, -222, 105, 7)
-        box(trim, s * (w + 8), -23, -118, 3, 2, 117)
-      } else {
-        for (let i = 0; i < 4; i++) recess(g, s, w + 9, 4, -283 + 29 * i, 12, 17, 0.43)
-        box(ink, s * (w + 9), -10, -129, 13, 17, 39, 4)
-      }
-      if (id === 'warden') fastener(g, s, w + 6, -13, start - 6, 7)
-      else fastener(g, s, w + 10, -17, split - 58, 6)
-    } else if (style === 'sweep') {
-      const bend = -132
-      layer(black, 0, [[-327, shoulder - 6], [-87, shoulder - 6], [end, 7],
-        [end - 10, -25], [-92, -49], [-285, -49], [-328, -29]])
-      layer(carbon, 3, [[-330, 7], [-301, shoulder - 11], [bend, shoulder - 11],
-        [start + 9, -1], [start - 33, -22], [bend - 16, -38], [-290, -38], [-330, -26]], 2.4)
-      layer(grey, 6, [[-321, -7], [bend, -1], [start - 38, -13], [bend - 9, -22], [-294, -23]])
-      recess(g, s, w + 8, -11, -211, 133, 9)
-      for (let j = 0; j < 3; j++) box(shadow, s * (w + 6), -7, start - 20 + 11 * j, 5, 21, 5, 1, -0.4)
-    } else if (style === 'flute') {
-      layer(ink, 0, [[-314, 19], [end - 18, 19], [end, -8], [end - 33, -44], [-271, -44], [-317, -12]])
-      disc(shadow, s * (w + 2), 0, -146, 19, 261, 20)
-      for (const [color, z, r, d] of [[carbon,-102,20,123], [trim,-126,20.6,6], [black,-59,21,21]]) {
-        disc(color, s * (w + 2), 0, z, r, d, 20)
-      }
-      disc(black, s * (w + 16), 0, -58, 11, 34, 12, true)
-      disc(grey, s * (w + 35), 0, -58, 14, 18, 12, true)
-      disc(ink, s * (w + 44), 0, -58, 9, 3, 12, true)
-      if (id === 'operator')
-        layer(carbon, 3, [[-19, 13], [end - 20, 13], [end - 4, -9], [end - 35, -39], [-24, -39]])
-    } else if (style === 'inset') {
-      layer(grey, 1, [[-318, -20], [-291, 21], [-83, 21], [-45, -40], [-67, -53], [-284, -53]])
-      layer(black, 4, [[-293, -7], [-278, 12], [-113, 12], [-79, -32], [-260, -32]])
-      layer(carbon, 7, [[-275, -8], [-257, 4], [-122, 4], [-104, -22], [-252, -22]])
-      for (let j = 0; j < (id === 'stinger' ? 4 : 6); j++) {
-        recess(g, s, w + 2, -5, -51 + 18 * j, 8, 30, -0.51)
-      }
-      fastener(g, s, w + 9, -8, -149)
-    } else {
-      layer(grey, 0, [[-312, 12], [-293, shoulder], [start, shoulder], [end, -4], [end - 34, -44], [-285, -44]])
-      layer(shadow, 3, [[-304, 10], [-288, shoulder - 7], [-64, shoulder - 7], [-35, -32], [-277, -32]])
-      const count = id === 'judge' ? 5 : id === 'outlaw' ? 3 : 7
-      for (let i = 0; i < count; i++) {
-        const z = -266 + i * (181 / (count - 1))
-        box(carbon, s * (w + 7), -1, z, 8, 45, 17, 3, -0.25)
-        box(grey, s * (w + 10), -1, z, 4, 31, 8, 1, -0.25)
-      }
-      const r = id === 'judge' ? 34 : id === 'odin' ? 24 : 17
-      disc(black, s * (w + 5), -5, -9, r, 11, 14, true)
-      disc(trim, s * (w + 11), -5, -9, r * 0.76, 4, 14, true)
-      disc(carbon, s * (w + 14), -5, -9, r * 0.63, 5, 14, true)
-      fastener(g, s, w + 17, -5, -9, 7)
-    }
-    fastener(g, s, w, -49, -261)
-    // Narrow boundary in the shadow below the upper jacket.
-    box(ink, s * w, -57, -164, 3, 3, 216)
-  }
-}
-
-// This is the core beneath the shaped mantle. Set it back from the
-// visible surface to keep the inside planes out of shallow highlights.
-function shoulder({ piece }, w, h, start, span, drop, cut) {
-  const end = start + span
-  shell(piece, shadow, [[-336,w - 7,-74,32,13], [-293,w,-81,h,cut], [-70,w,-81,h,cut],
-    [start,w-3,-73,h-7,cut], [end,w-11,-62,h-drop-6,14], [end+8,w-12,-56,h-drop-12,11]])
-  shell(piece, carbon, [[-302,w-5,-3,h-4,cut-4], [-267,w+1,-3,h+1,cut],
-    [-97,w,-1,h+1,cut], [start,w-4,-7,h-4,cut]])
-}
-
 function tail(g, id, kind, w, z, level) {
   const { piece, box, disc, panel } = g
   const open = kind === 'fork' || kind === 'rail'
-  const slim = id === 'guardian' || id === 'marshal' || id === 'stinger'
-  const flat = id === 'bulldog' || id === 'outlaw'
+  const slim = id === 'marshal'
+  const flat = id === 'outlaw'
   const y = level - (open ? 8 : 3)
   const r = Math.min(w, slim ? 32 : 42)
   const dip = kind === 'slope' ? 44 : open ? 12 : 0
   const pad = slim ? 408 : 443
-  if (id === 'spectre') {
-    // The separated upper bars are part of the visible mantle.
-    shell(piece, black, [[280,35,-58,5,12], [318,44,-63,13,16], [406,36,-92,4,11]])
-  } else if (open) {
+  if (open) {
     const twin = kind === 'fork'
     for (const offset of twin ? [0, -46] : [0]) {
       const size = twin ? 15 : r - 5, centre = y - size + offset
@@ -146,16 +42,12 @@ function tail(g, id, kind, w, z, level) {
       disc(ink, 0, centre, z + 10, size + 3, 16, 20)
       disc(grey, 0, centre, z + 20, size + 2, 4, 20)
     }
-    if (id === 'stinger') {
-      for (const s of sides) box(carbon, s * 17, y-36, 243, 7, 65, 30, 3, -0.48)
-    } else {
-      const t = id === 'vandal' ? z + 30 : z + 65
-      shell(piece, carbon, [[t,r-6,y-59,y-7,11], [t+18,r+4,y-68,y+2,17],
-        [pad-58,r+3,y-79,y-5,15], [pad-16,r-2,y-75,y-21,11]])
-      for (const s of sides) {
-        panel(black, s*(r+4), 3, [[t+19,y-27], [pad-72,y-33], [pad-84,y-54], [t+25,y-50]], 1.2)
-        for (let i = 0; i < 4; i++) box(grey, s*(r+6), y-40, t+39+i*17, 4, 22, 5, 0, -0.25)
-      }
+    const t = id === 'vandal' ? z + 30 : z + 65
+    shell(piece, carbon, [[t,r-6,y-59,y-7,11], [t+18,r+4,y-68,y+2,17],
+      [pad-58,r+3,y-79,y-5,15], [pad-16,r-2,y-75,y-21,11]])
+    for (const s of sides) {
+      panel(black, s*(r+4), 3, [[t+19,y-27], [pad-72,y-33], [pad-84,y-54], [t+25,y-50]], 1.2)
+      for (let i = 0; i < 4; i++) box(grey, s*(r+6), y-40, t+39+i*17, 4, 22, 5, 0, -0.25)
     }
   } else {
     const height = flat ? 114 : slim ? 78 : 88
@@ -185,228 +77,182 @@ function tail(g, id, kind, w, z, level) {
   for (let i=0; i<6; i++) box(shadow, 0, -160+16*i, pad+27-2*i, r*2+9, 7, 6, 1, -0.12)
 }
 
-function jacket(g, id, w, front, height, style) {
-  const { piece, disc, box, panel } = g
-  const heavy = w >= 54
-  const width = Math.min(w, 49)
-  const y = -55
-  const z = -front
-  const cap = z + 44
-  shell(piece, carbon, [[z,width-13,y+9,height-14,9], [cap,width-2,y,height,12],
-    [-359,width,y,height,13], [-308,w-2,-65,35,11]])
-  // The supporting fingers all wrap the same contact region. Narrow the
-  // decorative facets before it and blend toward the centre after it.
-  shell(piece, black, [[-550,28,-64,-22,9], [-507,39,-83,-20,11],
-    [-360,39,-83,-20,10], [-316,34,-63,-14,11]])
-  const cutouts = {stinger:4, spectre:3, judge:5, bulldog:3, guardian:5, phantom:4,
-    vandal:4, warden:5, outlaw:4, operator:5, ares:4, odin:6}
-  const count = cutouts[id] ?? 0
-  const pitch = (-355 - cap) / Math.max(count, 1)
+// The near-facing shoulders dominate the first-person silhouette. Each
+// portrait continues through the broadside turn, including the hidden side.
+function vandalBody(g) {
+  const { box, piece, disc, panel } = g
+  disc(carbon, 0, 0, -765, 19, 357, 24)
+  for (const [z, size, depth, paint] of [[-911,27,100,black],[-905,28,61,carbon],
+    [-876,29,12,shadow],[-864,25,10,grey],[-955,28,8,ink],[-961,18,1,ink]])
+    disc(paint, 0, 0, z, size, depth, 24)
+  // Layer the tapered fore-end above the glove. Keep the narrow vents
+  // parallel to the sloping top, including in the opposite inspection pose.
+  shell(piece, shadow, [[-808,21,-33,32,10],[-788,28,-44,39,13],
+    [-683,32,-49,44,12],[-585,44,-65,44,12],[-342,49,-78,47,12],[-277,47,-69,41,11]])
+  shell(piece, grey, [[-789,23,-12,34,9],[-726,34,-17,49,14],
+    [-625,41,-21,47,11],[-344,49,-21,49,13],[-302,44,-34,45,12]])
+  shell(piece, carbon, [[-640,29,-66,-16,12],[-587,46,-81,-16,13],
+    [-365,52,-91,-15,14],[-285,44,-80,-11,15]])
   for (const s of sides) {
-    const x = s * (width-1)
-    panel(shadow, x, 4, [[cap-8,height-19], [-352,height-16], [-320,-5],
-      [-359,-33], [cap+11,-26], [cap-13,-11]], 1.5)
-    const diagonal = style === 'ridge' || style === 'inset'
-    for (let j = 0; j < count; j++) {
-      const size = Math.min(36, pitch * (diagonal ? 0.36 : 0.58))
-      recess(g,s,width+2, height-29,cap+(j+0.5)*pitch,size,diagonal?24:13,diagonal?-0.5:0)
-    }
-    box(black, s*width, -37, (cap-353)/2, 5, 6, -353-cap, 2)
-    if (heavy || style === 'ridge') fastener(g, s, width+2, -18, -365)
+    panel(carbon,s*19,9,[[-812,15],[-797,62],[-786,68],[-768,67],[-754,35],[-730,12]],2)
+    box(black,s*16,69,-790,9,27,21,2,0,0,-s*.11)
+    disc(trim, s*26, 22,-775,5,3,12,true)
+    for (let i=0;i<4;i++) recess(g,s,36+i*1.9,19,-688+i*51,30,17,-.12)
+    panel(shadow,s*47,4,[[-628,-19],[-308,-22],[-296,-51],[-352,-67],[-539,-65]],2)
+    box(ink,s*50,-25,-459,3,6,291,1)
+    box(grey,s*52,-21,-459,2,2,282)
   }
-  const crownWidth = id === 'phantom' ? 23 : 17
-  shell(piece, shadow, [[cap-23,crownWidth-6,height-8,height,3], [cap+8,crownWidth,height-5,height+7,5],
-    [-349,crownWidth,height-4,height+7,4], [-318,crownWidth-4,height-3,height+4,3]])
-  for (const s of sides) box(grey, s*(crownWidth-5), height+7, (cap-340)/2, 2, 1.5, -370-cap)
-  if (id === 'vandal' || id === 'ares' || id === 'guardian') {
-    panel(shadow, 0, 27, [[z-34,1], [z-17,61], [z+6,62], [z+43,8], [z+29,-24], [z-24,-23]], 3)
-    for (const s of sides) {
-      box(black, s*15, 62, z-6, 7, 31, 23, 2)
-      disc(grey, s*17, 0, z-8, 7, 4, 10, true)
-    }
-    box(trim, 0, 65, z-7, 6, 17, 8)
-  } else {
-    box(black,0,height+4,cap,30,21,44,5)
-    box(grey,0,height+16,cap,8,10,22,2)
-    box(amber,0,height+16,cap+11,4,5,2)
+  box(black,0,68,-792,5,24,8)
+  // Soft crown flowing down to the darker, inset back.
+  curved(piece, grey, [[-359,46,-74,38,12],[-316,55,-102,50,16],
+    [-242,60,-146,61,17],[-88,64,-114,68,19],[-26,65,-104,66,18],
+    [17,66,-95,58,19],[64,64,-92,22,17],[92,62,-80,9,13]])
+  shell(piece,shadow,[[-303,53,-136,-17,12],[-219,67,-155,-11,13],
+    [-91,66,-103,-13,13],[14,63,-88,-12,15],[87,54,-83,-18,10]])
+  for (const s of sides) {
+    panel(carbon,s*62,5,[[-312,3],[-229,16],[-37,18],[29,-23],[2,-82],[-280,-127]],2)
+    panel(grey,s*65,4,[[-303,0],[-219,10],[-39,10],[15,-24],[-251,-34],[-310,-21]],1.4)
+    box(ink,s*68,-6,-223,3,8,158,1)
+    box(trim,s*69,-1,-224,1,1.5,155)
+    fastener(g,s,65,-61,-120,7)
+    fastener(g,s,65,-53,-21,5)
+    box(ink,s*37,58,-122,7,5,23,1.2,0,0,-s*.45)
   }
+  disc(ink,-70,10,-387,9,99,14,true)
+  box(black,-106,10,-387,43,18,40,3,-.11)
+  // Foreshortened inset, above a second ribbed inset on the return curve.
+  curved(piece,shadow,[[-119,12,58,67,5],[-98,25,58,70,7],[-47,26,59,70,7],[-28,18,55,67,4]])
+  box(ink,0,42,36,31,7,44,4,.64)
+  for (let i=0;i<5;i++) box(trim,0,58-4.55*i,23+6*i,27,2.4,2.5,.7,.64)
+  curved(piece, shadow, [[67,60,-76,16,16],[86,63,-85,14,18],[107,64,-93,11,19],
+    [174,58,-106,1,19],[274,48,-105,-14,14],[345,41,-101,-23,12]])
+  shell(piece,black,[[91,63,-80,12,17],[96,66,-82,15,18],[102,66,-82,14,18],[106,63,-81,12,17]])
+  shell(piece,trim,[[96,60,-12,14,12],[98,63,-12,15.5,13]])
+  for (const s of sides) panel(black,s*49,4,[[167,-38],[304,-45],[283,-84],[159,-74]],2)
 }
 
-function nose(g, id, length, front, tip) {
-  const { box, disc, piece } = g
-  const span = length - front
-  const split = id === 'outlaw'
-  const smooth = tip === 'cowl'
-  const thick = id === 'operator' || id === 'odin'
-  const radius = smooth ? 32 : thick ? 34 : split ? 23 : tip === 'vent' ? 27 : 21
-  const cap = span * (smooth ? 0.9 : split ? 0.62 : id === 'warden' ? 0.58 : 0.36)
-  for (const s of split ? [-1, 1] : [0]) {
-    const x = 22 * s, z = -length
-    disc(black, x, 0, -front, radius+3, 47, 16)
-    disc(carbon, x, 0, -front-span/2+4, split ? 18 : 17, span-10, 20)
-    if (thick || id === 'warden') {
-      shell(piece, shadow, [[z,radius-5,6-radius,radius-6,9], [z+11,radius,-radius,radius,11],
-        [z+cap-29,radius,-radius,radius,11], [z+cap,22,-20,20,8]])
-      for (const side of sides) {
-        for (let i = 0; i < 3; i++) recess(g,side,radius,0,z+20+(cap-60)*i/2,10,18,-0.26)
-      }
+function operatorBody(g) {
+  const { piece,box,disc,panel } = g
+  // Continuous bottom plane under the dark seam of the upper cover.
+  curved(piece,carbon,[[-758,35,-56,26,14],[-716,53,-85,28,19],
+    [-561,59,-93,30,21],[-410,64,-114,30,16],[-263,72,-135,33,13],
+    [-114,75,-136,37,15],[46,74,-123,42,16],[144,63,-103,24,13],[277,48,-99,13,14]])
+  shell(piece,ink,[[-718,29,19,42,6],[-614,56,25,43,8],[-328,63,29,47,8],[-71,72,34,54,10],[72,65,35,52,6]])
+  shell(piece,grey,[[-669,31,33,58,10],[-627,52,38,86,15],[-409,59,42,90,12],
+    [-146,67,45,94,13],[1,66,52,98,12],[39,59,55,94,13],[51,57,49,84,11]])
+  for (const s of sides) {
+    panel(grey,s*66,6,[[-451,16],[-122,25],[19,22],[57,-1],[19,-83],[-274,-119],[-369,-92]],3)
+    panel(shadow,s*70,4,[[-385,-81],[-258,-108],[-41,-88],[-68,-73],[-293,-68]],1)
+    box(ink,s*61,45,-319,5,6,446,1)
+    box(trim,s*60,50,-310,3,3,411,1)
+    panel(0xa96538,s*77,2,[[-93,13],[-72,6],[-91,-2]],.8)
+    for (let i=0;i<3;i++) recess(g,s,52,63,-600+i*24,9,23,-.31)
+    for (let i=0;i<4;i++) recess(g,s,72,20,-51+11*i,7,8,.23)
+    fastener(g,s,70,-74,-157)
+  }
+  disc(grey,0,8,-985,21,528,26)
+  disc(coalGrey,0,8,-786,26,93,24)
+  shell(piece,shadow,[[-1302,31,-19,34,12],[-1292,36,-20,38,13],
+    [-1279,36,-20,38,13],[-1276,33,-19,37,12],[-1182,34,-22,38,9],[-1158,26,-16,31,9]])
+  for (const s of sides) for (let j=0;j<3;j++) recess(g,s,34,7,-1261+29*j,16,24,-.32)
+  disc(ink,0,7,-1302,20,2,24)
+  // Inset near face with small warm marks; the slab and bevels all rotate
+  // with the model. No camera-facing plane is involved.
+  curved(piece,coalGrey,[[8,49,-32,86,14],[38,47,-17,91,12],
+    [66,42,-31,88,11],[101,39,-54,40,9],[124,39,-66,22,10]])
+  box(shadow,0,69,83,58,62,9,3,-.59)
+  disc(ink,0,71,87,10,7,24)
+  disc(0x12141c,0,71,92,7.7,4,18)
+  box(trim,0,89,74,32,3,4,1,.55)
+  box(0xc28540,0,89,77,25,1,2)
+  for(const s of sides) {
+    box(amber,s*3,52,102,8,4,3,.5,0,0,s*.72)
+    panel(slateGrey,s*46,8,[[28,74],[58,76],[91,40],[76,23],[58,39],[43,43]],2)
+    panel(trim,s*50,2,[[31,78],[54,77],[63,71],[52,73],[32,73]],1)
+  }
+  shell(piece,shadow,[[75,68,-94,40,17],[135,72,-100,36,16],[209,64,-111,15,14],[343,46,-115,-15,12]])
+  shell(piece,ink,[[113,23,22,41,7],[132,27,21,42,8],[194,30,13,26,7]])
+  disc(0x9f372c,0,37,152,3,6,14)
+}
+
+// These two models have shop art only. Keep the distinctive angular
+// Warden and the parallel Outlaw silhouettes through the reverse hold.
+function catalogBody(id, length, w, front, g) {
+  const { box, disc, piece, panel } = g
+  const fork = id === 'outlaw'
+  const z = -length, tip = -front
+  const slots = fork ? 4 : 5
+  for (const s of fork ? sides : [0]) {
+    const x = s * 22
+    disc(black, x, 0, tip, fork ? 23 : 32, 53, 20)
+    disc(carbon, x, 0, (tip+z)/2, fork ? 18 : 21, tip-z-8, 24)
+    if (fork) {
+      disc(shadow, x, 0, z+130, 22, 260, 26)
+      for (const t of [8, 224, 252]) disc(ink,x,0,z+t,23,8,24)
+      disc(grey,x,0,z+14,23,3,24)
     } else {
-      disc(shadow, x, 0, z+cap/2, radius, cap, 24)
-      for (const a of [9,cap-11]) disc(black, x, 0, z+a, radius+1, 8, 24)
-      disc(grey, x, 0, z+14, radius+1.2, 2, 24)
-      if (tip === 'vent') {
-        for (let i=0; i<3; i++) disc(black, x, 0, z+(0.25+0.23*i)*cap, radius+3, 10, 16)
-      }
+      shell(piece,shadow,[[z,28,-26,25,9],[z+12,34,-32,32,11],
+        [z+174,34,-32,32,9],[z+202,25,-24,24,7]])
+      for (const p of sides) for(let j=0;j<3;j++) recess(g,p,34,2,z+39+j*49,13,25,-.31)
     }
-    disc(ink, x, 0, -length, radius*0.68, 2, 20)
+    disc(ink, x, 0, z, 15, 2, 20)
   }
-  if (tip === 'parallel') {
-    disc(carbon, 0, -46, 18-length+span/2, 20, span-12, 20)
-    box(black, 0, -23, -length+66, 52, 101, 28, 8)
+  shell(piece,carbon,[[tip,w-9,-38,26,11],[tip+35,w-2,-65,36,14],[-380,w,-69,37,12],[-292,w,-74,40,12]])
+  shell(piece,shadow,[[-542,32,-73,-20,12],[-514,43,-88,-24,12],[-363,44,-89,-24,11],[-306,39,-65,-14,13]])
+  box(black,0,42,tip+43,36,26,48,4)
+  box(slateGrey,0,60,tip+43,8,13,23,2)
+  box(amber,0,59,tip+55,4,6,2)
+  shell(piece,grey,[[tip+49,17,28,42,5],[-379,17,32,44,6],[-318,13,31,38,4]])
+  curved(piece,carbon,[[-367,w-4,-74,34,12],[-321,w+3,-88,51,16],
+    [-120,w+6,-92,54,19],[20,w+6,-82,51,16],[95,w+5,-65,39,15],[153,w,-68,23,14],[239,37,-71,-1,16]])
+  for(const s of sides) {
+    panel(shadow, s*(w+6), 4, [[-312,13],[-284,32],[35,30],[75,-8],[34,-44],[-274,-52],[-330,-16]],2)
+    panel(grey, s*(w+9), 3, [[-301,15],[-282,25],[14,21],[52,-11],[23,-32],[-264,-35]],1.4)
+    box(ink,s*(w+2),-44,-155,5,3,261)
+    for(let i=0;i<slots;i++)recess(g,s,w,8,tip+56+i*57,fork?34:18,fork?14:22,fork?0:-.42)
+    fastener(g,s,w+12,-13,25)
+    if(fork){
+      for(let j=0;j<3;j++){
+        const offset=-250+j*68
+        box(shadow,s*60,-2,offset,7,52,24,3,-.31)
+        box(slateGrey,s*64,1,offset,4,41,13,2,-.31)
+      }
+      disc(ink,s*60,1,-31,19,9,18,true)
+      disc(trim,s*65,1,-31,14,6,18,true)
+      disc(black,s*69,1,-31,9,5,14,true)
+    }else{
+      for(let j=0;j<4;j++) recess(g,s,w+13,5,-269+j*31,14,19,.43)
+      box(black,s*64,-5,-110,16,21,47,4)
+      box(ink,s*36,22,106,8,15,67,2,.29)
+      box(trim,s*35,32,110,3,4,53,1,.29)
+    }
+  }
+  if(fork) {
+    curved(piece,grey,[[-86,39,14,51,10],[-20,50,3,58,12],[74,49,-2,47,15],[158,44,-19,26,17]])
+    shell(piece,black,[[10,14,39,57,6],[44,23,37,58,8],[103,22,14,44,10],[133,17,11,34,8]])
+    box(slateGrey,0,51,77,32,9,49,3,.21)
+    box(trim,0,55,81,23,3,6,1,.22)
+    box(amber,0,42,116,10,3,6,.8,.25)
   }
 }
 
-// The near end is strongly foreshortened. Give it a continuous silhouette
-// across the shoulder seam, with a separate inset following the local slope.
-function mantle(g, id) {
-  const { piece, box, panel, disc } = g
-  const cover = (c, rows) => shell(piece, c, rows)
-  const stripe = (z, y, slope, width, tint = trim) => {
-    box(ink, 0, y, z, width + 5, 4, 11, 2, slope)
-    box(tint, 0, y + 2, z, width, 2, 5, 1, slope)
-  }
-  switch (id) {
-    case 'stinger': {
-      const r = 55
-      cover(grey, [[-112,r-11,-20,43,18], [-68,r,-59,58,r-4], [-16,r,-70,58,r-4],
-        [15,r-1,-68,52,r-4], [52,r-4,-57,34,r-7], [72,r-9,-52,22,r-12]])
-      stripe(7, 55, 0.24, 31, 0xbeb4a1)
-      const radius = 39
-      disc(carbon, 0, -17, 182, radius, 275, 36)
-      disc(black, 0, -17, 85, radius + 1, 4, 32)
-      disc(grey, 0, -17, 90, radius + 1.2, 4, 32)
-      break
-    }
-    case 'spectre':
-      cover(slateGrey, [[-100,37,1,44,8], [-58,44,-35,48,10], [22,49,-46,52,8],
-        [61,51,-39,34,9], [76,48,-36,31,6]])
-      cover(black, [[73,47,-33,31,6], [82,46,-29,29,7]])
-      for (const s of sides) {
-        disc(ink, s * 24, 1, 84, 18, 12, 18)
-        disc(trim, s * 24, 1, 193, 14, 218, 18)
-        disc(black, s * 24, 1, 92, 16, 5, 18)
-      }
-      break
-    case 'judge':
-      cover(slateGrey, [[-196,44,4,50,13], [-124,60,-23,63,17], [-59,62,-41,64,18],
-        [4,59,-54,61,18], [51,55,-46,47,21], [102,51,-56,35,23], [162,46,-54,32,23]])
-      cover(carbon, [[90,48,-45,36,23], [123,51,-62,39,27], [312,50,-61,38,27]])
-      stripe(-16, 63, 0.07, 39, 0xb4b1ab)
-      cover(shadow, [[93,41,-25,30,20], [102,50,-24,37,21], [112,48,-25,36,21]])
-      box(trim, 0, 37, 105, 39, 2, 3)
-      for (const s of sides) {
-        panel(black, s * 59, 7, [[-128, 2], [-66, 9], [-55, -28], [-74, -66], [-133, -38]], 3)
-        box(shadow, s * 77, -30, -112, 37, 29, 65, 5, -0.44)
-      }
-      break
-    case 'vandal':
-      cover(grey, [[-219,33,5,44,15], [-127,49,-5,53,16], [-55,53,-24,59,23],
-        [19,57,-28,57,23], [56,56,-35,53,23], [109,54,-47,27,20], [148,49,-56,12,17]])
-      cover(shadow, [[-47,15,52,60,3], [-23,21,48,63,6], [15,21,43,60,6], [24,12,44,55,4]])
-      cover(trim, [[-39,10,57,61,2], [-14,16,57,64,3], [6,14,55,62,3], [18,8,53,58,2]])
-      for (const s of sides) {
-        box(black, 38 * s, 55, -63, 8, 3, 23, 1, 0, 0, -0.39 * s)
-        box(slateGrey, 38 * s, 56, -67, 8, 3, 12, 1, 0, 0, -0.39 * s)
-      }
-      cover(black, [[64,12,31,51,5], [76,16,22,46,5], [104,14,16,33,5]])
-      for (let i = 0; i < 4; i++) box(trim, 0, 47 - i * 3, 74 + i * 6, 22, 2, 3, 0, 0.47)
-      cover(carbon, [[126,42,-48,13,14], [161,48,-55,16,17], [188,47,-67,12,17],
-        [213,45,-71,4,16], [290,45,-73,2,13]])
-      stripe(164, 17, 0.08, 52, grey)
-      break
-    case 'warden':
-      cover(carbon, [[-120,32,7,48,8], [-54,48,-9,55,11], [16,55,-21,46,10],
-        [73,56,-23,42,10], [123,47,-28,32,14], [237,37,-51,1,18]])
-      for (const s of sides) box(ink, s * 35, 20, 109, 8, 14, 67, 1, 0.30)
-      break
-    case 'outlaw':
-      cover(grey, [[-154,34,24,42,8], [-73,46,-26,51,12], [31,49,-46,50,15],
-        [85,48,-52,36,15], [149,45,-61,23,15], [239,37,-71,-2,15]])
-      cover(black, [[10,14,36,49,5], [44,23,33,51,8], [103,23,12,38,11], [132,16,11,30,10]])
-      box(slateGrey, 0, 44, 82, 30, 10, 47, 4, 0.22)
-      stripe(87, 49, 0.23, 24)
-      stripe(115, 35, 0.25, 9, 0xb66441)
-      break
-    case 'operator':
-      cover(grey, [[-215,42,8,52,9], [-149,56,-45,65,17], [39,58,-43,67,13],
-        [100,51,-32,39,13], [191,49,-43,33,13]])
-      cover(coalGrey, [[-136,22,45,68,7], [-63,32,28,83,13], [9,34,22,82,14],
-        [39,29,24,76,12], [78,27,24,56,9]])
-      cover(shadow, [[4,21,48,77,6], [31,26,38,95,8], [58,23,39,93,5], [74,21,32,59,6]])
-      panel(coalGrey, 0, 37, [[54, 91], [59, 91], [78, 56], [74, 49], [53, 60]], 2)
-      disc(black, 0, 77, 67, 9, 8)
-      disc(carbon, 0, 77, 72, 6, 4)
-      for (const s of sides) box(amber, s * 4, 59, 77, 9, 2, 3, 0, 0, 0, s * 0.67)
-      for (const s of sides) {
-        box(black, s * 32, 58, 7, 12, 31, 67, 4)
-        box(trim, s * 32, 73, 9, 7, 6, 53, 2)
-        box(carbon, s * 41, 29, 114, 22, 37, 57, 4, 0.31)
-      }
-      stripe(117, 39, 0.07, 14, amber)
-      break
-    case 'ares':
-      cover(slateGrey, [[-189,48,18,57,12], [-124,66,-45,66,21], [21,70,-58,66,23],
-        [75,63,-63,51,26], [115,59,-70,35,28], [138,57,-71,32,27]])
-      cover(carbon, [[117,55,-57,31,25], [141,57,-72,30,24], [241,49,-74,18,25]])
-      break
-    case 'odin':
-      // A side grip under the palm, with a lighter collar at the root.
-      disc(black, -135, -15, -438, 29, 208, 20, true)
-      disc(trim, -72, -15, -438, 34, 26, 20, true)
-      disc(ink, -225, -15, -438, 33, 18, 20, true)
-      box(shadow, -53, -17, -438, 46, 69, 92, 11)
-      cover(slateGrey, [[-277,54,-11,57,12], [-161,70,-41,65,15], [-118,81,-64,74,19],
-        [-25,80,-68,76,22], [10,68,-67,54,15], [129,63,-77,49,16], [247,54,-76,34,13]])
-      cover(carbon, [[-5,47,24,47,9], [21,61,21,55,13], [137,59,19,50,12], [198,44,14,43,7]])
-      for (const s of sides) box(ink, s * 41, 54, 51, 4, 4, 65, 1, 0.043)
-      box(shadow, 0, 70, -13, 79, 16, 26, 4, 0.46)
-      box(ink, 0, 73, -5, 69, 8, 19, 2, 0.46)
-      box(amber, 0, 77, -4, 48, 2, 3, 0, 0.46)
-      // A segmented accent strip around the exterior of the large case.
-      for (let i = 0; i < 4; i++) {
-        const z = -245 + i * 40
-        box(black, -94, -26, z, 61, 43, 39, 5)
-        disc(0x956b32, -121, -23, z, 19, 21, 16, true)
-        disc(0xc2a268, -133, -23, z, 16, 4, 16, true)
-        disc(grey, -136, -23, z, 9, 3, 12, true)
-      }
-      break
-  }
-  if (id === 'vandal' || id === 'stinger' || id === 'ares') {
-    const z = id === 'ares' ? -301 : -256
-    const x = id === 'ares' ? 104 : 71
-    disc(black, -x, 3, z, 11, x, 12, true)
-    box(carbon, -x * 1.38, 3, z, 0.47 * x, 25, 36, 5)
-  }
+const portraits = {
+  stinger: stingerBody, spectre: spectreBody, judge: judgeBody, bucky: buckyBody,
+  bulldog: bulldogBody, guardian: guardianBody, phantom: phantomBody, vandal: vandalBody,
+  marshal: marshalBody, operator: operatorBody, ares: aresBody, odin: odinBody,
 }
 
-const sculpts = { guardian: guardianBody, phantom: phantomBody, bulldog: bulldogBody,
-  bucky: buckyBody, marshal: marshalBody }
+// Origins of the six shared rear contours. Other profiles include the
+// entire return curve in their own mesh, with no overlapping generic cap.
+const tails = {
+  bucky: [134, 0], marshal: [104, 7], vandal: [124, 5],
+  warden: [138, 18], outlaw: [108, 27], operator: [113, 31],
+}
 
-export function longShell(id, [length, w, front, tailKind, tip], g) {
-  const [start, span, drop, cut, height, style] = profiles[id]
-  const h = w >= 54 ? 57 : 46
-  if (sculpts[id]) sculpts[id](g)
-  else {
-    shoulder(g, w, h, start, span, drop, cut)
-    cheek(g, id, w, h, start, style)
-    mantle(g, id)
-  }
-  if (style !== 'slide') {
-    jacket(g, id, w, front, height, style)
-    nose(g, id, length, front, tip)
-  }
-  tail(g, id, tailKind, w, start + span, h - drop)
+export function longShell(id, [length, width, front, tailKind], g) {
+  if (portraits[id]) portraits[id](g)
+  else catalogBody(id, length, width, front, g)
+  if (tails[id]) tail(g, id, tailKind, width, ...tails[id])
   const gripTop = id === 'bucky' ? -60 : -37
   g.panel(black, 0, 58, [[-54,gripTop],[46,gripTop-2],[91,-224],[66,-239],[-6,-229]], 6)
   g.box(ink, 0, -229, 42, 80, 19, 98, 4, 0.08)

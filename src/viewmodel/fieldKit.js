@@ -310,6 +310,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     world = new T.Vector3()
   const poseJewel = createJewelPose(grove, compact, buildPart)
   const supportPose = new Float64Array(7)
+  const odinPalm = new T.Quaternion().setFromEuler(new T.Euler(1.33, -1.51, -2.76, 'YXZ'))
   const cradle = new T.Quaternion(),
     handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
@@ -379,9 +380,10 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     }
     const turn = sin(PI * T.MathUtils.smoothstep(scan, 0.4, 0.61))
     hand.position.z -= 54 * examine - 31 * turn
-    hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.08 * turn)
     const lateral = m.weaponId === 'odin' ? wrap : 0
-    if (lateral) hand.rotation.y -= 1.51 * lateral
+    hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.08 * turn, lateral ? 'YXZ' : 'XYZ')
+    // Take the short arc into the vertical side contact and back.
+    if (lateral) hand.quaternion.slerp(odinPalm, lateral)
     else if (m.weaponId === 'shorty') hand.rotation.z -= 0.10 * wrap
     else if (slot === 1) hand.rotation.x -= 0.035 * wrap
     else hand.rotation.z -= 0.025 * wrap

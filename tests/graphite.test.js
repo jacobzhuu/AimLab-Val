@@ -85,14 +85,15 @@ test('base finishes share one opaque coating with unit normals and texture coord
 })
 
 test('idle silhouettes retain their own framing without entering the central target area', () => {
-  // Top and left can belong to different parts. The larger optics can
-  // extend above the horizon, and the lateral grip sits below the centre.
+  // Measure the visible prop without its gloves. Top and left need not
+  // belong to the same surface. Include the Judge arch, the round Ares
+  // side panel and the offset Odin grip when comparing to the footage.
   const framing = {
     classic: [606,325], shorty: [570,324], frenzy: [619,313], ghost: [582,319],
-    bandit: [596,315], sheriff: [584,301], stinger: [578,309], spectre: [557,298],
-    bucky: [533,282], judge: [571,307], bulldog: [556,312], guardian: [538,285],
-    phantom: [550,289], vandal: [561,298], warden: [533,256], marshal: [540,245],
-    outlaw: [540,262], operator: [543,226], ares: [539,286], odin: [495,291],
+    bandit: [596,315], sheriff: [584,301], stinger: [557,303], spectre: [557,298],
+    bucky: [533,282], judge: [570,264], bulldog: [556,312], guardian: [538,285],
+    phantom: [550,289], vandal: [561,291], warden: [533,256], marshal: [540,245],
+    outlaw: [540,262], operator: [543,226], ares: [444,267], odin: [429,297],
   }
   const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
   const point = new Vector3()
@@ -113,6 +114,35 @@ test('idle silhouettes retain their own framing without entering the central tar
     const [x, y] = framing[w.id]
     assert.ok(Math.abs(left - x) < 5 && Math.abs(top - y) < 5, w.id + ' ' + [left, top])
     assert.ok(nearest >= 50 ** 2, w.id + ' near reticle')
+  }
+})
+
+test('both shoulders of the upper silhouette follow the nine recorded portraits', () => {
+  // A bounding box misses changes to the slope of the top contour. Slide
+  // two lines down from above until each first touches the silhouette.
+  // These are their heights at x=480 in the 960 × 540 reference masks
+  // (alpha > 125). Neither line touches the gloves in these nine frames.
+  const heights = {
+    stinger: [243, 341], spectre: [241, 327], bucky: [218, 305],
+    judge: [164, 305], bulldog: [238, 345], guardian: [235, 313],
+    phantom: [224, 339], ares: [199, 285], odin: [235, 321],
+  }
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
+  const point = new Vector3()
+  for (const [id, [a, b]] of Object.entries(heights)) {
+    let rising = Infinity, falling = Infinity
+    pose(weapons.find(w => w.id === id)).traverseVisible(mesh => {
+      if (!mesh.isMesh) return
+      const p = mesh.geometry.attributes.position
+      for (let i = 0; i < p.count; i++) {
+        point.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).project(camera)
+        if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue
+        const y = 270 * (1 - point.y), offset = 0.35 * 480 * point.x
+        rising = Math.min(rising, y - offset)
+        falling = Math.min(falling, y + offset)
+      }
+    })
+    assert.ok(Math.abs(rising - a) < 10 && Math.abs(falling - b) < 10, id + ' ' + [rising, falling])
   }
 })
 
@@ -137,7 +167,7 @@ test('resting contacts follow the visible body and reset after handoff and inspe
 })
 
 test('the three optical centres meet the screen centre as the scope mask takes over', () => {
-  for (const [id, y, z] of [['marshal', 168, 18], ['outlaw', 153, 43], ['operator', 193, 65]]) {
+  for (const [id, y, z] of [['marshal', 168, 18], ['outlaw', 153, 43], ['operator', 193, -112]]) {
     const w = weapons.find(entry => entry.id === id)
     const model = pose(w, { ads: 1, sniper: true, optical: 0.99, shotAge: Infinity })
     const centre = new Vector3(0, y, z).applyMatrix4(model.matrixWorld)
