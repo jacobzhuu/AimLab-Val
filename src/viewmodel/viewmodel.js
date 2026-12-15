@@ -210,6 +210,7 @@ function makePulse(parent) {
   let life = 0
   flash.visible = false
   return {
+    hide() { flash.visible = false },
     setOrigin(z) {
       flash.position.z = z
     },
@@ -462,5 +463,9 @@ export function createViewmodel() {
     return shell?.rest || gallery()[slot - 1]
   }
   const isImported = (source) => source === custom || (poseKit.hasSide() && source === poseKit.getKit()[0])
-  return { group, update, fire: pulse.trigger, prepare: finish, setCustom, equipped, dropped, gallery, isImported }
+  function handsOnly() {
+    if (current) current.model.visible = false
+    pulse.hide()
+  }
+  return { group, update, handsOnly, fire: pulse.trigger, prepare: finish, setCustom, equipped, dropped, gallery, isImported }
 }

@@ -33,3 +33,15 @@ export function appendAudio(target) {
     }
   }
 }
+
+export function appendSurfaces(target) {
+  const root = 'src/assets/held/'
+  const poses = JSON.parse(readFileSync(root + 'poses.json', 'utf8'))
+  mkdirSync('dist/assets/held', { recursive: true })
+  for (const id of Object.keys(poses)) {
+    const file = id + '.webp'
+    copyFileSync(root + file, 'dist/assets/held/' + file)
+    appendFileSync(target, '<script type="application/octet-stream" id="held-' + id + '">' +
+      readFileSync(root + file, 'base64') + '</script>\n')
+  }
+}

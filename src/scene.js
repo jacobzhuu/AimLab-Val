@@ -9,6 +9,8 @@ import { disposeLocalModel } from './imports.js'
 import { clips } from './assets/first-person/frames.js'
 import { beginReplay, createPresentation } from './viewmodel/presentation.js'
 import { createRecordedLayer } from './viewmodel/recordedFrames.js'
+import { createLiveSurface } from './viewmodel/liveSurface.js'
+import { createShotEffects } from './viewmodel/shotEffects.js'
 import { createViewmodel } from './viewmodel/viewmodel.js'
 import { hallDepth, isWindows } from './input/windows.js'
 
@@ -146,9 +148,15 @@ export function createScene(canvas, lowLatency = false) {
     }
   }
   const present = createPresentation()
-  const recorded = createRecordedLayer(clips)
-  if (recorded) window.addEventListener('pagehide', (event) => {
-    if (!event.persisted) recorded.dispose()
+  const recorded = createRecordedLayer(clips, undefined, renderer)
+  const live = createLiveSurface(prop)
+  const effects = createShotEffects(renderer)
+  let lastAction
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return
+    recorded?.dispose()
+    live.dispose()
+    effects.dispose()
   })
   function isImported(id) {
     return (id === 'vandal' && customProp.prop) || (id === 'classic' && customProp.side)
@@ -158,7 +166,7 @@ export function createScene(canvas, lowLatency = false) {
   }
   function prepare(item, legacySkin) {
     if (item.slot !== 1 && item.slot !== 2) return
-    const ready = recorded?.prepare(item.id)
+    const ready = Promise.all([live.prepare(item.id), recorded?.prepare(item.id)])
     prop.prepare(item.slot, item.id, legacySkin)
     return ready
   }
@@ -188,24 +196,36 @@ export function createScene(canvas, lowLatency = false) {
     }
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
-    if (recorded) {
-      state.aspect = camera.aspect
-      state.recorded = recorded.draw(renderer, state)
+    state.aspect = camera.aspect
+    const action = recorded?.draw(renderer, state)
+    const surface = !action && live.update(dt, time, motion, state, camera.aspect)
+    if (action) lastAction = state.id
+    else if (lastAction) {
+      if (lastAction === state.id) recorded.prepare(state.id)
+      lastAction = undefined
     }
-    handed.visible = state.visible && !state.recorded
-    if (!state.recorded) {
+    state.recorded = !!(action || surface)
+    handed.visible = state.visible && !action
+    const exiting = state.phase === 'unequip'
+    if (!action) {
       handed.scale.x = motion.left ? -1 : 1
-      const exiting = state.phase === 'unequip'
+      if (!exiting && !surface) prop.update(dt, time, motion, handFovScale)
       const exit = exiting ? T.MathUtils.smoothstep(state.progress, 0, 1) : 0
-      if (!exiting) prop.update(dt, time, motion, handFovScale)
       const drop = Math.max(exit, lowered)
       handed.position.y = -0.79 * drop
       handed.rotation.x = -0.41 * drop
     }
-    // Wind ribbons share the hands scene, including while gliding with
-    // a recorded foreground. The hidden hand rig is never drawn twice.
-    if (!state.recorded || motion.glide || motion.tailwind || motion.liftTime >= 0 || motion.dashTime >= 0)
-      renderer.render(hands, handsCamera)
+    if (!action || motion.glide || motion.tailwind || motion.liftTime >= 0 || motion.dashTime >= 0)
+      renderer.render(hands, surface ? live.camera : handsCamera)
+    // Native models already own their light pulse. The foreground recording
+    // has separate effect anchors carried by the same rig as the hands.
+    const active = handed.visible && !exiting && !lowered && motion.shotAge < .6
+    let anchors
+    if (active) {
+      const offset = (1 - (motion.ads || 0)) * (motion.left ? -1 : 1) * .35 / camera.aspect
+      anchors = surface ? live.anchors() : { flash: null, spark: [.5 + offset, .72] }
+    }
+    effects.draw(renderer, motion, time, camera.aspect, anchors, active)
     // Submit both passes together without waiting for the GPU to finish.
     if (direct) context.flush()
     return state

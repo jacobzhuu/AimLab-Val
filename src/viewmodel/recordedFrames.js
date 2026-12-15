@@ -1,4 +1,8 @@
 import * as T from 'three'
+import { createFlowMesh } from './flow.js'
+import { gloveGrade } from './gloveGrade.js'
+
+const actionLead = { equip: 3, reload: 4 }
 
 async function decodeFrame(src, rect) {
   let image
@@ -41,7 +45,7 @@ export function frameIndex(clip, state) {
   return Math.max(0, lo - 1)
 }
 
-export function createFramePlayer(clips, decode = decodeFrame) {
+export function createFramePlayer(clips, decode = decodeFrame, { actionsOnly = false } = {}) {
   const cache = new Map()
   const stills = new Map()
   let last, active, cursor = -1, disposed = false
@@ -67,16 +71,25 @@ export function createFramePlayer(clips, decode = decodeFrame) {
       }
       if (cache.size >= 12) return
     }
-    entry = { id, clip, i, pending: true }
+    entry = { id, clip, phase, i, pending: true }
     pool.set(key, entry)
     entry.ready = decode(clip.frames[i], clip.rects?.[i]).then(image => {
-      if (disposed) image.close?.()
-      else entry.image = image
+      if (disposed || (actionsOnly && !active && i >= actionLead[phase])) {
+        pool.delete(key)
+        image.close?.()
+      } else entry.image = image
     }, () => { entry.failed = true }).finally(() => { entry.pending = false })
     return entry
   }
   function prepare(id, stillOnly = false) {
     if (!clips[id]?.idle) return
+    if (actionsOnly) {
+      const ready = []
+      for (const [phase, count] of Object.entries(actionLead)) {
+        for (let i = 0; i < count; i++) ready.push(get(id, phase, i)?.ready)
+      }
+      return Promise.all(ready)
+    }
     const still = get(id, 'idle', 0)
     if (stillOnly) return still?.ready
     for (let n = 0; n < 3; n++) get(id, 'equip', n)
@@ -85,7 +98,15 @@ export function createFramePlayer(clips, decode = decodeFrame) {
   }
   function sample(state) {
     const { id, phase } = state
-    if (disposed || !state.allowFrames || !clips[id]?.idle) {
+    if (disposed || !state.allowFrames || !clips[id]?.idle || (actionsOnly && phase === 'idle')) {
+      if (actionsOnly && active) {
+        for (const [key, item] of cache) {
+          if (item.pending || item.i < actionLead[item.phase]) continue
+          item.image?.close?.()
+          cache.delete(key)
+        }
+      }
+      cursor = -1
       active = last = null
       return null
     }
@@ -108,7 +129,7 @@ export function createFramePlayer(clips, decode = decodeFrame) {
         const prior = cache.get(id + '/' + phase + '/' + j)
         if (prior?.image) { last = prior; break }
       }
-      if (!last) {
+      if (!last && !actionsOnly) {
         const still = get(id, 'idle', 0)
         if (still?.image) last = still
       }
@@ -126,7 +147,7 @@ export function createFramePlayer(clips, decode = decodeFrame) {
     for (let j = 1; j <= (idle ? 3 : 6) && i+j < clip.frames.length; j++) get(id, phase, i+j)
     if (idle) {
       for (let j = 0; j < 4; j++) get(id, 'reload', j)
-    } else {
+    } else if (!actionsOnly) {
       get(id, 'idle', 0)
       if (clip.frames.length - i <= 6) {
         for (let j = 1; j <= 4; j++) get(id, 'idle', j)
@@ -154,46 +175,88 @@ export function frameTransform(width, height, [x, y, w, h], aspect = width / hei
   return [(2 * (x + left) + w) / view - 1, 1 - (2 * y + h) / height, w / view, h / height]
 }
 
-export function createRecordedLayer(clips) {
+function actionMaterial() {
+  return new T.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    uniforms: { uFrame: { value: null }, uPixel: { value: new T.Vector2() } },
+    vertexShader: `
+      varying vec2 vFrame;
+      void main() {
+        vFrame = vec2(uv.x, 1.0 - uv.y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    // Source bytes and the screen are both sRGB. Leave alpha and the
+    // silhouette alone while restoring fine contrast in the upscaled MOV.
+    fragmentShader: `
+      uniform sampler2D uFrame;
+      uniform vec2 uPixel;
+      varying vec2 vFrame;
+      ${gloveGrade}
+      void main() {
+        vec4 src = texture2D(uFrame, vFrame);
+        if (src.a == 0.0) discard;
+        vec2 dx = vec2(2.5 * uPixel.x, 0.0);
+        vec2 dy = vec2(0.0, 2.5 * uPixel.y);
+        vec4 soft = 0.25 * (texture2D(uFrame, vFrame + dx) + texture2D(uFrame, vFrame - dx)
+                          + texture2D(uFrame, vFrame + dy) + texture2D(uFrame, vFrame - dy));
+        float inside = smoothstep(0.94, 0.998, min(src.a, soft.a));
+        float detail = dot(src.rgb - soft.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float gain = inside * (1.0 - smoothstep(0.05, 0.18, abs(detail)));
+        vec3 color = gradeGloves(src.rgb, mix(src.rgb, soft.rgb, 0.65 * inside));
+        gl_FragColor = vec4(clamp(color + gain * clamp(detail, -0.05, 0.05), 0.0, 1.0), src.a);
+      }
+    `,
+  })
+}
+
+export function createRecordedLayer(clips, decode = decodeFrame, preloadRenderer) {
   if (!Object.keys(clips).length) return null
-  const player = createFramePlayer(clips)
+  const player = createFramePlayer(clips, decode, { actionsOnly: true })
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2)
   camera.position.z = 1
   let map
-  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({
-    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-  }))
+  const mesh = createFlowMesh()
+  const quad = new T.Mesh(mesh.geometry, actionMaterial())
+  const uniforms = quad.material.uniforms
   scene.add(quad)
-  // Low priority warmup keeps all first poses available for rapid buys.
-  let timer
-  const ids = Object.keys(clips)
-  async function warm() {
-    if (!ids.length) return
-    await player.prepare(ids.shift(), true)
-    timer = setTimeout(warm, 70)
+  // Force the first pipeline and texture allocation behind the loading
+  // screen. The regular first frame clears both buffers immediately after.
+  if (preloadRenderer) {
+    const pixel = new T.DataTexture(new Uint8Array(4), 1, 1)
+    pixel.needsUpdate = true
+    uniforms.uFrame.value = pixel
+    quad.scale.set(.001, .001, 1)
+    preloadRenderer.render(scene, camera)
+    uniforms.uFrame.value = null
+    pixel.dispose()
   }
-  timer = setTimeout(warm, 150)
   function draw(renderer, state) {
     const image = player.sample(state)
-    if (!image) return false
+    if (!image) {
+      map?.dispose()
+      map = uniforms.uFrame.value = null
+      return false
+    }
     const { clip, i } = player.displayed
     if (map?.image !== image) {
       // WebGL2 texture storage is immutable. Consecutive tight crops
       // can have different dimensions, so retire the old storage first.
       map?.dispose()
       map = new T.Texture(image)
-      if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) {
-        map.repeat.y = -1
-        map.offset.y = 1
-      }
-      map.colorSpace = T.SRGBColorSpace
+      map.flipY = false
       map.generateMipmaps = false
       map.minFilter = map.magFilter = T.LinearFilter
       map.needsUpdate = true
-      quad.material.map = map
+      uniforms.uFrame.value = map
+      uniforms.uPixel.value.set(1 / image.width, 1 / image.height)
     }
     const rect = clip.rects?.[i] ?? [0, 0, clip.width, clip.height]
+    if (!state.holdLast) {
+      const elapsed = state.phase === 'idle' ? state.idleTime : state.progress * (clip.end - clip.start)
+      mesh.update(clip, i, elapsed, rect)
+    }
     const [x, y, w, h] = frameTransform(clip.width, clip.height, rect, state.aspect)
     quad.position.set(x, y, 0)
     quad.scale.set(w, h, 1)
@@ -201,12 +264,10 @@ export function createRecordedLayer(clips) {
     return true
   }
   function dispose() {
-    ids.length = 0
-    clearTimeout(timer)
     player.dispose()
     map?.dispose()
     quad.material.dispose()
-    quad.geometry.dispose()
+    mesh.dispose()
   }
   return { prepare: player.prepare, draw, dispose }
 }

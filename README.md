@@ -19,7 +19,9 @@ npm run build
 
 ### 第一人称动作预览
 
-运行 `npm run review:motion` 生成离线预览和逐项素材清单。默认右手视角已接入 17 款录屏手持、17 段换弹、6 段切入和 29 条录音。单文件约 257 MiB，日常开发可用 `npm run dev` 按需读取素材。构建后运行 `npm run review:shop` 可用本地购买截图生成商店对照页。具体路径、核验结果和采样方法见[第一人称画面与素材核验](docs/first-person.md)。
+运行 `npm run review:live` 生成 `../media/第一人称动态预览.html`，用左右方向键切换，按 **S / W / F / E / R** 依次查看待机、移动、开火、切入和换弹，空格暂停。17 款默认右手外观跟随原项目的三维手部移动。17 段换弹、6 段切入按录屏时间播放，手型来自原片，手套已调色。29 条录音继续沿用。
+
+运行 `npm run review:motion` 生成原片逐帧检查页和逐项素材清单。游戏单文件约 263 MiB，日常开发可用 `npm run dev` 按需读取素材。构建后运行 `npm run review:shop` 可用本地购买截图生成商店对照页。具体路径、核验结果和采样方法见[第一人称画面与素材核验](docs/first-person.md)。
 
 ### Windows 双显卡电脑
 
