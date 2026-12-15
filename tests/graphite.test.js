@@ -82,12 +82,21 @@ test('base finishes share one opaque coating with unit normals and texture coord
   assert.ok(coat.map.isDataTexture && coat.map.generateMipmaps)
 })
 
-test('the idle projection stays in the right-hand framing window for both sizes', () => {
+test('idle silhouettes retain their own framing without entering the central target area', () => {
+  // Top and left can belong to different parts. The larger optics can
+  // extend above the horizon, and the lateral grip sits below the centre.
+  const framing = {
+    classic: [606,325], shorty: [570,324], frenzy: [619,313], ghost: [582,319],
+    bandit: [596,315], sheriff: [584,301], stinger: [578,309], spectre: [557,298],
+    bucky: [533,282], judge: [571,307], bulldog: [556,312], guardian: [538,285],
+    phantom: [550,289], vandal: [561,298], warden: [533,256], marshal: [540,245],
+    outlaw: [540,262], operator: [543,226], ares: [539,286], odin: [495,291],
+  }
   const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
   const point = new Vector3()
   for (const w of weapons) {
     // Use the same field of view as the hand camera and measure on a 960 × 540 frame.
-    let left = Infinity, top = Infinity
+    let left = Infinity, top = Infinity, nearest = Infinity
     pose(w).traverseVisible((mesh) => {
       if (!mesh.isMesh) return
       const p = mesh.geometry.attributes.position
@@ -96,10 +105,41 @@ test('the idle projection stays in the right-hand framing window for both sizes'
         if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue
         left = Math.min(left, 480 * (1 + point.x))
         top = Math.min(top, 270 * (1 - point.y))
+        nearest = Math.min(nearest, (480 * point.x) ** 2 + (270 * point.y) ** 2)
       }
     })
-    const [x0, x1, y0, y1] = w.slot === 1 ? [550, 615, 270, 325] : [570, 620, 300, 335]
-    assert.ok(left >= x0 && left <= x1 && top >= y0 && top <= y1, w.id + ' ' + [left, top])
+    const [x, y] = framing[w.id]
+    assert.ok(Math.abs(left - x) < 5 && Math.abs(top - y) < 5, w.id + ' ' + [left, top])
+    assert.ok(nearest >= 50 ** 2, w.id + ' near reticle')
+  }
+})
+
+test('resting contacts follow the visible body and reset after handoff and inspection', () => {
+  const wrist = prop.group.getObjectByName('support wrist')
+  const contacts = new Set()
+  for (const w of weapons) {
+    pose(w)
+    const rest = wrist.matrix.clone()
+    contacts.add(rest.elements.join(','))
+    if (w.id === 'shorty') assert.ok(wrist.position.z < -150)
+    else if (w.slot === 2) assert.ok(wrist.position.z > 0, w.id)
+    if (w.id === 'odin') assert.ok(wrist.rotation.y < -1.3 && wrist.position.x < -200)
+    for (const motion of [{ reload: 0.48 }, { inspect: 0.31 }, { swap: 1 }]) {
+      pose(w, motion)
+      assert.ok(!wrist.matrix.equals(rest), w.id)
+      pose(w)
+      assert.ok(wrist.matrix.equals(rest), w.id)
+    }
+  }
+  assert.equal(contacts.size, weapons.length)
+})
+
+test('the three optical centres meet the screen centre as the scope mask takes over', () => {
+  for (const [id, y, z] of [['marshal', 168, 18], ['outlaw', 153, 43], ['operator', 193, 65]]) {
+    const w = weapons.find(entry => entry.id === id)
+    const model = pose(w, { ads: 1, sniper: true, optical: 0.99, shotAge: Infinity })
+    const centre = new Vector3(0, y, z).applyMatrix4(model.matrixWorld)
+    assert.ok(Math.hypot(centre.x, centre.y) < 1e-6 && centre.z < 0, id)
   }
 })
 

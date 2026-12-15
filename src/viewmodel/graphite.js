@@ -1,6 +1,7 @@
 import { Group, MathUtils, Quaternion, Vector3 } from 'three'
 import { compactShell, compactLengths, compactDecks } from './compactShells.js'
 import { longShell } from './longShells.js'
+import { portrait } from './handheld.js'
 import { crest } from './crests.js'
 import { graphiteFinish } from './graphiteFinish.js'
 
@@ -189,7 +190,7 @@ export function createGraphite(buildPart) {
     // A floor copy shares all buffers, but should never inherit the
     // moving pieces of a handoff interrupted by a drop.
     const rest = model.clone()
-    return { model, rest, height, animate, length: shape[0], weight: motionWeight(id) }
+    return { model, rest, height, animate, idle: portrait(id), length: shape[0], weight: motionWeight(id) }
   }
   return function get(id, slot) {
     if (!Object.hasOwn(shapes, id)) return null

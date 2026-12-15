@@ -62,3 +62,36 @@ export function shell(piece, color, stations, x = 0) {
   geo.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   piece(geo, color, x)
 }
+
+// Open bead with a chamfer on both faces. Keep a real opening when the
+// prop rolls across the light, including on the broadside inspection pass.
+export function loop(piece, color, y, z, outer, inner, depth, segments = 20) {
+  const points = [], normals = []
+  const rim = Math.min((outer - inner) * 0.28, depth * 0.25)
+  const d = depth / 2
+  const profile = [
+    [inner, -d + rim], [inner + rim, -d], [outer - rim, -d], [outer, -d + rim],
+    [outer, d - rim], [outer - rim, d], [inner + rim, d], [inner, d - rim],
+  ]
+  for (let j = 0; j < profile.length; j++) {
+    const [r, a] = profile[j], [s, b] = profile[(j + 1) % profile.length]
+    const length = Math.hypot(s - r, b - a)
+    function vertex(i, radius, height) {
+      const x = Math.cos(i * Math.PI * 2 / segments), v = Math.sin(i * Math.PI * 2 / segments)
+      points.push(radius * x, radius * v, height)
+      normals.push(x * (b - a) / length, v * (b - a) / length, (r - s) / length)
+    }
+    for (let i = 0; i < segments; i++) {
+      vertex(i, r, a)
+      vertex(i + 1, r, a)
+      vertex(i + 1, s, b)
+      vertex(i, r, a)
+      vertex(i + 1, s, b)
+      vertex(i, s, b)
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  piece(geometry, color, 0, y, z)
+}

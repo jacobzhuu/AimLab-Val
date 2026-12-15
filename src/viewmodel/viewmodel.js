@@ -3,6 +3,7 @@ import { stepLength } from '../gameplay/controller.js'
 import { skyHands, castDrop } from './skyKit.js'
 import { createGrove } from './grove.js'
 import { applyEquip, applyDisplay } from './equipMotion.js'
+import { lensHeight } from './crests.js'
 import { createGraphite } from './graphite.js'
 import { shotClip, applyShot } from './shotMotion.js'
 import { createFieldKit } from './fieldKit.js'
@@ -28,7 +29,7 @@ export function buildPart(parent, material, build) {
       norm = geo.attributes.normal
     const dye = (material.userData.handScale || material.userData.graphite) && geo.attributes.color
     const accent = material.userData.graphite && tint.r > 1.8 * tint.g
-    const neutral = accent || tint.g > 1.8 * tint.r ? 0 : 0.68
+    const neutral = accent || tint.g > 1.8 * tint.r ? 0 : 0.84
     const level = tint.g * 0.75 + tint.r * 0.25
     for (let i = 0; i < pos.count; i++) {
       // A soft occlusion gradient under the side panels and inside the grip.
@@ -46,10 +47,10 @@ export function buildPart(parent, material, build) {
         // A slightly warm neutral coat on the broad faces. Break the edge
         // highlight at intervals to avoid drawing continuous white outlines.
         const nx = Math.abs(norm.getX(i)), ny = norm.getY(i), z = pos.getZ(i)
-        const glint = ny > 0.14 && ny < 0.97 ? nx * (0.012 + 0.007 * sin(0.064 * z)) : 0
-        const shade = accent ? 1.53 : ao * (0.97 + 0.09 * sin(0.013 * z + pos.getY(i) * 0.021))
+        const glint = ny > 0.14 && ny < 0.97 ? nx * (0.026 + 0.015 * sin(0.064 * z)) : 0
+        const shade = accent ? 1.98 : ao * (1.30 + 0.16 * sin(0.013 * z + pos.getY(i) * 0.021))
         colors.push(
-          (tint.r * (1 - neutral) + level * neutral) * shade * 1.1 + glint,
+          (tint.r * (1 - neutral) + level * neutral) * shade * 1.12 + glint,
           tint.g * shade + glint,
           (tint.b * (1 - neutral) + level * neutral) * shade + glint,
         )
@@ -346,15 +347,26 @@ export function createViewmodel() {
     // Preserve the original centered view while giving each tool a distinct
     // idle balance. A swap travels below the frame before changing silhouette.
     const isGrove = carrier.visible && grove.visible
+    // Interpolate the rest pose only. Leave the handoff, broadside and
+    // centred zoom in their shared coordinate system, including during swap.
+    const pose = current?.idle
+    const rest = pose ? (1 - display) * (1 - reach) * (1 - swap) : 0
+    const { lerp } = THREE.MathUtils
+    const x = relay ? 0.323 : compact ? 0.343 : isGrove ? 0.369 : 0.374
+    const y = relay ? -0.158 : compact ? -0.19 : isGrove ? -0.222 : -0.236
+    const z = relay ? -0.802 : compact ? -0.841 : isGrove ? -0.764 : -0.68
+    const pitch = relay ? -0.3 : compact ? 0.019 : 0.094
+    const yaw = compact ? -0.048 : isGrove ? 0.023 : 0.038
+    const cant = relay ? 0.34 : compact ? 0.017 : -0.042
     group.position.set(
-      (relay ? 0.323 : compact ? 0.343 : isGrove ? 0.369 : 0.374) * offAxis +
+      lerp(x, pose?.x ?? x, rest) * offAxis +
         bob * sin(phase) * 0.006 -
         0.032 * sprint -
         0.29 * examine -
         (0.004 * swayX + 0.007 * strafe) * side +
         0.065 * ability +
         0.067 * swap,
-      (relay ? -0.158 : compact ? -0.19 : isGrove ? -0.222 : -0.236) * idle -
+      lerp(y, pose?.y ?? y, rest) * idle -
         (ads ? scopedDrop(handFovScale, motion.weaponId) * ads : 0) +
         idle * (cos(elapsed * 2) * 0.0013 - 0.012 * airborne) -
         bob * cos(2 * phase) * 0.004 -
@@ -366,7 +378,7 @@ export function createViewmodel() {
         0.56 * swap -
         0.108 * ability +
         swayY * sway * 0.0045,
-      (relay ? -0.802 : compact ? -0.841 : isGrove ? -0.764 : -0.68) * idle -
+      lerp(z, pose?.z ?? z, rest) * idle -
         scopeDepth * ads +
         0.031 * kick -
         0.105 * examine +
@@ -374,7 +386,7 @@ export function createViewmodel() {
         0.05 * swap,
     )
     group.rotation.set(
-      (relay ? -0.3 : compact ? 0.019 : 0.094) * idle +
+      lerp(pitch, pose?.pitch ?? pitch, rest) * idle +
         (compact ? 0.049 : 0.029) * kick -
         0.012 * dip -
         0.09 * sprint +
@@ -384,13 +396,13 @@ export function createViewmodel() {
         0.19 * swap -
         0.08 * ability +
         0.009 * swayY * sway,
-      (compact ? -0.048 : isGrove ? 0.023 : 0.038) * offAxis +
+      lerp(yaw, pose?.yaw ?? yaw, rest) * offAxis +
         0.125 * sprint +
         0.22 * examine +
         0.06 * roll +
         0.19 * swap +
         (0.011 * swayX - 0.004 * strafe) * side,
-      (relay ? 0.34 : compact ? 0.017 : -0.042) * offAxis +
+      lerp(cant, pose?.roll ?? cant, rest) * offAxis +
         0.009 * kick -
         0.165 * sprint +
         bob * 0.009 * cos(phase) -
@@ -401,26 +413,6 @@ export function createViewmodel() {
         (0.014 * swayX + 0.018 * strafe) * side,
       'YXZ',
     )
-    // Fit the authored base models to the two contact points seen in the
-    // range recordings. Fade this small framing correction before inspection
-    // and full zoom so neither the display sweep nor HUD alignment changes.
-    if (current) {
-      const blend = offAxis * (1 - display)
-      if (compact) {
-        group.position.x -= 0.008 * blend
-        group.position.z += 0.027 * blend
-        group.rotation.y += 0.022 * blend
-        group.rotation.x -= 0.01 * blend
-      } else {
-        const balance = clamp((current.length - 961) / 340, -1, 1)
-        group.position.x -= 0.047 * blend
-        group.position.y -= (0.01 + 0.008 * balance) * blend
-        group.position.z += (0.153 - 0.016 * balance) * blend
-        group.rotation.x += (0.052 - balance * 0.024) * blend
-        group.rotation.y -= (0.049 + balance * 0.022) * blend
-        group.rotation.z += 0.033 * blend
-      }
-    }
     if (!blades && !relay) {
       applyEquip(group, motion, false, equipPose)
       applyDisplay(group, motion, equipPose)
@@ -435,7 +427,7 @@ export function createViewmodel() {
     if (motion.sniper && current && ads > 0 && motion.optical < 1) {
       // Bring the dark glass to centre just before the lens replaces it.
       const lift = smoothstep(ads, 0.16, 0.94)
-      const height = motion.weaponId === 'marshal' ? 0.112 : motion.weaponId === 'outlaw' ? 0.118 : 0.136
+      const height = lensHeight(motion.weaponId) ?? 0.136
       group.position.y += (scopedDrop(handFovScale, motion.weaponId) - height) * lift
       group.position.z += 0.218 * lift
     }

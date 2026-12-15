@@ -18,18 +18,18 @@ const style = {
 const tracks = {
   marshal: [
     [0,      0.004,  0.001,  0.019, -0.018,  0.005, -0.01],
-    [0.038,  0.022,  0.017,  0.174, -0.050,  0.045, -0.036],
-    [0.078,  0.014,  0.01,   0.132, -0.015,  0.021, -0.051],
-    [0.16,   0.003,  0.030,  0.070,  0.074, -0.007, -0.040],
+    [0.038,  0.025, -0.012,  0.174, -0.050,  0.045, -0.036],
+    [0.078,  0.016, -0.009,  0.132, -0.015,  0.021, -0.051],
+    [0.16,   0.003,  0.022,  0.070,  0.074, -0.007, -0.040],
     [0.27,  -0.027,  0.009,  0.027,  0.029, -0.020,  0.019],
     [0.385, -0.078, -0.023, -0.005,  0.043, -0.080,  0.091],
     [0.52,  -0.038,  0.002, -0.007, -0.010, -0.015, -0.028],
     [0.64, 0, 0, 0, 0, 0, 0],
   ],
   outlaw: [
-    [0,     -0.003, -0.002,  0.085, -0.044,  0.014, -0.030],
-    [0.039, -0.002,  0.008,  0.134, -0.055,  0.021, -0.038],
-    [0.09,   0.005,  0.005,  0.109,  0.035,  0.055,  0.050],
+    [0,     -0.003, -0.011,  0.085, -0.044,  0.014, -0.030],
+    [0.039, -0.003, -0.008,  0.134, -0.055,  0.021, -0.038],
+    [0.09,   0.005, -0.006,  0.109,  0.035,  0.055,  0.050],
     [0.176,  0.003,  0.007,  0.031,  0.043,  0.027,  0.022],
     [0.245, -0.016, -0.018, -0.020, -0.029, -0.033, -0.024],
     [0.358, 0, 0, 0, 0, 0, 0],
@@ -38,8 +38,8 @@ const tracks = {
     [0,      0.002, -0.002,  0.028, -0.036,  0.007, -0.016],
     [0.071,  0.007, -0.008,  0.122, -0.091,  0.002, -0.056],
     [0.107,  0.008,  0.009,  0.138, -0.044, -0.049, -0.073],
-    [0.183, -0.014,  0.109,  0.171,  0.213, -0.215, -0.129],
-    [0.344, -0.016,  0.102,  0.161,  0.188, -0.195, -0.150],
+    [0.183,  0.001,  0.112,  0.171,  0.213, -0.215, -0.129],
+    [0.344, -0.006,  0.104,  0.161,  0.188, -0.195, -0.150],
     [0.507, -0.021,  0.076,  0.127,  0.133, -0.104, -0.138],
     [0.59,  -0.023,  0.047,  0.092,  0.094, -0.051, -0.115],
     [0.80,  -0.005, -0.015,  0.060, -0.074,  0.063, -0.155],
@@ -79,8 +79,8 @@ function sustainedPose({ position, rotation }, motion, clip, ads, offAxis) {
   const early = 1 - build
   const near = early * (0.015 + 0.007 * pulse) + build * (ares ? 0.098 - 0.016 * hold : 0.066)
   position.z += travel * (near + build * (0.013 * pulse - 0.006 * shake))
-  position.x += travel * ((ares ? 0.008 + 0.009 * hold : 0.0025 * build) + 0.009 * drift)
-  position.y += travel * ((ares ? -0.003 + 0.014 * hold : -0.005 - 0.006 * build + 0.023 * hold) - 0.003 * shake)
+  position.x += travel * ((ares ? 0.004 + 0.009 * hold : -0.0045 * build) + 0.009 * drift)
+  position.y += travel * ((ares ? -0.007 + 0.014 * hold : -0.005 - 0.007 * build + 0.023 * hold) - 0.003 * shake)
   rotation.x += travel * ((ares ? 0.008 + 0.011 * hold : 0.018 + 0.002 * hold) * build - 0.005 * shake)
   rotation.y += travel * ((ares ? 0.013 + 0.018 * build - 0.004 * hold : -0.022 * hold) - 0.042 * drift)
   rotation.z += travel * (-0.04 * build + 0.017 * hold - 0.045 * drift + 0.009 * shake)
@@ -144,8 +144,8 @@ function sheriffPose({ position, rotation }, t, drift) {
   const flip = smoothstep(t, 0.041, 0.069) * (1 - smoothstep(t, 0.093, 0.277))
   const settle = smoothstep(t, 0.225, 0.296) * (1 - smoothstep(t, 0.296, 0.37))
   const depth = 1 - smoothstep(t, 0.103, 0.28)
-  position.x += -0.026 * depth + 0.009 * flip + 0.009 * drift * depth
-  position.y += 0.027 * pull + 0.073 * flip - 0.004 * settle
+  position.x += -0.026 * depth - 0.009 * flip + 0.009 * drift * depth
+  position.y += 0.042 * pull + 0.065 * flip - 0.004 * settle
   position.z += 0.152 * depth - 0.051 * pull - 0.008 * settle
   rotation.x += -0.108 * pull + 0.587 * flip - 0.019 * settle
   rotation.y += 0.023 * pull + 0.008 * flip - 0.014 * drift * depth
@@ -158,8 +158,8 @@ function banditPose({ position, rotation }, t, drift) {
   const snap = 1 - smoothstep(t, 0.026, 0.083)
   const lift = smoothstep(t, 0, 0.04) * (1 - smoothstep(t, 0.04, 0.087))
   const returnStroke = smoothstep(t, 0.06, 0.103) * (1 - smoothstep(t, 0.103, 0.2))
-  position.x += (0.019 + 0.006 * drift) * snap - 0.005 * returnStroke
-  position.y -= 0.029 * snap - 0.005 * returnStroke
+  position.x += (0.008 + 0.006 * drift) * snap - 0.005 * returnStroke
+  position.y -= 0.017 * snap - 0.005 * returnStroke
   position.z += 0.159 * snap - 0.022 * returnStroke
   rotation.x += 0.19 * snap + 0.047 * lift + 0.01 * returnStroke
   rotation.y += 0.036 * snap - 0.018 * drift * lift

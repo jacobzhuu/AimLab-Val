@@ -12,7 +12,7 @@ function brushedCoating() {
       const i = (y * n + x) * 4
       const a = 2 * Math.PI * x / n, b = 2 * Math.PI * y / n
       const mottling = 3 * Math.sin(4 * a + Math.sin(5 * b)) + 4 * Math.sin(2 * b - a) + 2 * Math.cos(5 * a + 27 * b)
-      const v = 214 + line + mottling + 26 * (random() - 0.5)
+      const v = 214 + line + mottling + 37 * (random() - 0.5)
       pixels.fill(v, i, i + 3)
       pixels[i + 3] = 255
     }
@@ -39,7 +39,7 @@ function brushedCoating() {
 
 export function graphiteFinish() {
   const mat = new MeshPhongMaterial({
-    vertexColors: true, map: brushedCoating(), specular: 0x343538, shininess: 28,
+    vertexColors: true, map: brushedCoating(), specular: 0x464342, shininess: 36,
   })
   mat.name = 'Graphite / graphite and nickel'
   mat.userData.graphite = true
@@ -53,8 +53,11 @@ export function graphiteFinish() {
       float grazing = 1.0 - clamp(dot(eyeDir, normal), 0.0, 1.0);
       float skylight = smoothstep(0.07, 0.78, reflected.y - 0.22 * reflected.x);
       float stripe = 1.0 - smoothstep(0.0, 0.18, abs(reflected.y + reflected.x * 0.37 - 0.61));
-      float finish = smoothstep(0.002, 0.063, diffuseColor.g);
-      float intensity = (0.005 + 0.026 * grazing * grazing) * (0.19 + 0.81 * finish);
+      float finish = smoothstep(0.004, 0.067, diffuseColor.g);
+      float intensity = (0.009 + 0.074 * grazing * grazing) * (0.17 + 0.83 * finish);
+      float plane = smoothstep(-0.25, 0.97, normal.y);
+      float window = 1.0 - smoothstep(0.0, 0.55, abs(reflected.x + 0.32 * reflected.z + 0.5));
+      outgoingLight += vec3(1.0, 0.96, 0.89) * finish * (0.008 + plane * (0.028 + 0.16 * window));
       outgoingLight += vec3(0.93, 0.97, 1.0) * intensity * (skylight + stripe * 0.7);
     `)
   }

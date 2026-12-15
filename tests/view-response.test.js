@@ -87,8 +87,10 @@ test('the five primary rigs hit distinct projected landmarks in their first move
   const prop = createRig()
   const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
   for (const [weaponId, y, z, age, dx, dy] of [
-    ['marshal', 112, 18, 0.038, 378, 79],
-    ['outlaw', 118, 43, 0.039, 247, 69],
+    // Centre of the raised rear glass, in model space. The recorded screen
+    // displacements at 1920 x 1080 are independent of the authored height.
+    ['marshal', 168, 18, 0.038, 378, 79],
+    ['outlaw', 153, 43, 0.039, 247, 69],
     ['operator', 0, -1302, 0.183, 180, -219],
     ['ares', 112, -76, 0.1, 126, 45],
     ['odin', 126, 24, 0.1, 116, 65],

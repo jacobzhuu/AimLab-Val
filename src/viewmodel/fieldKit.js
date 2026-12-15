@@ -253,7 +253,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
       wrist,
       sleeve,
       palm,
-      pose(spread, time, indexTap, wristAngle, roll, tucked = 0) {
+      pose(spread, time, indexTap, wristAngle, roll, tucked = 0, lateral = 0) {
         thumb.rotation.x = 0.23 * spread + 0.02 * sin(time * 3) - 0.12 * indexTap + 0.046 * roll
         thumb.rotation.z = -0.47 * spread + 0.085 * spread * (1 - spread)
         thumb.rotation.y = 0.07 * spread + 0.027 * wristAngle
@@ -277,7 +277,8 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
         }
         // A separate elbow target stops the sleeve following the palm's roll.
         direction
-          .set(side * (0.73 - 0.19 * wristAngle - 0.61 * tucked), -0.66 - 0.22 * wristAngle, 0.87)
+          .set(side * (0.73 - 0.19 * wristAngle - 0.61 * tucked + 0.31 * lateral),
+            -0.66 - 0.22 * wristAngle + 0.46 * lateral, 0.87)
           .normalize()
         rotation.copy(parent.quaternion).multiply(wrist.quaternion).invert()
         sleeve.quaternion.setFromUnitVectors(forward, direction).premultiply(rotation)
@@ -364,9 +365,25 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     const free =
       slot === 2 ? T.MathUtils.smoothstep(scan, 0, 0.12) * (1 - T.MathUtils.smoothstep(scan, 0.865, 1)) : 0
     hand.position.set(slot === 2 ? -87 : -108, slot === 2 ? -204 : -147, slot === 2 ? 100 : -342)
+    // Blend out the wrap before the hand leaves the body. During the
+    // transfer the shared animation must still meet the moving insert.
+    const pose = graphite?.idle
+    const wrap = pose ? (1 - examine) * (1 - reach) * (1 - swap) * (1 - ability) : 0
+    if (wrap) {
+      const { lerp } = T.MathUtils
+      hand.position.x = lerp(hand.position.x, pose.handX, wrap)
+      hand.position.y = lerp(hand.position.y, pose.handY, wrap)
+      hand.position.z = lerp(hand.position.z, pose.handZ, wrap)
+      if (slot === 1) hand.scale.setScalar(1 + wrap * 0.06)
+    }
     const turn = sin(PI * T.MathUtils.smoothstep(scan, 0.4, 0.61))
     hand.position.z -= 54 * examine - 31 * turn
     hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.08 * turn)
+    const lateral = m.weaponId === 'odin' ? wrap : 0
+    if (lateral) hand.rotation.y -= 1.51 * lateral
+    else if (m.weaponId === 'shorty') hand.rotation.z -= 0.10 * wrap
+    else if (slot === 1) hand.rotation.x -= 0.035 * wrap
+    else hand.rotation.z -= 0.025 * wrap
     const extension = applyEquip(hand, m, true, supportPose)
     const opening = poseJewel(hand, m)
     graphite?.animate(m, hand, recoil)
@@ -405,13 +422,15 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
         ? T.MathUtils.smoothstep(age, 0.08, 0.31) *
           (1 - T.MathUtils.smoothstep(age, 0.63, 0.89))
         : 0
+    const tuck = pose?.tuck ?? (slot === 1 ? 1 : 0.7)
     support.pose(
       spread,
       time,
       seat + 0.12 * recoil,
       examine + 0.38 * ability,
       0.18 * reach + 0.15 * roll,
-      (slot === 1 ? 1 - 0.84 * lift : 0.7) * (1 - ability) * (1 - ads) * (1 - examine) * (1 - reach),
+      tuck * (1 - 0.84 * lift) * (1 - ability) * (1 - ads) * (1 - examine) * (1 - reach),
+      lateral,
     )
   }
   update.setCustom = (role, model) => {

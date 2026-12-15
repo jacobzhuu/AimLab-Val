@@ -2,6 +2,7 @@ import { shell } from './shell.js'
 
 const ink = 0x10131a, black = 0x1c2028, shadow = 0x242931, carbon = 0x303642
 const grey = 0x404754, trim = 0x59606b, amber = 0xdf9849
+const slateGrey = 0x393f48, coalGrey = 0x282d35
 const sides = [-1, 1]
 
 // The short diagonal planes matter most at the near end. Vary their position,
@@ -9,12 +10,12 @@ const sides = [-1, 1]
 // seats the separate, animated top without changing the glove anchors.
 // Rows: break point, shoulder length, drop, chamfer, nose height, side design.
 const profiles = {
-  stinger:  [22,  53, 32, 10, 23, 'inset'],
-  spectre:  [40,  83, 22, 16, 29, 'sweep'],
+  stinger:  [-9,  51, 34, 19, 23, 'inset'],
+  spectre:  [10,  60, 25, 16, 29, 'sweep'],
   bucky:    [16, 118, 46, 21, 16, 'slide'],
   judge:    [12, 112, 34, 14, 42, 'collar'],
   bulldog:  [67,  65, 14, 13, 36, 'inset'],
-  guardian: [31,  67, 26, 16, 25, 'flute'],
+  guardian: [-5,  65, 36, 20, 25, 'flute'],
   phantom:  [41, 127, 21, 21, 31, 'sweep'],
   vandal:   [46,  78, 41, 16, 30, 'step'],
   warden:   [57,  81, 28, 11, 37, 'ridge'],
@@ -62,7 +63,8 @@ function cheek(g, id, w, h, start, style) {
         for (let i = 0; i < 4; i++) recess(g, s, w + 9, 4, -283 + 29 * i, 12, 17, 0.43)
         box(ink, s * (w + 9), -10, -129, 13, 17, 39, 4)
       }
-      fastener(g, s, w + 6, -13, start - 6, 7)
+      if (id === 'warden') fastener(g, s, w + 6, -13, start - 6, 7)
+      else fastener(g, s, w + 10, -17, split - 58, 6)
     } else if (style === 'sweep' || style === 'slide') {
       const smooth = style === 'sweep'
       const bend = smooth ? -132 : -70
@@ -88,7 +90,8 @@ function cheek(g, id, w, h, start, style) {
       disc(black, s * (w + 16), 0, -58, 11, 34, 12, true)
       disc(grey, s * (w + 35), 0, -58, 14, 18, 12, true)
       disc(ink, s * (w + 44), 0, -58, 9, 3, 12, true)
-      layer(carbon, 3, [[-19, 13], [end - 20, 13], [end - 4, -9], [end - 35, -39], [-24, -39]])
+      if (id === 'operator')
+        layer(carbon, 3, [[-19, 13], [end - 20, 13], [end - 4, -9], [end - 35, -39], [-24, -39]])
     } else if (style === 'inset') {
       layer(grey, 1, [[-318, -20], [-291, 21], [-83, 21], [-45, -40], [-67, -53], [-284, -53]])
       layer(black, 4, [[-293, -7], [-278, 12], [-113, 12], [-79, -32], [-260, -32]])
@@ -118,51 +121,14 @@ function cheek(g, id, w, h, start, style) {
   }
 }
 
-// The near surface fills much of the lower-right corner. Loft it as a
-// continuous slope so marks sit on the same plane through a wrist turn.
-function shoulder(g, w, h, start, span, drop, cut, style) {
-  const { piece, box, panel } = g
+// This is the core beneath the shaped mantle. Set it back from the
+// visible surface to keep the inside planes out of shallow highlights.
+function shoulder({ piece }, w, h, start, span, drop, cut) {
   const end = start + span
-  const slim = style === 'sweep' || style === 'slide'
-  const low = h - drop, half = w - (slim ? 3 : 6)
-  const tilt = Math.atan2(drop, span)
-  const mid = (start + end) / 2
-  const along = (color, x, t, offset, width, depth, length, bevel = 0) =>
-    box(color, x, h - t * drop + offset, start + t * span, width, depth, length, bevel, tilt)
-  shell(piece, shadow, [[-336,w - 7,-74,32,13], [-293,w,-81,h,cut], [-50,w,-81,h,cut],
-    [start,w,-73,h,cut], [end,half,-62,low,13], [end+13,half-4,-56,low-6,11]])
-  shell(piece, carbon, [[-295,w-3,2,h+1,cut-3], [start,w+0.5,-1,h+1,cut],
-    [end,half+1,low-34,low+1,12], [end+5,half-1,low-31,low-2,11]])
-  if (style === 'step' || style === 'collar') {
-    const wide = style === 'collar'
-    along(black, 0, 0.54, 1.7, wide ? 47 : 29, 4, span * 0.57, 2)
-    along(ink, 0, 0.54, 4, wide ? 40 : 22, 2.3, span * 0.48, 1)
-    for (let i = 0; i < 3; i++) {
-      along(grey, 0, 0.41 + 0.13 * i, 5.8, wide ? 37 : 18, 2.5, 5, 1)
-    }
-  } else if (style === 'inset' || style === 'ridge') {
-    for (const s of sides) {
-      along(ink, 14 * s, 0.5, 1.7, 9, 3, span * 0.73, 1)
-      along(trim, 14 * s, 0.44, 3.6, 4.5, 1.6, span * 0.43, 0.7)
-    }
-    along(grey, 0, 0.51, 2, 11, 4, span * 0.73, 1)
-  } else if (style === 'flute') {
-    along(black, 0, 0.55, 2, 32, 4, span * 0.69, 2)
-    along(trim, 0, 0.51, 4.5, 23, 2, span * 0.43, 1)
-    along(black, 0, 0.51, 5.5, 15, 2, span * 0.32)
-  } else {
-    along(black, 0, 0.78, 1.4, (half - 14) * 2, 2, 3)
-    along(grey, 0, 0.78, 2, (half - 18) * 2, 1.5, 1.2)
-  }
-  for (const s of sides) {
-    if (style === 'step' || style === 'ridge') {
-      panel(black, s * (w - 2), 4, [[start + 2, h-29], [end, low-19], [end+6, low-34],
-        [mid, low-44], [start+13,h-56]], 1.1)
-      box(grey, s * w, low-13, mid-3, 3, 3, span * 0.58, 0, tilt * 0.67)
-    }
-    // Sculpt the long narrow border where the plate turns toward the light.
-    if (!slim) box(grey, s * (w-cut-2), h+1, (start-284)/2, 2.5, 2, start+284)
-  }
+  shell(piece, shadow, [[-336,w - 7,-74,32,13], [-293,w,-81,h,cut], [-70,w,-81,h,cut],
+    [start,w-3,-73,h-7,cut], [end,w-11,-62,h-drop-6,14], [end+8,w-12,-56,h-drop-12,11]])
+  shell(piece, carbon, [[-302,w-5,-3,h-4,cut-4], [-267,w+1,-3,h+1,cut],
+    [-97,w,-1,h+1,cut], [start,w-4,-7,h-4,cut]])
 }
 
 function tail(g, id, kind, w, z, level) {
@@ -174,7 +140,10 @@ function tail(g, id, kind, w, z, level) {
   const r = Math.min(w, slim ? 32 : 42)
   const dip = kind === 'slope' ? 44 : open ? 12 : 0
   const pad = slim ? 408 : 443
-  if (open) {
+  if (id === 'spectre') {
+    // The separated upper bars are part of the visible mantle.
+    shell(piece, black, [[280,35,-58,5,12], [318,44,-63,13,16], [406,36,-92,4,11]])
+  } else if (open) {
     const twin = kind === 'fork'
     for (const offset of twin ? [0, -46] : [0]) {
       const size = twin ? 15 : r - 5, centre = y - size + offset
@@ -203,7 +172,7 @@ function tail(g, id, kind, w, z, level) {
     shell(piece, carbon, [[t,r-3,y-30,y-5,8], [t+15,r+4,y-41,y+6,12],
       [end,r+4,y-42-dip,y+6-dip,13], [end+23,r-2,y-34-dip,y-3-dip,8]])
     const tilt = Math.atan(drop)
-    if (id === 'warden' || id === 'judge' || id === 'odin' || id === 'bulldog') {
+    if (id === 'warden') {
       for (let i = 0; i < 4; i++) {
         const dz = 36 + i*18
         box(shadow, 0, y+6-(dz-15)*dip/(end-t-15), t+dz, r+27, 4, 7, 1, tilt)
@@ -258,10 +227,7 @@ function jacket(g, id, w, front, height, style) {
     }
     if (heavy || style === 'ridge') fastener(g, s, width+2, -18, -365)
   }
-  if (id === 'stinger' || id === 'operator' || heavy) {
-    const steps = Math.floor((-316-cap)/28)
-    for (let i = 0; i < steps; i++) box(grey,0,height+3,cap+28*i,45,9,17,1)
-  } else if (!slim) {
+  if (!slim) {
     const width = id === 'phantom' ? 23 : 17
     shell(piece, shadow, [[cap-23,width-6,height-8,height,3], [cap+8,width,height-5,height+7,5],
       [-349,width,height-4,height+7,4], [-318,width-4,height-3,height+4,3]])
@@ -319,14 +285,181 @@ function nose(g, id, length, front, tip) {
   }
 }
 
+// The near end is strongly foreshortened. Give it a continuous silhouette
+// across the shoulder seam, with a separate inset following the local slope.
+function mantle(g, id) {
+  const { piece, box, panel, disc } = g
+  const cover = (c, rows) => shell(piece, c, rows)
+  const stripe = (z, y, slope, width, tint = trim) => {
+    box(ink, 0, y, z, width + 5, 4, 11, 2, slope)
+    box(tint, 0, y + 2, z, width, 2, 5, 1, slope)
+  }
+  switch (id) {
+    case 'stinger':
+    case 'guardian': {
+      const slim = id === 'guardian'
+      const r = slim ? 51 : 55
+      cover(grey, [[-112,r-11,-20,43,18], [-68,r,-59,58,r-4], [-16,r,-70,58,r-4],
+        [15,r-1,-68,52,r-4], [52,r-4,-57,34,r-7], [72,r-9,-52,22,r-12]])
+      stripe(7, 55, 0.24, 31, 0xbeb4a1)
+      const radius = slim ? 36 : 39
+      disc(carbon, 0, -17, 182, radius, 275, 36)
+      disc(black, 0, -17, 85, radius + 1, 4, 32)
+      disc(grey, 0, -17, 90, radius + 1.2, 4, 32)
+      break
+    }
+    case 'spectre':
+      cover(slateGrey, [[-100,37,1,44,8], [-58,44,-35,48,10], [22,49,-46,52,8],
+        [61,51,-39,34,9], [76,48,-36,31,6]])
+      cover(black, [[73,47,-33,31,6], [82,46,-29,29,7]])
+      for (const s of sides) {
+        disc(ink, s * 24, 1, 84, 18, 12, 18)
+        disc(trim, s * 24, 1, 193, 14, 218, 18)
+        disc(black, s * 24, 1, 92, 16, 5, 18)
+      }
+      break
+    case 'bucky':
+      cover(grey, [[-268,38,0,44,12], [-194,48,-49,53,20], [-46,51,-68,57,26],
+        [-8,50,-63,54,24], [57,48,-64,35,24], [113,45,-77,15,25], [133,40,-61,9,22]])
+      cover(black, [[-50,17,41,57,6], [-29,20,39,59,8], [23,17,29,48,7], [49,13,21,39,5]])
+      panel(trim, 0, 18, [[-26, 55], [-18, 66], [5, 62], [19, 46], [-6, 47]], 2)
+      cover(carbon, [[101,38,-46,11,18], [132,47,-73,12,24], [202,46,-90,-2,24],
+        [312,38,-129,-31,21]])
+      box(ink, 0, 42, 32, 19, 7, 16, 3, 0.31)
+      box(trim, 0, 46, 32, 12, 3, 11, 1, 0.31)
+      stripe(124, 13, 0.10, 29, amber)
+      break
+    case 'judge':
+      cover(slateGrey, [[-196,44,4,50,13], [-124,60,-23,63,17], [-59,62,-41,64,18],
+        [4,59,-54,61,18], [51,55,-46,47,21], [102,51,-56,35,23], [162,46,-54,32,23]])
+      cover(carbon, [[90,48,-45,36,23], [123,51,-62,39,27], [312,50,-61,38,27]])
+      stripe(-16, 63, 0.07, 39, 0xb4b1ab)
+      cover(shadow, [[93,41,-25,30,20], [102,50,-24,37,21], [112,48,-25,36,21]])
+      box(trim, 0, 37, 105, 39, 2, 3)
+      for (const s of sides) {
+        panel(black, s * 59, 7, [[-128, 2], [-66, 9], [-55, -28], [-74, -66], [-133, -38]], 3)
+        box(shadow, s * 77, -30, -112, 37, 29, 65, 5, -0.44)
+      }
+      break
+    case 'bulldog':
+      cover(grey, [[-329,30,20,46,6], [-283,50,-18,62,12], [-229,54,-51,65,13],
+        [43,54,-69,65,12], [106,53,-85,59,15], [263,56,-90,52,14], [352,48,-87,39,12]])
+      for (const s of sides) {
+        panel(carbon, 53 * s, 5, [[-268, 47], [40, 47], [113, 29], [103, 13], [-230, 17]], 2)
+        box(black, s * 46, 58, -140, 5, 4, 171, 1)
+        panel(slateGrey, 57 * s, 4, [[-245, 25], [50, 24], [73, 11], [49, 2], [-223, 5]], 1)
+      }
+      break
+    case 'phantom':
+      cover(grey, [[-258,38,2,43,12], [-203,50,-24,50,17], [-48,55,-51,50,20],
+        [1,56,-53,55,24], [53,57,-62,53,29], [104,53,-64,38,28], [150,48,-72,32,28]])
+      cover(carbon, [[99,47,-51,37,30], [119,49,-59,39,35], [313,47,-68,31,32]])
+      stripe(109, 39, 0.16, 24, 0x998e7e)
+      for (const s of sides) {
+        panel(black, 53 * s, 4, [[-142, 11], [-68, 9], [-7, -15], [-22, -23], [-113, -4]], 1)
+        box(trim, s * 56, 3, -84, 2, 2, 46, 0, 0.21)
+      }
+      break
+    case 'vandal':
+      cover(grey, [[-219,33,5,44,15], [-127,49,-5,53,16], [-55,53,-24,59,23],
+        [19,57,-28,57,23], [56,56,-35,53,23], [109,54,-47,27,20], [148,49,-56,12,17]])
+      cover(shadow, [[-47,15,52,60,3], [-23,21,48,63,6], [15,21,43,60,6], [24,12,44,55,4]])
+      cover(trim, [[-39,10,57,61,2], [-14,16,57,64,3], [6,14,55,62,3], [18,8,53,58,2]])
+      for (const s of sides) {
+        box(black, 38 * s, 55, -63, 8, 3, 23, 1, 0, 0, -0.39 * s)
+        box(slateGrey, 38 * s, 56, -67, 8, 3, 12, 1, 0, 0, -0.39 * s)
+      }
+      cover(black, [[64,12,31,51,5], [76,16,22,46,5], [104,14,16,33,5]])
+      for (let i = 0; i < 4; i++) box(trim, 0, 47 - i * 3, 74 + i * 6, 22, 2, 3, 0, 0.47)
+      cover(carbon, [[126,42,-48,13,14], [161,48,-55,16,17], [188,47,-67,12,17],
+        [213,45,-71,4,16], [290,45,-73,2,13]])
+      stripe(164, 17, 0.08, 52, grey)
+      break
+    case 'warden':
+      cover(carbon, [[-120,32,7,48,8], [-54,48,-9,55,11], [16,55,-21,46,10],
+        [73,56,-23,42,10], [123,47,-28,32,14], [237,37,-51,1,18]])
+      for (const s of sides) box(ink, s * 35, 20, 109, 8, 14, 67, 1, 0.30)
+      break
+    case 'marshal':
+      cover(slateGrey, [[-205,29,1,46,14], [-99,42,-42,55,17], [-49,46,-49,56,19],
+        [21,46,-57,52,20], [66,42,-64,32,21], [134,39,-66,3,18], [164,38,-72,-6,16]])
+      for (const s of sides)
+        shell(piece, grey, [[-87,9,12,55,6], [-31,13,5,65,8], [17,13,7,61,9],
+          [66,11,-14,38,8], [112,8,-21,14,7]], s * 28)
+      cover(black, [[-36,17,35,59,9], [10,21,32,56,9], [54,20,14,43,7], [94,16,-3,24,8]])
+      cover(trim, [[13,11,39,57,5], [30,13,37,59,6], [68,13,21,41,5]])
+      for (let i = 0; i < 5; i++) box(shadow, 0, 44 - i * 2.6, 62 + i * 5, 24, 4, 3, 0, 0.49)
+      break
+    case 'outlaw':
+      cover(grey, [[-154,34,24,42,8], [-73,46,-26,51,12], [31,49,-46,50,15],
+        [85,48,-52,36,15], [149,45,-61,23,15], [239,37,-71,-2,15]])
+      cover(black, [[10,14,36,49,5], [44,23,33,51,8], [103,23,12,38,11], [132,16,11,30,10]])
+      box(slateGrey, 0, 44, 82, 30, 10, 47, 4, 0.22)
+      stripe(87, 49, 0.23, 24)
+      stripe(115, 35, 0.25, 9, 0xb66441)
+      break
+    case 'operator':
+      cover(grey, [[-215,42,8,52,9], [-149,56,-45,65,17], [39,58,-43,67,13],
+        [100,51,-32,39,13], [191,49,-43,33,13]])
+      cover(coalGrey, [[-136,22,45,68,7], [-63,32,28,83,13], [9,34,22,82,14],
+        [39,29,24,76,12], [78,27,24,56,9]])
+      cover(shadow, [[4,21,48,77,6], [31,26,38,95,8], [58,23,39,93,5], [74,21,32,59,6]])
+      panel(coalGrey, 0, 37, [[54, 91], [59, 91], [78, 56], [74, 49], [53, 60]], 2)
+      disc(black, 0, 77, 67, 9, 8)
+      disc(carbon, 0, 77, 72, 6, 4)
+      for (const s of sides) box(amber, s * 4, 59, 77, 9, 2, 3, 0, 0, 0, s * 0.67)
+      for (const s of sides) {
+        box(black, s * 32, 58, 7, 12, 31, 67, 4)
+        box(trim, s * 32, 73, 9, 7, 6, 53, 2)
+        box(carbon, s * 41, 29, 114, 22, 37, 57, 4, 0.31)
+      }
+      stripe(117, 39, 0.07, 14, amber)
+      break
+    case 'ares':
+      cover(slateGrey, [[-189,48,18,57,12], [-124,66,-45,66,21], [21,70,-58,66,23],
+        [75,63,-63,51,26], [115,59,-70,35,28], [138,57,-71,32,27]])
+      cover(carbon, [[117,55,-57,31,25], [141,57,-72,30,24], [241,49,-74,18,25]])
+      break
+    case 'odin':
+      // A side grip under the palm, with a lighter collar at the root.
+      disc(black, -135, -15, -438, 29, 208, 20, true)
+      disc(trim, -72, -15, -438, 34, 26, 20, true)
+      disc(ink, -225, -15, -438, 33, 18, 20, true)
+      box(shadow, -53, -17, -438, 46, 69, 92, 11)
+      cover(slateGrey, [[-277,54,-11,57,12], [-161,70,-41,65,15], [-118,81,-64,74,19],
+        [-25,80,-68,76,22], [10,68,-67,54,15], [129,63,-77,49,16], [247,54,-76,34,13]])
+      cover(carbon, [[-5,47,24,47,9], [21,61,21,55,13], [137,59,19,50,12], [198,44,14,43,7]])
+      for (const s of sides) box(ink, s * 41, 54, 51, 4, 4, 65, 1, 0.043)
+      box(shadow, 0, 70, -13, 79, 16, 26, 4, 0.46)
+      box(ink, 0, 73, -5, 69, 8, 19, 2, 0.46)
+      box(amber, 0, 77, -4, 48, 2, 3, 0, 0.46)
+      // A segmented accent strip around the exterior of the large case.
+      for (let i = 0; i < 4; i++) {
+        const z = -245 + i * 40
+        box(black, -94, -26, z, 61, 43, 39, 5)
+        disc(0x956b32, -121, -23, z, 19, 21, 16, true)
+        disc(0xc2a268, -133, -23, z, 16, 4, 16, true)
+        disc(grey, -136, -23, z, 9, 3, 12, true)
+      }
+      break
+  }
+  if (id === 'vandal' || id === 'stinger' || id === 'ares' || id === 'bulldog') {
+    const z = id === 'bulldog' ? -369 : id === 'ares' ? -301 : -256
+    const x = id === 'ares' ? 104 : 71
+    disc(black, -x, 3, z, 11, x, 12, true)
+    box(carbon, -x * 1.38, 3, z, 0.47 * x, 25, 36, 5)
+  }
+}
+
 export function longShell(id, [length, w, front, tailKind, tip], g) {
   const [start, span, drop, cut, height, style] = profiles[id]
   const h = w >= 54 ? 57 : 46
-  shoulder(g, w, h, start, span, drop, cut, style)
+  shoulder(g, w, h, start, span, drop, cut)
   cheek(g, id, w, h, start, style)
   jacket(g, id, w, front, height, style)
   nose(g, id, length, front, tip)
   tail(g, id, tailKind, w, start + span, h - drop)
+  mantle(g, id)
   g.panel(black, 0, 58, [[-54,-37],[46,-39],[91,-224],[66,-239],[-6,-229]], 6)
   g.box(ink, 0, -229, 42, 80, 19, 98, 4, 0.08)
   g.panel(shadow, 0, 27, [[-161,-51], [-145,-120], [-111,-139], [-18,-139],

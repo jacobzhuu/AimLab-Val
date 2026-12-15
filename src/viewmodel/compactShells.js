@@ -1,4 +1,4 @@
-import { shell } from './shell.js'
+import { shell, loop } from './shell.js'
 
 // The silhouettes share the same glove and animation space. The front edge
 // is also the origin of the short-lived flare in the first-person rig.
@@ -85,16 +85,20 @@ function classic(g) {
     panel(black, s * 21, 15, [[-20, 51], [9, 66], [48, 67], [56, 49]], 2)
     panel(slate, s * 30, 2, [[-12, 51], [13, 62], [43, 62], [47, 51]], 1)
     box(black, 21 * s, 59, 52, 19, 19, 6, 2)
-    box(amber, 21 * s, 61, 55, 7, 4, 2, 0.8)
+    disc(amber, 21 * s, 61, 55, 3.5, 3, 12)
   }
-  shell(piece, seam, [[57, 29, 0, 46, 7], [72, 27, 2, 44, 6]])
-  shell(piece, carbon, [[71, 22, 3, 42, 6], [74, 21, 5, 41, 6]])
-  for (const [r, z, color] of [[11, 74, black], [8, 75, alloy], [6, 76, carbon]])
-    disc(color, 0, 26, z, r, 2, 16)
-  box(seam, 0, 10, 74, 24, 4, 2)
-  box(alloy, 0, 8, 75, 21, 1.5, 1)
-  shell(piece, black, [[54, 31, -35, -3, 6], [69, 27, -25, -5, 6]])
-  box(carbon, 0, -13, 69, 37, 5, 3, 1)
+  // A deep vertical well and two narrow, downturned cheeks. The lit
+  // ridges cross the recess only at its lower end.
+  shell(piece, seam, [[57, 30, -14, 50, 7], [72, 25, -19, 46, 6]])
+  for (const s of sides) {
+    shell(piece, slate, [[45, 12, -25, 51, 7], [66, 11, -35, 47, 7],
+      [77, 9, -30, 40, 6], [86, 7, -23, 11, 5]], s * 26)
+    box(black, s * 17, 3, 79, 4, 44, 12, 1, -0.20)
+  }
+  disc(carbon, 0, 25, 72, 6, 3, 16)
+  panel(carbon, 0, 20, [[67, 9], [76, 17], [85, 3], [98, 1], [101, -11], [87, -19], [67, -17]], 2)
+  for (let i = 0; i < 4; i++) box(i ? slate : alloy, 0, -i * 3, 100, 22, 1.8, 4)
+  shell(piece, black, [[58, 36, -46, -22, 7], [92, 30, -37, -19, 5]])
 }
 
 function shorty(g) {
@@ -119,15 +123,11 @@ function shorty(g) {
     panel(black, s * 57, 6, [[-88, -32], [-66, 15], [6, 10], [16, -10], [-19, -37]], 2)
     panel(carbon, s * 61, 3, [[-78, -29], [-63, 8], [-6, 5], [7, -9], [-18, -30]], 1)
     for (let i = 0; i < 4; i++) box(slate, s * 63, -11, -56 + 11 * i, 3, 24, 4, 0, 0.36)
-    // Paired lobes merge into a single taper over the glove.
-    shell(piece, black, [[-74, 19, 9, 55, 9], [-14, 19, 1, 53, 11], [39, 15, -5, 44, 10]], 30 * s)
-    shell(piece, slate, [[-67, 9, 50, 58, 3], [-19, 10, 48, 56, 3], [31, 8, 35, 46, 4]], 30 * s)
-    shell(piece, black, [[27, 22, -9, 45, 13], [49, 21, -11, 40, 12], [65, 17, -4, 32, 9]], 24 * s)
-    shell(piece, carbon, [[63, 14, 0, 29, 7], [68, 12, 3, 26, 6]], 24 * s)
-    disc(seam, 24 * s, 15, 68, 9, 3, 16)
-    disc(slate, 24 * s, 15, 70, 6, 2, 10)
-    box(seam, 24 * s, 15, 71, 1.8, 9, 1.5, 0, 0, 0, 0.55 * s)
-    box(amber, 30 * s, 57.1, -40, 5, 3, 23)
+    shell(piece, black, [[-101, 12, 6, 54, 10], [-45, 21, -9, 56, 14],
+      [-15, 21, -8, 51, 14], [3, 19, -5, 46, 12]], 39 * s)
+    shell(piece, slate, [[-145, 13, 31, 55, 8], [-61, 18, 23, 60, 11],
+      [-28, 19, 16, 58, 8], [-5, 16, 6, 51, 8]], 39 * s)
+    shell(piece, black, [[-12, 19, -10, 51, 10], [6, 18, -13, 48, 9]], 39 * s)
   }
   box(carbon, 0, 29, -338, 28, 21, 254, 5)
   box(slate, 0, 39, -338, 14, 4, 240)
@@ -135,10 +135,19 @@ function shorty(g) {
   box(amber, 0, 44, -445, 7, 7, 12, 2)
   box(black, 0, -40, -317, 104, 46, 198, 13)
   for (let i = 0; i < 6; i++) box(carbon, 0, -40, -365 + i * 21, 110, 54, 11, 4)
-  shell(piece, seam, [[-67, 16, 44, 60, 6], [-19, 16, 24, 54, 8], [43, 14, 3, 44, 4], [68, 11, -8, 28, 5]])
-  for (let i = 0; i < 5; i++) box(slate, 0, 56 - 1.5 * i, -27 + i * 9, 19, 4, 4, 0, 0.15)
-  shell(piece, black, [[40, 29, -32, 3, 7], [68, 26, -27, -3, 7]])
-  box(slate, 0, -13, 68, 34, 5, 3, 1)
+  // Continue the centre spine towards the wrist with a broad curved
+  // saddle. Both shoulders remain visible above the supporting hand.
+  shell(piece, slate, [[-87, 36, 4, 60, 14], [-35, 41, -32, 63, 18],
+    [21, 40, -58, 57, 15], [64, 39, -75, 40, 15], [112, 37, -107, 12, 17],
+    [164, 34, -135, -26, 17], [177, 29, -139, -43, 15]])
+  shell(piece, black, [[-50, 16, 56, 66, 4], [-15, 19, 52, 66, 6], [14, 10, 46, 62, 5],
+    [62, 10, 27, 46, 4], [88, 13, 21, 32, 5]])
+  box(alloy, 0, 55, 38, 6, 4, 51, 1, 0.34)
+  for (let i = 0; i < 4; i++) box(carbon, 0, 46 - 4 * i, 67 + 7 * i, 22, 6, 5, 1, 0.5)
+  box(black, 0, 61, -147, 34, 8, 21, 4)
+  loop(piece, carbon, 74, -147, 14, 7, 12)
+  disc(amber, 0, 75, -154, 4, 3, 12)
+  box(carbon, 0, -12, 146, 26, 7, 43, 3, 0.62)
 }
 
 function frenzy(g) {
@@ -164,22 +173,22 @@ function frenzy(g) {
     }
     box(amber, 51 * s, 13, -69, 2, 4, 24)
     stud(g, s, 47, -7, 20, 7)
-    panel(black, s * 22, 13, [[-266, 52], [-241, 74], [-157, 74], [-126, 45]], 3)
-    panel(slate, s * 30, 3, [[-248, 56], [-234, 67], [-163, 67], [-149, 53]], 1)
-    panel(carbon, s * 29, 16, [[-45, 40], [-8, 61], [58, 59], [73, 18], [53, 2], [1, 8]], 2)
-    for (let i = 0; i < 4; i++) box(black, s * 37, 45, 4 + i * 13, 5, 27, 6, 1, 0.23)
-    box(black, s * 29, 46, 63, 19, 29, 12, 2, -0.34)
-    box(amber, s * 29, 54, 67, 5, 8, 2, 0.9, -0.34)
-    box(alloy, s * 29, 37, 73, 11, 2, 2, 0, -0.34)
+    panel(black, s * 31, 19, [[-125, 28], [-74, 54], [30, 54], [79, 9], [50, -38], [-44, -25]], 3)
+    panel(slate, s * 43, 4, [[-111, 40], [-69, 48], [25, 48], [46, 28], [-58, 26]], 1)
   }
-  box(black, 0, 77, -199, 58, 7, 93, 2)
-  for (let i = 0; i < 6; i++) box(slate, 0, 81, -239 + i * 16, 57, 4, 6, 1)
-  shell(piece, carbon, [[33, 24, -12, 48, 5], [61, 28, -19, 46, 7], [74, 27, -17, 41, 7]])
-  shell(piece, seam, [[71, 22, -10, 38, 7], [76, 21, -9, 36, 6]])
-  box(alloy, 0, 23, 76, 28, 12, 4, 2)
-  for (let i = 0; i < 3; i++) box(black, 0, 19 + 4 * i, 78, 22, 2, 1)
-  box(slate, 0, 4, 76, 22, 7, 3, 1)
-  box(seam, 0, 4, 78, 14, 3, 2)
+  shell(piece, slate, [[-311, 18, 34, 51, 6], [-247, 31, 37, 60, 8],
+    [-163, 31, 39, 61, 7], [-120, 23, 42, 52, 3]])
+  box(seam, 0, 60, -210, 39, 4, 74, 2)
+  box(black, 0, 60, -284, 17, 18, 22, 2)
+  box(amber, 0, 64, -273, 5, 9, 2)
+  shell(piece, carbon, [[-72, 37, 24, 53, 7], [-25, 45, -27, 60, 9], [39, 46, -39, 58, 13],
+    [76, 40, -37, 37, 13], [95, 31, -23, 4, 10]])
+  shell(piece, black, [[-49, 27, 51, 63, 5], [-23, 30, 50, 75, 7], [24, 28, 51, 73, 6]])
+  box(amber, 0, 65, 24, 4, 12, 2)
+  shell(piece, seam, [[58, 21, -19, 37, 6], [77, 20, -17, 40, 7], [98, 17, -13, 7, 6]])
+  box(slate, 0, 18, 91, 27, 32, 5, 2, -0.56)
+  box(bronze, 0, 31, 83, 26, 3, 3)
+  box(carbon, 0, -4, 98, 29, 8, 3, 2)
 }
 
 function ghost(g) {
@@ -215,12 +224,13 @@ function ghost(g) {
   }
   box(black, 0, 46, -241, 10, 13, 21, 2)
   box(enamel, 0, 51, -230, 4, 4, 1.2)
-  shell(piece, seam, [[58, 29, -17, 39, 12], [74, 26, -13, 36, 10]])
-  shell(piece, carbon, [[72, 23, -9, 34, 8], [76, 22, -6, 33, 7]])
-  shell(piece, black, [[75, 16, 0, 29, 6], [78, 14, 3, 27, 5]])
-  for (const [r, z, color] of [[8, 78, seam], [5, 79, slate], [3, 80, black]])
-    disc(color, 0, 17, z, r, 2, 16)
-  box(alloy, 0, 5, 78, 16, 2, 1.5)
+  shell(piece, carbon, [[37, 37, -36, 46, 12], [59, 36, -37, 40, 11], [80, 29, -28, 30, 9]])
+  shell(piece, seam, [[51, 21, -21, 37, 9], [82, 21, -22, 29, 6]])
+  for (let i = 0; i < 6; i++)
+    box(i === 5 ? slate : carbon, 0, 12 - i * 5, 83, 30, 3, 3, 0.8)
+  box(amber, 0, 24, 83, 7, 7, 3, 1)
+  box(black, 0, 10, -415, 10, 44, 146, 4)
+  box(slate, 0, 31, -414, 6, 3, 142, 1)
 }
 
 function bandit(g) {
@@ -252,12 +262,16 @@ function bandit(g) {
     box(black, s * 24, 64, 41, 18, 24, 6, 2, -0.82)
     box(amber, s * 24, 68, 42, 9, 4, 2, 0, -0.82)
   }
-  shell(piece, seam, [[59, 34, -9, 47, 13], [69, 30, -7, 45, 12]])
-  shell(piece, carbon, [[67, 28, 0, 42, 10], [72, 24, 1, 40, 9]])
-  box(seam, 0, 22, 73, 23, 23, 4, 2, 0, 0, Math.PI / 4)
-  box(bronze, 0, 22, 75, 16, 16, 3, 1, 0, 0, Math.PI / 4)
-  disc(black, 0, 22, 77, 6, 3, 8)
-  for (const s of sides) box(alloy, 20 * s, 20, 72, 3, 17, 1)
+  shell(piece, carbon, [[27, 39, -38, 58, 10], [58, 41, -36, 45, 11], [78, 34, -31, 35, 8]])
+  shell(piece, seam, [[73, 28, -24, 37, 7], [81, 26, -18, 34, 6]])
+  shell(piece, slate, [[80, 21, -12, 32, 5], [85, 18, -10, 30, 5]])
+  disc(black, 0, 14, 85, 11, 4, 20)
+  disc(bronze, 0, 14, 87, 8, 3, 20)
+  disc(amber, 0, 14, 89, 5, 2, 16)
+  for (const s of sides) {
+    box(carbon, 25 * s, -5, 82, 5, 26, 6, 2)
+    box(amber, s * 13, 73, 13, 7, 3, 23, 0, 0, 0.46 * s)
+  }
 }
 
 function sheriff(g) {
@@ -295,21 +309,21 @@ function sheriff(g) {
     panel(carbon, s * 46, 4, [[-53, 25], [-23, 38], [27, 26], [38, -3], [17, -27], [-41, -34]], 1)
     stud(g, s, 50, -7, -17, 12)
     box(alloy, s * 48, 17, -7, 3, 2, 46)
-    panel(black, s * 26, 15, [[-42, 52], [-22, 76], [16, 76], [44, 50], [56, 11], [11, 26]], 2)
-    box(slate, s * 26, 63, 31, 18, 30, 7, 1.5, -0.82)
-    box(silver, s * 26, 70, 29, 8, 5, 2, 0, -0.82)
+    // Curved high shoulders frame a sweeping inset. Keeping the rim
+    // separate leaves a dark channel that reads at a steep angle.
+    shell(piece, slate, [[-75, 18, -34, 48, 9], [-46, 19, -45, 72, 12], [13, 14, -58, 78, 8],
+      [37, 12, -56, 64, 8], [78, 12, -45, 13, 7], [99, 9, -39, -6, 6]], 29 * s)
+    panel(black, s * 45, 6, [[-71, 50], [-44, 57], [-40, -28], [-54, -36], [-79, -9]], 2)
+    panel(alloy, s * 49, 2, [[-63, 40], [-55, 44], [-54, -18], [-62, -9]])
   }
-  shell(piece, seam, [[54, 30, -22, 41, 11], [76, 25, -19, 32, 10]])
-  disc(carbon, 0, 9, 76, 18, 6, 20)
-  disc(seam, 0, 9, 79, 12, 4, 20)
-  disc(alloy, 0, 9, 81, 9, 2, 12)
-  disc(black, 0, 9, 82, 6, 2, 8)
-  // Rounded saddle ending in a visibly higher ribbed tab.
-  panel(carbon, 0, 24, [
-    [3, 35], [13, 56], [52, 62], [77, 86], [98, 81], [98, 68], [75, 54], [68, 28],
-  ], 3)
-  for (let i = 0; i < 4; i++) box(alloy, 0, 85 - i * 1.8, 74 + i * 7, 31, 6, 4, 1)
-  box(black, 0, 73, 101, 22, 9, 4, 1)
+  shell(piece, seam, [[14, 22, 18, 63, 7], [43, 19, -18, 49, 8], [81, 18, -26, 3, 7],
+    [98, 16, -28, -6, 5]])
+  panel(carbon, 0, 23, [[21, 53], [35, 62], [54, 41], [77, 26], [95, 22], [94, 2], [59, -2]], 3)
+  for (let i = 0; i < 4; i++) box(i ? slate : alloy, 0, 22 - 4 * i, 94 + 2 * i, 29, 3, 6, 0, -0.44)
+  shell(piece, black, [[-47, 32, 61, 74, 5], [-22, 34, 52, 87, 9], [14, 32, 48, 86, 8]])
+  loop(piece, bronze, 84, 15, 11, 6, 6)
+  shell(piece, carbon, [[36, 37, -59, -18, 7], [79, 43, -56, -19, 9], [111, 41, -39, -15, 7]])
+  for (let i = 0; i < 5; i++) box(seam, 0, -26 - 2.4 * i, 111, 62 - 5 * i, 1.4, 2)
 }
 
 const designs = { classic, shorty, frenzy, ghost, bandit, sheriff }
