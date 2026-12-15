@@ -125,9 +125,9 @@ function badge({ box }) {
 const palmCentre = [79, 75, -81]
 const badgeAngle = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 56 * Math.PI / 180)
 
-export function createGraphite(buildPart) {
+export function createGraphite(buildPart, manager) {
   const cache = new Map()
-  const alloy = graphiteFinish()
+  const alloy = graphiteFinish(manager)
   function make(id, shape) {
     const model = new Group()
     model.name = 'Graphite / ' + id
@@ -161,9 +161,11 @@ export function createGraphite(buildPart) {
         shell.position.z = recoil * shape[1] * 14
         cell.position.set(0, compactDecks[id], -103 + shell.position.z)
         // The compact hand track has a counter-rotated contact frame.
-        if (t >= 0.61 / 1.75 && t <= 1.01 / 1.75) {
-          cell.position.set(...palmCentre).applyQuaternion(wrist.quaternion).add(wrist.position)
-          cell.quaternion.copy(wrist.quaternion).multiply(badgeAngle)
+        const travel = smoothstep(t, .29, .35) * (1 - smoothstep(t, .57, .64))
+        if (travel) {
+          transport.set(...palmCentre).applyQuaternion(wrist.quaternion).add(wrist.position)
+          cell.position.lerp(transport, travel)
+          cell.quaternion.slerp(contact.copy(wrist.quaternion).multiply(badgeAngle), travel)
         }
         return
       }
@@ -185,12 +187,12 @@ export function createGraphite(buildPart) {
       // Keep the complete optical assembly on its seat during the hand-off.
       top.position.z = 2 * recoil * shape[6]
     }
-    const transport = new Vector3()
+    const transport = new Vector3(), contact = new Quaternion()
     animate({}, null)
     // A floor copy shares all buffers, but should never inherit the
     // moving pieces of a handoff interrupted by a drop.
     const rest = model.clone()
-    return { model, rest, height, animate, idle: portrait(id), length: shape[0], weight: motionWeight(id) }
+    return { model, cell, rest, height, animate, idle: portrait(id), length: shape[0], weight: motionWeight(id) }
   }
   return function get(id, slot) {
     if (!Object.hasOwn(shapes, id)) return null

@@ -1,4 +1,5 @@
 import { shell } from './shell.js'
+import { bulldogBody, guardianBody, phantomBody } from './sculptedShells.js'
 
 const ink = 0x10131a, black = 0x1c2028, shadow = 0x242931, carbon = 0x303642
 const grey = 0x404754, trim = 0x59606b, amber = 0xdf9849
@@ -295,14 +296,12 @@ function mantle(g, id) {
     box(tint, 0, y + 2, z, width, 2, 5, 1, slope)
   }
   switch (id) {
-    case 'stinger':
-    case 'guardian': {
-      const slim = id === 'guardian'
-      const r = slim ? 51 : 55
+    case 'stinger': {
+      const r = 55
       cover(grey, [[-112,r-11,-20,43,18], [-68,r,-59,58,r-4], [-16,r,-70,58,r-4],
         [15,r-1,-68,52,r-4], [52,r-4,-57,34,r-7], [72,r-9,-52,22,r-12]])
       stripe(7, 55, 0.24, 31, 0xbeb4a1)
-      const radius = slim ? 36 : 39
+      const radius = 39
       disc(carbon, 0, -17, 182, radius, 275, 36)
       disc(black, 0, -17, 85, radius + 1, 4, 32)
       disc(grey, 0, -17, 90, radius + 1.2, 4, 32)
@@ -339,25 +338,6 @@ function mantle(g, id) {
       for (const s of sides) {
         panel(black, s * 59, 7, [[-128, 2], [-66, 9], [-55, -28], [-74, -66], [-133, -38]], 3)
         box(shadow, s * 77, -30, -112, 37, 29, 65, 5, -0.44)
-      }
-      break
-    case 'bulldog':
-      cover(grey, [[-329,30,20,46,6], [-283,50,-18,62,12], [-229,54,-51,65,13],
-        [43,54,-69,65,12], [106,53,-85,59,15], [263,56,-90,52,14], [352,48,-87,39,12]])
-      for (const s of sides) {
-        panel(carbon, 53 * s, 5, [[-268, 47], [40, 47], [113, 29], [103, 13], [-230, 17]], 2)
-        box(black, s * 46, 58, -140, 5, 4, 171, 1)
-        panel(slateGrey, 57 * s, 4, [[-245, 25], [50, 24], [73, 11], [49, 2], [-223, 5]], 1)
-      }
-      break
-    case 'phantom':
-      cover(grey, [[-258,38,2,43,12], [-203,50,-24,50,17], [-48,55,-51,50,20],
-        [1,56,-53,55,24], [53,57,-62,53,29], [104,53,-64,38,28], [150,48,-72,32,28]])
-      cover(carbon, [[99,47,-51,37,30], [119,49,-59,39,35], [313,47,-68,31,32]])
-      stripe(109, 39, 0.16, 24, 0x998e7e)
-      for (const s of sides) {
-        panel(black, 53 * s, 4, [[-142, 11], [-68, 9], [-7, -15], [-22, -23], [-113, -4]], 1)
-        box(trim, s * 56, 3, -84, 2, 2, 46, 0, 0.21)
       }
       break
     case 'vandal':
@@ -443,23 +423,28 @@ function mantle(g, id) {
       }
       break
   }
-  if (id === 'vandal' || id === 'stinger' || id === 'ares' || id === 'bulldog') {
-    const z = id === 'bulldog' ? -369 : id === 'ares' ? -301 : -256
+  if (id === 'vandal' || id === 'stinger' || id === 'ares') {
+    const z = id === 'ares' ? -301 : -256
     const x = id === 'ares' ? 104 : 71
     disc(black, -x, 3, z, 11, x, 12, true)
     box(carbon, -x * 1.38, 3, z, 0.47 * x, 25, 36, 5)
   }
 }
 
+const sculpts = { guardian: guardianBody, phantom: phantomBody, bulldog: bulldogBody }
+
 export function longShell(id, [length, w, front, tailKind, tip], g) {
   const [start, span, drop, cut, height, style] = profiles[id]
   const h = w >= 54 ? 57 : 46
-  shoulder(g, w, h, start, span, drop, cut)
-  cheek(g, id, w, h, start, style)
+  if (sculpts[id]) sculpts[id](g)
+  else {
+    shoulder(g, w, h, start, span, drop, cut)
+    cheek(g, id, w, h, start, style)
+    mantle(g, id)
+  }
   jacket(g, id, w, front, height, style)
   nose(g, id, length, front, tip)
   tail(g, id, tailKind, w, start + span, h - drop)
-  mantle(g, id)
   g.panel(black, 0, 58, [[-54,-37],[46,-39],[91,-224],[66,-239],[-6,-229]], 6)
   g.box(ink, 0, -229, 42, 80, 19, 98, 4, 0.08)
   g.panel(shadow, 0, 27, [[-161,-51], [-145,-120], [-111,-139], [-18,-139],

@@ -6,11 +6,9 @@ import { hallYaw, hallX, hallZ } from './arena/walk.js'
 import { verticalFov } from './gameplay/controller.js'
 import { createArena } from './arena/arena.js'
 import { disposeLocalModel } from './imports.js'
-import { clips } from './assets/first-person/frames.js'
 import { beginReplay, createPresentation } from './viewmodel/presentation.js'
-import { createRecordedLayer } from './viewmodel/recordedFrames.js'
-import { createLiveSurface } from './viewmodel/liveSurface.js'
-import { createShotEffects } from './viewmodel/shotEffects.js'
+import { createPoseReturn } from './viewmodel/poseReturn.js'
+import { createRigAnchors, createShotEffects } from './viewmodel/shotEffects.js'
 import { createViewmodel } from './viewmodel/viewmodel.js'
 import { hallDepth, isWindows } from './input/windows.js'
 
@@ -115,7 +113,7 @@ export function createScene(canvas, lowLatency = false) {
   key.position.set(-3, 4, -1)
   const rim = new T.DirectionalLight(0xb1daff, 1.05)
   rim.position.set(2, 1, -3)
-  const prop = createViewmodel()
+  const prop = createViewmodel(manager)
   const handed = new T.Group()
   handed.add(prop.group)
   hands.add(handed, new T.HemisphereLight(0xeaf5ff, 0xd7ad98, 1.9), key, rim)
@@ -148,15 +146,11 @@ export function createScene(canvas, lowLatency = false) {
     }
   }
   const present = createPresentation()
-  const recorded = createRecordedLayer(clips, undefined, renderer)
-  const live = createLiveSurface(prop)
+  const settle = createPoseReturn(prop)
   const effects = createShotEffects(renderer)
-  let lastAction
-  window.addEventListener('pagehide', (event) => {
-    if (event.persisted) return
-    recorded?.dispose()
-    live.dispose()
-    effects.dispose()
+  const rigAnchors = createRigAnchors()
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) effects.dispose()
   })
   function isImported(id) {
     return (id === 'vandal' && customProp.prop) || (id === 'classic' && customProp.side)
@@ -166,13 +160,12 @@ export function createScene(canvas, lowLatency = false) {
   }
   function prepare(item, legacySkin) {
     if (item.slot !== 1 && item.slot !== 2) return
-    const ready = Promise.all([live.prepare(item.id), recorded?.prepare(item.id)])
     prop.prepare(item.slot, item.id, legacySkin)
-    return ready
+    return artReady
   }
   function render(dt, time, motion, fx) {
     const lowered = fx?.hands ?? 0
-    const state = present(motion, time, lowered, isImported(motion.weaponId))
+    const state = present(motion, time, lowered)
     gust.update(time, motion)
     // Render-only offsets must never feed back into collisions or aiming.
     const eye = camera.position.y
@@ -196,35 +189,20 @@ export function createScene(canvas, lowLatency = false) {
     }
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
-    state.aspect = camera.aspect
-    const action = recorded?.draw(renderer, state)
-    const surface = !action && live.update(dt, time, motion, state, camera.aspect)
-    if (action) lastAction = state.id
-    else if (lastAction) {
-      if (lastAction === state.id) recorded.prepare(state.id)
-      lastAction = undefined
-    }
-    state.recorded = !!(action || surface)
-    handed.visible = state.visible && !action
+    handed.visible = state.visible
+    handed.scale.x = motion.left ? -1 : 1
     const exiting = state.phase === 'unequip'
-    if (!action) {
-      handed.scale.x = motion.left ? -1 : 1
-      if (!exiting && !surface) prop.update(dt, time, motion, handFovScale)
-      const exit = exiting ? T.MathUtils.smoothstep(state.progress, 0, 1) : 0
-      const drop = Math.max(exit, lowered)
-      handed.position.y = -0.79 * drop
-      handed.rotation.x = -0.41 * drop
-    }
-    if (!action || motion.glide || motion.tailwind || motion.liftTime >= 0 || motion.dashTime >= 0)
-      renderer.render(hands, surface ? live.camera : handsCamera)
-    // Native models already own their light pulse. The foreground recording
-    // has separate effect anchors carried by the same rig as the hands.
+    if (!exiting) prop.update(dt, time, motion, handFovScale, camera.aspect)
+    settle(state, time, motion.seekPose)
+    const exit = exiting ? T.MathUtils.smoothstep(state.progress, 0, 1) : 0
+    const drop = Math.max(exit, lowered)
+    handed.position.y = -0.79 * drop
+    handed.rotation.x = -0.41 * drop
+    if (exiting || (prop.activeShell() && !motion.ads && !motion.optical)) prop.hidePulse()
+    renderer.render(hands, handsCamera)
+    // Project after the camera and wrists have reached their final matrices.
     const active = handed.visible && !exiting && !lowered && motion.shotAge < .6
-    let anchors
-    if (active) {
-      const offset = (1 - (motion.ads || 0)) * (motion.left ? -1 : 1) * .35 / camera.aspect
-      anchors = surface ? live.anchors() : { flash: null, spark: [.5 + offset, .72] }
-    }
+    const anchors = active ? rigAnchors(prop, motion, handsCamera) : null
     effects.draw(renderer, motion, time, camera.aspect, anchors, active)
     // Submit both passes together without waiting for the GPU to finish.
     if (direct) context.flush()

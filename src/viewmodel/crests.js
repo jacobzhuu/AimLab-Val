@@ -176,7 +176,22 @@ function bridge({ piece, box, panel }, z, h, w, span) {
     [z - 21, w, h + 6, h + 24, 6], [z, w - 3, h + 5, h + 16, 4]])
   box(ink, 0, h + 7, z - 6, w * 1.6, 14, 12, 3)
   box(slate, 0, h + 24, z - span * 0.46, w, 2, span - 52, 1)
-  for (const s of sides) box(amber, s * 6, h + 25, z - 29, 3, 3, 16, 0, 0, s * 0.58)
+  // A hollow enamel triangle follows the sloped face, so there is no
+  // floating decal when the bridge rotates into profile.
+  const points = [], normals = []
+  const add = (x, d) => {
+    points.push(x, h + 16.65 + 8 * d / 21, z - d)
+    normals.push(0, .9345, .356)
+  }
+  const outer = [[-12,2], [12,2], [0,21]], inner = [[-6,5], [6,5], [0,15]]
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3
+    for (const point of [outer[i], outer[j], inner[j], outer[i], inner[j], inner[i]]) add(...point)
+  }
+  const mark = new BufferGeometry()
+  mark.setAttribute('position', new Float32BufferAttribute(points, 3))
+  mark.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  piece(mark, 0xffac4a)
 }
 
 function wings({ piece, panel, disc }, z, h, half, rise, span, bead, light) {
@@ -246,6 +261,7 @@ export function crest(id, [, width], g) {
     case 'guardian':
       bridge(g, -301, h, 33, 112)
       wings(g, -79, h, 28, 49, 55, true, false)
+      disc(ivory, 0, h + 37, -97, 6.9, 2, 20)
       box(coal, 0, h + 5, -112, 69, 12, 91, 4)
       for (const s of sides) {
         box(slate, s * 25, h + 4, -218, 6, 8, 171, 3)
@@ -254,7 +270,7 @@ export function crest(id, [, width], g) {
       break
     case 'phantom':
       bridge(g, -202, h, 35, 119)
-      wings(g, -51, h, 24, 39, 68, false, true)
+      wings(g, -51, h, 24, 39, 68, false, false)
       shell(piece, coal, [[-133, 21, 44, 54, 5], [-81, 23, 47, 80, 7], [-60, 24, 47, 76, 7]])
       loop(piece, ink, 76, -68, 11, 5.5, 12)
       for (const s of sides) disc(amber, s * 13, 71, -57, 3.4, 9)

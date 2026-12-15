@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { weapons } from '../src/gameplay/arsenal.js'
+import { createPresentation } from '../src/viewmodel/presentation.js'
+import { createPoseReturn } from '../src/viewmodel/poseReturn.js'
 import { createViewmodel } from '../src/viewmodel/viewmodel.js'
 import { createMarker } from '../src/viewmodel/marker.js'
 import { poseAge, projectEquip, stowDuration } from '../src/viewmodel/equipMotion.js'
@@ -258,5 +260,78 @@ test('reusing a drop at a new position does not displace the floor model', () =>
     assert.ok(Math.abs(center.x - 1) < 1e-6 && Math.abs(center.z - 2.69) < 1e-6, w.id)
     assert.ok(Math.abs(bounds.min.y - 0.035) < 1e-6, w.id)
     marker.reset()
+  }
+})
+
+function frameAt(w) {
+  const project = createPresentation(), settle = createPoseReturn(prop)
+  return (time, action, seek = false) => {
+    const m = { slot: w.slot, weaponId: w.id, equipDuration: w.equip, ...action }
+    const state = project(m, time)
+    prop.update(0, time, m)
+    settle(state, time, seek)
+    prop.group.updateMatrixWorld(true)
+    const values = []
+    prop.group.traverseVisible(node => {
+      if (node.isGroup || node === prop.activeShell().cell) values.push(...node.matrixWorld.elements)
+      if (node.morphTargetInfluences) values.push(...node.morphTargetInfluences)
+    })
+    return values
+  }
+}
+
+function samePose(a, b, id) {
+  assert.equal(a.length, b.length, id)
+  for (let i = 0; i < a.length; i++) assert.ok(Math.abs(a[i] - b[i]) < 1e-6, id + ' matrix entry ' + i)
+}
+
+test('an interrupted gesture starts at the last displayed hands, sleeves, fingers and shell, then settles', () => {
+  const lead = prop.group.getObjectByName('lead wrist')
+  const support = prop.group.getObjectByName('support wrist')
+  for (const w of weapons) {
+    const sample = frameAt(w)
+    for (const interrupted of [{ inspect: .32 }, { inspect: .72 }, { reload: .42 }]) {
+      const reference = sample(0, interrupted, true)
+      const shape = prop.activeShell()
+      const art = shape.model.children[0].material.map
+      const start = sample(.016, {})
+      samePose(reference, start, w.id)
+      const between = sample(.08, {})
+      const end = sample(.16, {})
+      assert.notDeepEqual(start, between)
+      assert.notDeepEqual(between, end)
+      samePose(end, sample(.16, {}, true), w.id)
+      assert.equal(shape, prop.activeShell())
+      assert.equal(art, prop.activeShell().model.children[0].material.map)
+      assert.equal(lead, prop.group.getObjectByName('lead wrist'))
+      assert.equal(support, prop.group.getObjectByName('support wrist'))
+    }
+  }
+})
+
+test('reverse preview seeks and consecutive interruptions never reuse stale animation poses', () => {
+  for (const w of weapons) {
+    const sample = frameAt(w)
+    const exact = sample(.32, { inspect: .32 }, true)
+    sample(.72, { inspect: .72 })
+    samePose(sample(.32, { inspect: .32 }, true), exact, w.id)
+    sample(.34, { reload: .01 })
+    const midway = sample(.39, { reload: .06 })
+    samePose(sample(.41, { inspect: .001 }), midway, w.id)
+    const settled = sample(.56, { inspect: .15 })
+    samePose(sample(.56, { inspect: .15 }, true), settled, w.id)
+  }
+})
+
+test('compact handoffs transfer continuously across both contact points', () => {
+  for (const w of weapons.filter(w => w.slot === 2)) {
+    for (const t of [.29, .61 / 1.75, .35, .57, 1.01 / 1.75, .64]) {
+      pose(w, { reload: t - 1e-6 })
+      const cell = prop.activeShell().cell
+      const before = cell.position.clone(), angle = cell.quaternion.clone()
+      pose(w, { reload: t + 1e-6 })
+      assert.ok(before.distanceTo(cell.position) < .1, w.id)
+      assert.ok(angle.angleTo(cell.quaternion) < .001, w.id)
+    }
   }
 })

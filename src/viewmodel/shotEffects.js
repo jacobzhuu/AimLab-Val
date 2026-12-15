@@ -92,6 +92,41 @@ function valid(point) {
   return point && Number.isFinite(point[0]) && Number.isFinite(point[1])
 }
 
+// Read the matrices immediately after drawing the hands. The model's world
+// matrix already contains its 0.001 rig scale, the pose and the handedness.
+// The result and both coordinate pairs are reused until the next call.
+export function createRigAnchors() {
+  const point = new T.Vector3()
+  const flash = [0, 0], spark = [0, 0]
+  const anchors = { flash, spark }
+  function project(node, camera, x, y, z, out) {
+    point.set(x, y, z).applyMatrix4(node.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+    if (-point.z < camera.near || -point.z > camera.far) return null
+    point.applyMatrix4(camera.projectionMatrix)
+    out[0] = .5 + .5 * point.x
+    out[1] = .5 - .5 * point.y
+    return valid(out) ? out : null
+  }
+  return (prop, motion, camera) => {
+    if (!motion.weaponId || (motion.slot !== 1 && motion.slot !== 2) ||
+        motion.castKind || motion.volleyCount || motion.reload || motion.inspect ||
+        (motion.sniper && (motion.optical ?? motion.ads) >= .74)) return null
+    const shell = prop.activeShell()
+    const model = shell?.model ?? prop.group
+    for (let node = model; node; node = node.parent) if (!node.visible) return null
+    // The compact shell's first mesh can move independently of the wrist.
+    // Use the shared hand space for imported art with arbitrary model units.
+    const compact = motion.slot === 2
+    const body = compact && shell && model.children[0]?.isMesh ? model.children[0] : model
+    anchors.flash = shell && !motion.ads && !motion.optical
+      ? project(body, camera, 0, 0, -shell.length, flash) : null
+    anchors.spark = compact
+      ? project(body, camera, 40, 42, -104, spark)
+      : project(body, camera, 55, 32, -184, spark)
+    return anchors.flash || anchors.spark ? anchors : null
+  }
+}
+
 export function createShotEffects(preloadRenderer) {
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(0, 1, 1, 0, .01, 4)

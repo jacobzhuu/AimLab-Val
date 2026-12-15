@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'vite'
-import { appendAudio, appendFrames, appendSurfaces } from '../pack-frames.mjs'
+import { appendAudio } from '../pack-frames.mjs'
 
 const [{ output }] = await build({
   configFile: false,
@@ -18,8 +18,6 @@ const [head, tail] = readFileSync('scripts/audit/live-review.html', 'utf8').spli
 const target = resolve('../media/第一人称动态预览.html')
 mkdirSync(resolve('../media'), { recursive: true })
 writeFileSync(target, head)
-appendSurfaces(target)
-appendFrames(target)
 appendAudio(target)
 appendFileSync(target, '<script type="text/plain">' + readFileSync('node_modules/three/LICENSE', 'utf8') + '</script>')
 appendFileSync(target, '<script>' + bundled[0].code.replaceAll('</script>', '<\\/script>') + '</script>' + tail)

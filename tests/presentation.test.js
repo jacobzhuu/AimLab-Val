@@ -7,6 +7,7 @@ import { shopMarkup } from '../src/ui/shop.js'
 import { stowDuration } from '../src/viewmodel/equipMotion.js'
 import { beginReplay, createPresentation } from '../src/viewmodel/presentation.js'
 import { createFramePlayer, frameIndex, frameTransform } from '../src/viewmodel/recordedFrames.js'
+import { shotClip } from '../src/viewmodel/shotMotion.js'
 
 function motion(id, values) {
   const item = byId[id]
@@ -59,9 +60,9 @@ test('asset manifest follows the live shop, with an explicit entry for all four 
   assert.deepEqual(phases.map(p => order.filter(id => recordings[id][p]).length), [17, 6, 0, 17])
 })
 
-test('the existing rig still follows the simulation for every item when recordings are unavailable', () => {
-  const project = createPresentation({})
+test('every 3D rig follows its simulation clock through idle, exit, equip, reload and shot', () => {
   for (const id of presentationIds) {
+    const project = createPresentation()
     const m = motion(id)
     assert.equal(project(m, 1).phase, 'idle')
     assert.equal(project(m, 1.5).idleTime, 0.5)
@@ -75,100 +76,136 @@ test('the existing rig still follows the simulation for every item when recordin
     const reload = project({ ...m, reload: 0.27 }, 5)
     assert.equal(reload.phase, 'reload')
     assert.equal(reload.progress, 0.27)
-    assert.equal(project(m, 7).idleTime, 0)
+    const moving = { ...m, moving: 1, airborne: 1, shotAge: 0 }
+    const { duration } = shotClip(moving, m.slot)
+    assert.equal(project(moving, 6).phase, 'shot', id)
+    moving.shotAge = duration / 2
+    const shot = project(moving, 6 + moving.shotAge)
+    assert.equal(shot.id, id)
+    assert.equal(shot.progress, 0.5)
+    moving.shotAge = duration
+    const idle = project(moving, 6 + duration)
+    assert.equal(idle.phase, 'idle')
+    assert.equal(idle.idleTime, 0)
   }
 })
 
-test('multiple purchases during exit keep the original item, then jump directly to the final choice', () => {
-  const project = createPresentation({})
-  project(motion('warden', { reload: 0.6 }), 0)
-  const a = project(motion('phantom', { equipAge: 0.034 }), 1)
-  const b = project(motion('classic', { equipAge: 0.01 }), 2)
-  assert.equal(a.id, 'warden')
-  assert.equal(b.id, 'warden')
-  assert.equal(b.progress, a.progress)
-  const c = project(motion('ghost', { equipAge: 0.1 }), 3)
+test('switching repeatedly during an interrupted reload keeps one exit and draws only the final choice', () => {
+  const project = createPresentation()
+  assert.equal(project(motion('warden', { reload: 0.6 }), 0).phase, 'reload')
+  let progress = 0
+  for (const [id, age] of [['phantom', 0.75], ['classic', 0.2], ['ghost', 0.4], ['ghost', 0.9]]) {
+    const exit = project(motion(id, { equipAge: age * stowDuration }), 1)
+    assert.equal(exit.id, 'warden')
+    assert.equal(exit.phase, 'unequip')
+    progress = Math.max(progress, age)
+    assert.ok(Math.abs(exit.progress - progress) < 1e-8)
+  }
+  const c = project(motion('ghost', { equipAge: stowDuration }), 2)
   assert.equal(c.id, 'ghost')
   assert.equal(c.phase, 'equip')
-  assert.equal(project(motion('ghost', { castKind: 'lift', equipAge: 0.02 }), 4).phase, 'other')
-  assert.equal(project(motion('ghost'), 5).phase, 'idle')
+  assert.equal(c.progress, 0)
+  const next = project(motion('vandal', { equipAge: stowDuration / 4 }), 3)
+  assert.equal(next.id, 'ghost')
+  assert.equal(next.progress, 0.25)
+})
+
+test('a paused equip seek always uses the requested item and never borrows the outgoing pose', () => {
+  const project = createPresentation()
+  project(motion('guardian', { inspect: .64 }), 2)
+  const start = project(motion('phantom', { equipAge: .01, seekPose: true }), 0)
+  assert.equal(start.phase, 'equip')
+  assert.equal(start.id, 'phantom')
+  assert.equal(start.progress, 0)
 })
 
 test('hidden view never flashes back during exit, including a second switch before the first draw', () => {
   const project = createPresentation()
-  assert.equal(project(motion('operator', { sniper: true, optical: 1 }), 0).visible, false)
-  for (const t of [0.007, 0.017, 0.03, 0.01, 0.04]) {
-    const state = project(motion('sheriff', { equipAge: t }), t)
+  const scoped = motion('operator', { sniper: true, ads: 1 })
+  assert.equal(project({ ...scoped, optical: 0.73 }, 0).visible, true)
+  assert.equal(project({ ...scoped, optical: 0.74 }, 0.1).visible, false)
+  for (const [id, age] of [['vandal', 0.03], ['sheriff', 0.01], ['sheriff', 0.04]]) {
+    const state = project(motion(id, { equipAge: age }), 0.2)
+    assert.equal(state.phase, 'unequip')
+    assert.equal(state.id, 'operator')
     assert.equal(state.visible, false)
-    assert.equal(state.allowFrames, false)
   }
-  assert.equal(project(motion('sheriff', { equipAge: 0.1 }), 1).visible, true)
+  assert.equal(project(motion('sheriff', { equipAge: stowDuration }), 1).visible, true)
   assert.equal(project(motion('sheriff'), 2, 1).visible, false)
+  assert.equal(project(motion('ghost', { equipAge: 0.01 }), 3).visible, false)
+  assert.equal(project(motion('ghost', { equipAge: stowDuration }), 4, 0.5).visible, true)
+})
+
+test('the same 3D item can interrupt a shot with ads, inspection and reload in priority order', () => {
+  const project = createPresentation()
+  const m = motion('vandal', { left: true, legacySkin: true, shotAge: 0.02 })
+  assert.equal(project(m, 0).phase, 'shot')
+  for (const [phase, progress] of [['ads', 0.55], ['inspect', 0.3], ['reload', 0.12]]) {
+    m[phase] = progress
+    const state = project(m, 0.1)
+    assert.equal(state.id, m.weaponId)
+    assert.equal(state.phase, phase)
+    assert.equal(state.progress, progress)
+    assert.equal(state.visible, true)
+  }
+})
+
+test('abilities interrupt an exit and returning to the rig starts a fresh idle', () => {
+  const project = createPresentation()
+  for (const override of [{ castKind: 'lift', equipAge: 0.02 }, { volleyCount: 1, equipAge: 0.02 },
+    { storm: 1, blades: 5 }, { slot: 3 }]) {
+    project(motion('classic'), 0)
+    assert.equal(project(motion('ghost', { equipAge: 0.01 }), 1).phase, 'unequip')
+    const state = project(motion('ghost', override), 2)
+    assert.equal(state.phase, 'other')
+    if (override.slot === 3) assert.equal(state.id, undefined)
+    const back = project(motion('ghost'), 3)
+    assert.equal(back.phase, 'idle')
+    assert.equal(back.idleTime, 0)
+  }
 })
 
 const demo = {
-  vandal: { idle: { start: 0, end: 0.2 }, reload: { start: 3.1, end: 6.1 } },
-  ghost: { idle: { start: 1, end: 1.1 }, equip: { start: 8.2, end: 9.2 } },
+  vandal: { reload: { start: 3, end: 6 } },
+  ghost: { equip: { start: 8, end: 9 } },
 }
 
-test('recordings stay visible during movement and regular hip fire but never cover overrides or other gestures', () => {
-  const project = createPresentation(demo)
-  for (const blocking of [{ legacySkin: true }, { left: true }, { castKind: 'dash' },
-    { inspect: 0.3 }, { ads: 0.5 }, { slot: 3 }, { storm: 1, blades: 5 }]) {
-    assert.equal(project(motion('vandal', blocking), 1).allowFrames, false)
-  }
-  assert.equal(project(motion('vandal'), 1, 0, true).allowFrames, false)
-  assert.equal(project(motion('vandal'), 2).allowFrames, true)
-  const moving = project(motion('vandal', { moving: 1, shotAge: 0.01, airborne: 1, land: 1 }), 2.5)
-  assert.equal(moving.allowFrames, true)
-  assert.equal(moving.idleTime, 0.5)
-  assert.equal(project(motion('vandal'), 3, 0.2).allowFrames, false)
-})
-
-test('captured cut-in and reload follow source seconds even when the simulation unlocks earlier', () => {
-  const project = createPresentation(demo)
-  const m = motion('ghost', { equipAge: 0.1 })
+test('audio keeps the recorded timing while equip and reload finish on the simulation clock', () => {
+  const project = createPresentation()
+  const m = motion('ghost', { equipAge: stowDuration, equipDuration: 0.5 })
   assert.equal(beginReplay(m, 'equip', 1, false, demo), 1)
-  assert.equal(project(m, 1.1).phase, 'equip')
+  assert.deepEqual(m.replay, { id: 'ghost', phase: 'equip', start: 1 + stowDuration, duration: 1 })
+  assert.equal(project(m, 1 + stowDuration).phase, 'equip')
   m.equipAge = Infinity
   const settle = project(m, 1.8 + stowDuration)
-  assert.equal(settle.phase, 'equip')
-  assert.ok(Math.abs(settle.progress - 0.8) < 1e-8)
-  assert.equal(project(m, 1.8 + stowDuration).progress, settle.progress)
-  assert.equal(project(m, 2 + stowDuration).phase, 'idle')
+  assert.equal(settle.phase, 'idle')
+  assert.equal(m.replay.duration, 1)
   const w = motion('vandal', { reload: 0.4 })
-  beginReplay(w, 'reload', 3, false, demo)
-  assert.ok(Math.abs(project(w, 4.5).progress - 0.5) < 1e-8)
+  assert.equal(beginReplay(w, 'reload', 3, false, demo), 3)
+  assert.equal(w.replay.start, 3)
+  assert.equal(project(w, 4.5).progress, 0.4)
   w.reload = 0
-  assert.equal(project(w, 5.8).phase, 'reload')
-  w.replay = null
-  assert.equal(project(w, 5.81).phase, 'idle')
+  assert.equal(project(w, 5.8).phase, 'idle')
+  assert.equal(w.replay.phase, 'reload')
 })
 
-test('interrupted real actions hold the last rendered image across retargets and skip missing footage', () => {
-  const project = createPresentation(demo)
-  const m = motion('vandal', { reload: 0.5 })
-  beginReplay(m, 'reload', 1, false, demo)
-  project(m, 2.5).recorded = true
-  for (const [id, age] of [['ghost', 0.031], ['warden', 0.014], ['ghost', 0.022]]) {
-    const next = motion(id, { equipAge: age })
-    beginReplay(next, 'equip', 2.5, false, demo)
-    const state = project(next, 2.5 + age)
-    assert.equal(state.phase, 'unequip')
-    assert.equal(state.id, 'vandal')
-    assert.equal(state.holdLast, true)
-    assert.equal(state.allowFrames, true)
-    state.recorded = true
-  }
-  for (const [id, phase, action] of [['ghost', 'reload', { reload: 0.6 }], ['vandal', 'equip', { equipAge: 0.2 }]]) {
-    const next = motion(id, action)
-    assert.equal(beginReplay(next, phase, 3, false, demo), undefined)
-    const state = project(next, 3.2)
-    assert.equal(state.phase, 'idle')
-    assert.equal(state.allowFrames, true)
+test('missing or overridden audio clears a prior take without suppressing the live animation', () => {
+  const project = createPresentation()
+  for (const [id, options, imported] of [['ghost'], ['vandal', { legacySkin: true }], ['vandal', {}, true]]) {
+    const m = motion('vandal')
+    beginReplay(m, 'reload', 0, false, demo)
+    assert.ok(m.replay)
+    Object.assign(m, motion(id, options), { reload: 0.6 })
+    assert.equal(beginReplay(m, 'reload', 1, imported, demo), undefined)
+    assert.equal(m.replay, null)
+    const state = project(m, 1)
     assert.equal(state.id, id)
+    assert.equal(state.phase, 'reload')
+    assert.equal(state.progress, 0.6)
   }
-  assert.equal(project(motion('warden'), 4).allowFrames, false)
+  const equip = motion('vandal', { equipAge: 0.2 })
+  assert.equal(beginReplay(equip, 'equip', 2, false, demo), undefined)
+  assert.equal(project(equip, 2.2).phase, 'equip')
 })
 
 test('media entries reject missing frames, external URLs and invalid source timings', () => {

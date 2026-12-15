@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhongMaterial, RepeatWrapping } from 'three'
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhongMaterial, RepeatWrapping, TextureLoader, MirroredRepeatWrapping } from 'three'
 
 // One tile for the whole set. Long, faint streaks stay in the object's frame
 // while a broad, low-contrast sky band moves with the eye during inspection.
@@ -37,15 +37,35 @@ function brushedCoating() {
   return map
 }
 
-export function graphiteFinish() {
+// Keep the high-resolution painted grain in local coordinates. This is a
+// single neutral material tile, not a view-dependent picture of the prop.
+function satin(manager) {
+  const url = new URL('../art/finish/slate.webp', import.meta.url)
+  const map = new TextureLoader(manager).load(url.href)
+  map.name = 'Graphite / brushed slate'
+  map.wrapS = map.wrapT = MirroredRepeatWrapping
+  map.anisotropy = 4
+  return map
+}
+
+export function graphiteFinish(manager) {
+  const painted = typeof Image !== 'undefined' && typeof document !== 'undefined' && typeof document.createElementNS === 'function'
+
   const mat = new MeshPhongMaterial({
-    vertexColors: true, map: brushedCoating(), specular: 0x464342, shininess: 36,
+    vertexColors: true, map: painted ? satin(manager) : brushedCoating(), specular: 0x403f45, shininess: 43,
   })
   mat.name = 'Graphite / graphite and nickel'
   mat.userData.graphite = true
   // A soft reflection lobe on the upper planes and a thinner bright line on
   // grazing bevels. One opaque pass for the whole model, including its glass.
   mat.onBeforeCompile = shader => {
+    if (painted) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+        // Re-centre the neutral tile and preserve the authored albedo.
+        float grain = texture2D(map, vMapUv).g - 0.72565;
+        diffuseColor.rgb *= clamp(0.856 + 3.4 * grain, 0.66, 1.12);
+      `)
+    }
     shader.fragmentShader = shader.fragmentShader.replace('#include <envmap_fragment>', `
       #include <envmap_fragment>
       vec3 eyeDir = normalize(vViewPosition);
@@ -57,8 +77,12 @@ export function graphiteFinish() {
       float intensity = (0.009 + 0.074 * grazing * grazing) * (0.17 + 0.83 * finish);
       float plane = smoothstep(-0.25, 0.97, normal.y);
       float window = 1.0 - smoothstep(0.0, 0.55, abs(reflected.x + 0.32 * reflected.z + 0.5));
-      outgoingLight += vec3(1.0, 0.96, 0.89) * finish * (0.008 + plane * (0.028 + 0.16 * window));
-      outgoingLight += vec3(0.93, 0.97, 1.0) * intensity * (skylight + stripe * 0.7);
+      outgoingLight += vec3(1.0, 0.91, 0.85) * finish * (0.018 + plane * (0.028 + 0.121 * window));
+      float roof = 1.0 - smoothstep(.0, .39, abs(reflected.x + reflected.z * .56 + .39));
+      float satinBand = 1.0 - smoothstep(.0, .084, abs(reflected.y - .38 * reflected.z + .045));
+      outgoingLight += vec3(.70, .81, 1.) * intensity * (skylight + stripe * .75 + roof * 1.05);
+      outgoingLight += vec3(.86, .92, 1.) * finish * satinBand * .022;
+      outgoingLight *= mix(vec3(1.025, .976, .945), vec3(.93, .965, 1.065), skylight);
     `)
   }
   return mat

@@ -1,4 +1,4 @@
-import { appendFrames, appendAudio, appendSurfaces } from './pack-frames.mjs'
+import { appendAudio } from './pack-frames.mjs'
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 const read = (path) => readFileSync('dist/' + path, 'utf8')
 let page = read('index.html')
@@ -22,8 +22,6 @@ writeFileSync('dist/THIRD-PARTY-NOTICES.txt', licenses)
 const standalone = 'dist/IndoorRange.html'
 const end = page.lastIndexOf('</body>')
 writeFileSync(standalone, page.slice(0, end))
-appendSurfaces(standalone)
-appendFrames(standalone, true)
 appendAudio(standalone)
 appendFileSync(standalone, page.slice(end))
 if (process.platform === 'win32') {

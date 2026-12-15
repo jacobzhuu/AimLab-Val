@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { stepLength } from '../gameplay/controller.js'
 import { skyHands, castDrop } from './skyKit.js'
+import { frameInspection } from './inspectFraming.js'
 import { createGrove } from './grove.js'
 import { applyEquip, applyDisplay } from './equipMotion.js'
 import { lensHeight } from './crests.js'
@@ -240,7 +241,7 @@ function makePulse(parent) {
   }
 }
 
-export function createViewmodel() {
+export function createViewmodel(manager) {
   const group = new THREE.Group()
   const carrier = new THREE.Group()
   group.scale.setScalar(0.001)
@@ -254,7 +255,7 @@ export function createViewmodel() {
   carrier.add(grove)
   const animateGrove = createGrove(grove, buildPart, paint)
   const poseKit = createFieldKit(group, buildPart, sweep, paint, grove)
-  const graphite = createGraphite(buildPart)
+  const graphite = createGraphite(buildPart, manager)
   let custom = null
   const selected = [null, null]
   let current = null
@@ -296,7 +297,7 @@ export function createViewmodel() {
     return 0.1042 + slope * (scopeDepth + 0.622)
   }
 
-  function update(dt, elapsed, motion = {}, handFovScale = 1) {
+  function update(dt, elapsed, motion = {}, handFovScale = 1, aspect = 16 / 9) {
     const {
       moving = 0,
       sprint = 0,
@@ -423,7 +424,14 @@ export function createViewmodel() {
         group.position.x += (compact ? -0.139 : 0.117) * sweep
         group.position.y += (compact ? 0.048 : 0.125) * sweep
         group.position.z -= (compact ? 0.02 : 0.2 + 0.0007 * Math.max(0, current.length - 983)) * sweep
+        frameInspection(group, motion, current, aspect, handFovScale)
       }
+    }
+    if (current && !blades && !relay) {
+      const balance = offAxis * (1 - display) * (1 - reach) * (1 - swap)
+      group.position.y += balance * .0028 * cos(elapsed * 2)
+      group.position.x += balance * .0018 * sin(elapsed)
+      group.rotation.z += balance * .0036 * sin(elapsed * 2)
     }
     if (motion.sniper && current && ads > 0 && motion.optical < 1) {
       // Bring the dark glass to centre just before the lens replaces it.
@@ -463,9 +471,8 @@ export function createViewmodel() {
     return shell?.rest || gallery()[slot - 1]
   }
   const isImported = (source) => source === custom || (poseKit.hasSide() && source === poseKit.getKit()[0])
-  function handsOnly() {
-    if (current) current.model.visible = false
-    pulse.hide()
+  return {
+    group, update, activeShell: () => current, hidePulse: pulse.hide, fire: pulse.trigger,
+    prepare: finish, setCustom, equipped, dropped, gallery, isImported,
   }
-  return { group, update, handsOnly, fire: pulse.trigger, prepare: finish, setCustom, equipped, dropped, gallery, isImported }
 }

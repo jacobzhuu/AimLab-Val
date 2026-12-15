@@ -1,5 +1,5 @@
 import { byId } from '../gameplay/arsenal.js'
-import { presentationIds } from '../assets/first-person/catalog.js'
+import { presentationIds } from '../assets/first-person/order.js'
 import { skills } from '../gameplay/controller.js'
 import { armorTypes, buyArmor, vitals } from '../gameplay/vitals.js'
 import { icon } from './icons.js'

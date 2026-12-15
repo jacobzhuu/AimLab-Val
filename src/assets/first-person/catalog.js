@@ -1,12 +1,7 @@
 import approved from './takes.json' with { type: 'json' }
+import { presentationIds } from './order.js'
 
-// Presentation order is independent of the saved inventory indices.
-export const presentationIds = Object.freeze([
-  'classic', 'shorty', 'frenzy', 'ghost', 'bandit', 'sheriff',
-  'stinger', 'spectre', 'bucky', 'judge',
-  'bulldog', 'guardian', 'warden', 'phantom', 'vandal',
-  'marshal', 'outlaw', 'operator', 'ares', 'odin',
-])
+export { presentationIds }
 export const phases = Object.freeze(['idle', 'equip', 'unequip', 'reload'])
 
 // Only reviewed, right-handed default appearances belong here. A missing

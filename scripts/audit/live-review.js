@@ -1,16 +1,17 @@
 import { createScene } from '../../src/scene.js'
 import { createSound } from '../../src/sound.js'
 import { audioTakes } from '../../src/assets/first-person/audio.js'
-import { presentationIds as ids, recordings } from '../../src/assets/first-person/catalog.js'
+import { presentationIds as ids } from '../../src/assets/first-person/order.js'
 import { byId } from '../../src/gameplay/arsenal.js'
 import { resetCasting } from '../../src/gameplay/actionTrack.js'
-import { projectEquip } from '../../src/viewmodel/equipMotion.js'
-import { reloadCues } from '../../src/viewmodel/gestureCues.js'
+import { projectEquip, inspectDuration } from '../../src/viewmodel/equipMotion.js'
+import { reloadCues, inspectCues } from '../../src/viewmodel/gestureCues.js'
+import { shotClip } from '../../src/viewmodel/shotMotion.js'
 
 const art = import.meta.glob('../../src/art/shop/*.webp', { eager: true, query: '?inline', import: 'default' })
 const get = id => document.getElementById(id)
 const title = id => id[0].toUpperCase() + id.slice(1)
-const names = { idle: '静止', move: '移动', fire: '开火', equip: '切入', reload: '换弹' }
+const names = { idle: '静止', move: '移动', fire: '开火', equip: '切入', reload: '换弹', inspect: '检视' }
 const buttons = [...document.querySelectorAll('[data-action]')]
 const sound = createSound(audioTakes)
 const motion = {
@@ -22,7 +23,7 @@ const motion = {
 resetCasting(motion)
 let view, item, paused = false, muted = false, action = 'idle', ready = false, revision = 0
 let time = 0, start = 0, duration = 0, last, fpsTime = 0, frames = 0
-let category, selected
+let category, selected, redraw = false, looping = false
 const choices = ids.map((id, i) => {
   const offer = byId[id]
   if (category !== offer.category) {
@@ -39,15 +40,27 @@ const choices = ids.map((id, i) => {
   const label = document.createElement('span')
   label.innerHTML = offer.name + '<small>' + title(id) + '</small>'
   button.append(img, label)
-  button.onclick = () => select(i, true)
+  button.onclick = () => select(i, true).catch(failed)
   get('items').append(button)
   return button
 })
 
+const slider = get('progress')
+const readout = get('readout')
+const atEnd = () => duration > 0 && time >= start + duration
+const position = () => duration ? Math.min(1, (time - start) / duration) : 0
 function status() {
-  get('status').textContent = (paused ? '已暂停 · ' : '') + names[action]
-  get('pause').innerHTML = (paused ? '继续' : '暂停') + '<kbd>空格</kbd>'
-  for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.action === action)
+  get('status').textContent = names[action] + (atEnd() ? '完成' : paused ? ' · 已暂停' : '')
+  get('pause').textContent = atEnd() ? '重播' : paused ? '继续' : '暂停'
+  if (paused) get('fps').textContent = '— FPS'
+  for (const button of buttons) button.setAttribute('aria-pressed', button.dataset.action === action)
+  slider.disabled = get('loop').disabled = get('back').disabled = get('forward').disabled = !duration
+  get('loop').setAttribute('aria-pressed', !!duration && looping)
+  if (!duration) {
+    slider.value = 0
+    readout.value = paused ? '已暂停' : '连续播放'
+    slider.removeAttribute('aria-valuetext')
+  }
 }
 
 function prepareSound(id) {
@@ -57,16 +70,13 @@ function prepareSound(id) {
 }
 
 function describe(i) {
-  const id = ids[i], set = recordings[id]
+  const id = ids[i]
   get('name').innerHTML = byId[id].name + '<small>' + title(id) + '</small>'
   get('index').textContent = String(i + 1).padStart(2, '0') + ' / ' + ids.length
-  const video = set.idle ? '手持使用原片外观和原项目手模。录屏动作保留片中手型，已调整手套颜色。'
-    : '原片未收录该款式，画面使用项目原有三维模型。'
-  const coverage = phases => phases.map(phase => names[phase] + (set[phase] ? '已收录' : '缺失')).join('、')
-  const audio = ['fire', 'equip', 'reload'].map(p => names[p] + (audioTakes[id]?.[p] ? '已收录' : '缺失'))
-  get('notes').innerHTML = video + '<br><b>原片动作　</b>' + coverage(['equip', 'reload']) +
-    '。缺失动作沿用项目演示。<br><b>原片录音　</b>' + audio.join('、') + '。缺失录音沿用项目音效。'
-  choices.forEach((b, index) => b.setAttribute('aria-current', index === i))
+  const audio = ['inspect', 'equip', 'reload', 'fire'].map(phase =>
+    '<span>' + names[phase] + ' · ' + (audioTakes[id]?.[phase] ? '原片录音' : '项目音效') + '</span>')
+  get('notes').innerHTML = '<b>三维模型　/　声音来源</b>' + audio.join('')
+  choices.forEach((button, index) => button.setAttribute('aria-current', index === i))
   const nav = get('items'), button = choices[i]
   const top = button.getBoundingClientRect().top - nav.getBoundingClientRect().top
   if (top < 0 || top + button.offsetHeight > nav.clientHeight)
@@ -76,6 +86,10 @@ function describe(i) {
 async function select(index, animate) {
   const i = (index + ids.length) % ids.length
   const next = byId[ids[i]], ticket = ++revision
+  // Keep a paused inspection at the same normalized pose, including when
+  // crossing between the two slots with different inspection durations.
+  const compare = paused && !atEnd()
+  const fraction = position()
   selected = i
   ready = false
   sound.stopAction()
@@ -86,83 +100,133 @@ async function select(index, animate) {
   item = next
   Object.assign(motion, {
     weaponId: item.id, slot: item.slot, zoom: item.zoom, sniper: item.category === 'sniper',
-    equipDuration: item.equip, reloadDuration: item.refill, shotCount: 0,
+    equipDuration: item.equip, reloadDuration: item.refill, shotCount: 0, shotAge: Infinity,
   })
   view.project(motion)
   get('loading').hidden = true
   ready = true
-  play(animate ? 'equip' : 'idle')
+  if (compare) play(action, fraction)
+  else play(animate ? 'equip' : 'idle')
 }
 
-function play(next) {
-  if (!ready) return
-  sound.stopAction()
-  paused = false
+function pause(value) {
+  paused = value
   last = undefined
+  if (paused) sound.stopAction()
+  sound.volume(paused || muted ? 0 : .65)
+  status()
+}
+
+function play(next, fraction) {
+  sound.stopAction()
   start = time
   action = next
   duration = 0
   const gap = motion.shotAge
-  Object.assign(motion, { equipAge: Infinity, replay: null, reload: 0, recoil: 0, shotAge: Infinity })
+  const silent = fraction !== undefined
+  Object.assign(motion, {
+    equipAge: Infinity, replay: null, reload: 0, inspect: 0, recoil: 0, shotAge: Infinity, seekPose: false,
+  })
   if (next === 'fire') {
-    duration = .68
+    const take = audioTakes[item.id]?.fire
+    const tail = take ? take.end - take.start + (take.offset ?? 0) : 0
+    duration = Math.max(.68, shotClip(motion, item.slot).duration, tail)
     motion.shotCount = gap <= 1.5 / item.rate ? motion.shotCount + 1 : 1
     motion.shotGap = gap
-    motion.shotAge = 0
-    motion.recoil = 1
-    view.prop.fire()
-    if (!muted) sound.play('pulse', { weaponId: item.id, slot: item.slot })
+    if (!silent) view.prop.fire()
   } else if (next === 'equip') {
     motion.equipAge = 0
     view.replay(motion, next, time)
-    duration = motion.replay ? motion.replay.start - time + motion.replay.duration : item.equip
+    const take = motion.replay
+    duration = take ? Math.max(item.equip, take.start - time + take.duration) : item.equip
   } else if (next === 'reload') {
     duration = motion.reloadDuration = view.replay(motion, next, time) ?? item.refill
-    motion.reload = Number.EPSILON
+  } else if (next === 'inspect') {
+    duration = inspectDuration[item.slot]
   }
-  status()
+  if (silent) return seek(fraction)
+  pause(false)
+  if (muted) return
+  if (next === 'fire') sound.play('pulse', { weaponId: item.id, slot: item.slot })
+  if (next === 'inspect') sound.play('inspect', { slot: item.slot })
+}
+
+function seek(fraction) {
+  if (!ready) return
+  const age = duration * Math.max(0, Math.min(1, fraction))
+  if (action === 'fire' && age < motion.shotAge) view.prop.fire()
+  time = start + age
+  // Scrubbing backwards is not an interrupted action. Sample the exact
+  // requested pose without a timed blend from the previous frame.
+  motion.seekPose = true
+  pause(true)
+  redraw = true
 }
 
 function togglePause() {
   if (!ready) return
-  paused = !paused
-  if (paused) get('fps').textContent = '— FPS'
-  last = undefined
-  if (paused) sound.stopAction()
-  status()
+  if (atEnd()) play(action)
+  else pause(!paused)
 }
 function cue(name, pan) {
-  if (!muted && !sound.captured(motion.replay)) sound.play(name, { slot: item.slot, pan })
+  if (!muted && !paused && !sound.captured(motion.replay)) sound.play(name, { slot: item.slot, pan })
 }
-function frame(now) {
-  requestAnimationFrame(frame)
-  if (!ready || paused || document.hidden) return
-  const dt = last == null ? 0 : Math.min(.12, (now - last) / 1000)
-  last = now
-  time += dt
+
+// Sample the same normalized tracks as the game. On a seek only update the
+// pose, without replaying sounds crossed while dragging the slider.
+function sample(dt) {
   const age = time - start
   motion.moving += (Number(action === 'move') - motion.moving) * (1 - Math.exp(-20 * dt))
   motion.stride = motion.moving * item.speed * dt
-  motion.shotAge += dt
-  motion.recoil *= Math.exp(-19 * dt)
-  if (action === 'equip') projectEquip(motion, Math.max(0, item.equip - age), cue)
-  if (action === 'reload') {
-    motion.reload = Math.max(Number.EPSILON, age / duration)
+  if (action === 'equip') {
+    if (paused) motion.equipAge = age < item.equip ? age : Infinity
+    else projectEquip(motion, Math.max(0, item.equip - age), cue)
+  } else if (action === 'inspect') {
+    motion.inspect = Math.max(Number.EPSILON, position())
+    inspectCues(item.slot, (age - dt) / duration, motion.inspect, cue)
+  } else if (action === 'reload') {
+    motion.reload = Math.max(Number.EPSILON, position())
     reloadCues(item.slot, age - dt, age, cue, duration)
+  } else if (action === 'fire') {
+    motion.shotAge = age
+    motion.recoil = Math.exp(-19 * age)
   }
-  if (duration && age >= duration) play('idle')
-  get('progress').value = duration ? age / duration : 0
-  sound.sync(motion.replay, time)
+  if (duration) {
+    slider.value = position()
+    readout.value = age.toFixed(2) + '/' + duration.toFixed(2) + 's'
+    slider.setAttribute('aria-valuetext', readout.value)
+  }
+  if (!paused) sound.sync(motion.replay, time)
   view.render(dt, time, motion, null)
-  if (dt) frames++
-  else {
-    fpsTime = now
-    frames = 0
+  motion.seekPose = false
+}
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  if (!ready || (paused && !redraw) || document.hidden) return
+  redraw = false
+  let dt = paused || last == null ? 0 : Math.min(.12, (now - last) / 1000)
+  last = now
+  time += dt
+  if (!paused && atEnd()) {
+    if (looping) play(action)
+    else {
+      time = start + duration
+      pause(true)
+    }
+    dt = 0
   }
-  if (now - fpsTime >= 600) {
-    get('fps').textContent = Math.round(1000 * frames / (now - fpsTime)) + ' FPS'
+  sample(dt)
+  if (!dt) {
     fpsTime = now
     frames = 0
+  } else {
+    frames++
+    if (now - fpsTime >= 600) {
+      get('fps').textContent = Math.round(1000 * frames / (now - fpsTime)) + ' FPS'
+      fpsTime = now
+      frames = 0
+    }
   }
 }
 
@@ -171,34 +235,48 @@ function trigger(next) {
   prepareSound(item.id)
   play(next)
 }
-for (const b of buttons) b.onclick = () => trigger(b.dataset.action)
+for (const button of buttons) button.onclick = () => trigger(button.dataset.action)
 get('scene').onclick = () => trigger('fire')
 get('pause').onclick = togglePause
+get('back').onclick = () => seek(position() - 1 / (60 * duration))
+get('forward').onclick = () => seek(position() + 1 / (60 * duration))
+slider.oninput = () => seek(slider.valueAsNumber)
+get('loop').onclick = () => {
+  looping = !looping
+  if (looping && atEnd()) play(action)
+  else status()
+}
 get('sound').onclick = () => {
   muted = !muted
-  sound.volume(muted ? 0 : .65)
+  sound.volume(muted || paused ? 0 : .65)
   if (!muted && item) prepareSound(item.id)
   get('sound').textContent = muted ? '声音关' : '声音开'
+  get('sound').setAttribute('aria-pressed', !muted)
 }
 window.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || !item) return
   const key = e.key.toLowerCase()
-  const next = { s: 'idle', w: 'move', f: 'fire', e: 'equip', r: 'reload' }[key]
+  const next = { s: 'idle', w: 'move', f: 'fire', e: 'equip', r: 'reload', y: 'inspect' }[key]
   if (next) trigger(next)
   else if (key === ' ') togglePause()
-  else if (key === 'arrowright' || key === 'arrowleft') select(selected + (key === 'arrowright' ? 1 : -1), true)
-  else return
+  else if (e.target !== slider && (key === 'arrowright' || key === 'arrowleft')) {
+    select(selected + (key === 'arrowright' ? 1 : -1), true).catch(failed)
+  } else return
   e.preventDefault()
 })
+window.addEventListener('resize', () => { redraw = true })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && ready && !paused) togglePause()
 })
+function failed(error) {
+  ready = false
+  get('loading').hidden = false
+  get('loading').textContent = '训练场载入失败，请检查 WebGL 2 支持。' + error.message
+  console.error(error)
+}
 async function boot() {
   view = createScene(get('scene'))
   await select(ids.indexOf('vandal'), false)
 }
 requestAnimationFrame(frame)
-boot().catch(error => {
-  get('loading').textContent = '训练场载入失败，请检查 WebGL 2 支持。' + error.message
-  console.error(error)
-})
+boot().catch(failed)

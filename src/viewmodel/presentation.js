@@ -1,78 +1,66 @@
-import { recordings } from '../assets/first-person/catalog.js'
+import takes from '../assets/first-person/audio/takes.json' with { type: 'json' }
 import { stowDuration } from './equipMotion.js'
 import { skyHands } from './skyKit.js'
 import { shotClip } from './shotMotion.js'
 
 const clamp = (n) => Math.max(0, Math.min(1, n))
-function capture(m, imported, catalog) {
-  const id = m.weaponId
-  if (m.slot === 3 || m.left || imported || (m.legacySkin && (id === 'classic' || id === 'vandal'))) return
-  if (catalog[id]?.idle) return catalog[id]
-}
 
-// The final settling frames can outlast the inventory timer. An input
-// that takes the hands away cancels this track without extending that timer.
-export function beginReplay(m, phase, time, imported = false, catalog = recordings) {
-  const clip = capture(m, imported, catalog)?.[phase]
+// The captured audio owns its own tail, never the visible pose. For example
+// free practice can use the sound's duration, while a timed exercise can
+// finish its animation early without holding the hands on a recorded frame.
+export function beginReplay(m, phase, time, imported = false, catalog = takes) {
+  const id = m.weaponId
+  const custom = imported || (m.legacySkin && (id === 'classic' || id === 'vandal'))
+  const clip = !custom && m.slot !== 3 && catalog[id]?.[phase]
   m.replay = clip ? {
-    id: m.weaponId, phase, start: time + (phase === 'equip' ? stowDuration : 0),
+    id, phase, start: time + (phase === 'equip' ? stowDuration : 0),
     duration: clip.end - clip.start,
   } : null
   return m.replay?.duration
 }
 
-// Use only simulation time. A pause, a shop click or a late image decode
-// cannot advance or restart a transition on a separate wall clock.
-export function createPresentation(catalog = recordings) {
+// The same rig stays on screen for every gesture. A rapid second switch
+// retargets the incoming pose, without swapping the outgoing model early.
+export function createPresentation() {
   let previous
-  return function project(m, time, lowered = 0, imported = false) {
-    const visible = lowered < 1 && !(m.sniper && (m.optical ?? m.ads) >= 0.74)
+  return function project(m, time, lowered = 0) {
+    const visible = lowered < 1 && !(m.sniper && (m.optical ?? m.ads) >= .74)
     const switching = Number.isFinite(m.equipAge) && !m.volleyCount && !m.castKind
-    if (switching && m.equipAge < stowDuration && previous) {
-      // A second switch during the exit retargets the next draw. Keep the
-      // last *presented* item and its visibility, even across same-slot buys.
-      const exiting = previous.phase === 'unequip'
-      const progress = Math.max(exiting ? previous.progress : 0, clamp(m.equipAge / stowDuration))
+    if (switching && m.equipAge < stowDuration && previous && !m.seekPose) {
+      const exit = previous.phase === 'unequip' ? previous.progress : 0
       previous = {
-        id: previous.id, phase: 'unequip', progress,
-        visible: previous.visible && visible, recorded: false,
-        holdLast: !catalog[previous.id]?.unequip,
-        allowFrames: visible && previous.allowFrames && previous.recorded && !m.left && !lowered,
+        id: previous.id, phase: 'unequip', visible: previous.visible && visible,
+        progress: Math.max(exit, clamp(m.equipAge / stowDuration)),
       }
       return previous
     }
 
     const id = m.slot === 3 ? undefined : m.weaponId
-    const set = capture(m, imported, catalog)
     let phase = 'other', progress = 0
-    const occupied = m.castKind || m.volleyCount || skyHands(m)
-    if (id && !occupied) {
-      if (set && (switching || m.reload || (!m.inspect && !m.ads && !m.optical))) {
-        // Never expose the alternate rig for a single shot, a footstep or
-        // a gap in the capture. Keep the same right-hand image throughout.
-        const replay = m.replay
-        if (replay?.id === id && time + 1e-9 < replay.start + replay.duration) {
-          phase = replay.phase
-          progress = clamp((time - replay.start) / replay.duration)
-        } else phase = 'idle'
-      } else if (switching) {
+    if (id && !m.castKind && !m.volleyCount && !skyHands(m)) {
+      if (switching) {
         phase = 'equip'
-        progress = clamp((m.equipAge - stowDuration) / Math.max(0.001, (m.equipDuration || 1) - stowDuration))
+        progress = clamp((m.equipAge - stowDuration) / Math.max(.001, (m.equipDuration || 1) - stowDuration))
       } else if (m.reload > 0) {
         phase = 'reload'
         progress = clamp(m.reload)
-      } else if (!m.inspect && !m.ads && !m.optical && !(m.shotAge < shotClip(m, m.slot)?.duration)) {
-        phase = 'idle'
+      } else if (m.inspect > 0) {
+        phase = 'inspect'
+        progress = clamp(m.inspect)
+      } else if (m.ads || m.optical) {
+        phase = 'ads'
+        progress = clamp(m.ads || m.optical)
+      } else {
+        const clip = shotClip(m, m.slot)
+        if (m.shotAge >= 0 && m.shotAge < clip?.duration) {
+          phase = 'shot'
+          progress = m.shotAge / clip.duration
+        } else phase = 'idle'
       }
     }
-    const allowFrames = !!set && visible && !lowered && phase !== 'other'
-    const sameIdle = phase === 'idle' && previous?.phase === phase && previous.id === id &&
-      previous.allowFrames === allowFrames
+    const sameIdle = phase === 'idle' && previous?.phase === phase && previous.id === id
     const idleStart = sameIdle ? previous.idleStart : time
-    previous = {
-      id, phase, progress, visible, recorded: false, idleStart, allowFrames,
-      idleTime: Math.max(0, time - idleStart),
-    }
+    previous = { id, phase, progress, visible, idleStart, idleTime: Math.max(0, time - idleStart) }
     return previous
   }
 }

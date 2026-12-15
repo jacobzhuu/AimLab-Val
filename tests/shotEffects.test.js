@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { createShotEffects } from '../src/viewmodel/shotEffects.js'
+import { createRigAnchors, createShotEffects } from '../src/viewmodel/shotEffects.js'
 
 function setup() {
   const fx = createShotEffects()
@@ -154,4 +154,85 @@ test('prewarming queues the same pooled materials used by the first frame', () =
   assert.ok(fx.draw(renderer, { weaponId: 'vandal', shotAge: 0, shotCount: 1 }, 1, 1.6,
     { flash: [.7, .6], spark: [.71, .63] }, true))
   fx.dispose()
+})
+
+function anchorFixture() {
+  const root = new T.Group(), group = new T.Group(), model = new T.Group()
+  const camera = new T.PerspectiveCamera(60, 16/9, .005, 10)
+  camera.position.z = .03
+  camera.updateMatrixWorld()
+  group.position.set(.33, -.21, -.5)
+  group.scale.setScalar(.001)
+  group.rotation.set(.08, .07, .01, 'YXZ')
+  model.position.set(-12, 2, 10)
+  root.add(group)
+  group.add(model)
+  root.updateMatrixWorld()
+  const shell = { model, length: 960 }
+  const motion = { slot: 1, weaponId: 'vandal' }
+  const prop = { group, activeShell: () => shell }
+  const project = createRigAnchors()
+  return { root, shell, motion, camera, prop, sample: () => project(prop, motion, camera) }
+}
+
+test('rig anchors follow the animated model, camera and mirrored parent without allocating new pairs', () => {
+  const { root, shell, camera, sample } = anchorFixture()
+  const first = sample()
+  const { flash, spark } = first
+  const x = flash[0], sx = spark[0]
+  assert.ok(x > .5 && sx > x)
+  root.scale.x = -1
+  root.updateMatrixWorld()
+  assert.equal(sample(), first)
+  assert.equal(first.flash, flash)
+  assert.equal(first.spark, spark)
+  assert.ok(Math.abs(flash[0] + x - 1) < 1e-8)
+  assert.ok(Math.abs(spark[0] + sx - 1) < 1e-8)
+  shell.model.rotation.x = .05
+  camera.aspect = 4/3
+  camera.updateProjectionMatrix()
+  root.updateMatrixWorld()
+  const tip = shell.model.localToWorld(new T.Vector3(0, 0, -shell.length)).project(camera)
+  assert.deepEqual(sample().flash, [(tip.x + 1)/2, (1 - tip.y)/2])
+})
+
+test('the compact mesh moves separately and native light is preserved for zoom, legacy and custom art', () => {
+  const { root, shell, prop, motion, sample } = anchorFixture()
+  motion.slot = 2
+  motion.weaponId = 'classic'
+  shell.length = 315
+  const face = new T.Mesh()
+  shell.model.add(face)
+  root.updateMatrixWorld()
+  const before = sample().flash[0]
+  face.position.z = 12
+  root.updateMatrixWorld()
+  assert.notEqual(sample().flash[0], before)
+  for (const field of ['ads', 'optical']) {
+    motion[field] = .4
+    assert.equal(sample().flash, null)
+    assert.ok(sample().spark.every(Number.isFinite))
+    motion[field] = 0
+  }
+  prop.activeShell = () => null
+  assert.equal(sample().flash, null)
+  assert.ok(sample().spark.every(Number.isFinite))
+})
+
+test('hidden, interrupted and behind-camera rigs have no visible anchors', () => {
+  const { root, shell, motion, sample } = anchorFixture()
+  root.visible = false
+  assert.equal(sample(), null)
+  root.visible = true
+  for (const key of ['reload', 'inspect', 'castKind', 'volleyCount']) {
+    motion[key] = 1
+    assert.equal(sample(), null)
+    motion[key] = 0
+  }
+  motion.slot = 3
+  assert.equal(sample(), null)
+  motion.slot = 1
+  shell.model.position.z = 2400
+  root.updateMatrixWorld()
+  assert.equal(sample(), null)
 })
