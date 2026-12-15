@@ -13,7 +13,7 @@
 
 ## 查看本版
 
-打开 `../media/动作回放.html`。选择片段或动作节点，按左右方向键逐帧移动，空格切换播放。页面内嵌本项目的 60 帧预览，只有打开官方链接才需要联网。下表为项目视频全局帧号，与上表的原片帧号相互独立。
+打开 `../media/技能回放/动作回放.html`。选择片段或动作节点，按左右方向键逐帧移动，空格切换播放。页面内嵌本项目的 60 帧预览，只有打开官方链接才需要联网。下表为项目视频全局帧号，与上表的原片帧号相互独立。
 
 | 片段 | 帧号 | 关键节点 |
 | --- | --- | --- |
@@ -43,15 +43,15 @@ python scripts/skills/analyze.py /path/to/clips /path/to/results
 
 ## 重新生成项目预览
 
-在源码根目录运行 `npm ci`，再运行 `node scripts/skills/render.mjs`。在支持 WebGL 2 的桌面浏览器中打开终端打印的本机地址一次。显示渲染完成后停止服务。将下方 FRAMES 设为终端打印的输出目录，生成的 MP4 和 HTML 存放在仓库旁的 `../media/` 目录。
+在源码根目录运行 `npm ci`，再运行 `node scripts/skills/render.mjs`。在支持 WebGL 2 的桌面浏览器中打开终端打印的本机地址一次。显示渲染完成后停止服务。将下方 FRAMES 设为终端打印的输出目录，生成的 MP4 和 HTML 存放在仓库旁的 `../media/技能回放/` 目录。
 
 ```sh
 FRAMES=/path/to/frames
-mkdir -p ../media
+mkdir -p ../media/技能回放
 node scripts/skills/audio.mjs "$FRAMES/skills.f32"
 ffmpeg -framerate 60 -i "$FRAMES/%04d.jpg" -f f32le -ar 32000 -ac 2 -i "$FRAMES/skills.f32" \
   -vf 'scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p' \
   -c:v libx264 -preset fast -crf 16 -g 30 -color_range tv -colorspace bt709 -color_trc bt709 \
-  -color_primaries bt709 -c:a aac -b:a 192k -ar 48000 -movflags +faststart ../media/动作预览.mp4
+  -color_primaries bt709 -c:a aac -b:a 192k -ar 48000 -movflags +faststart ../media/技能回放/动作预览.mp4
 node scripts/skills/review.mjs
 ```

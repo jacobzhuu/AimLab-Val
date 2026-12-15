@@ -104,7 +104,7 @@ const cuts = [
   section: sections[i],
   end: (sections[i + 1]?.[0] ?? total) - 1,
 }))
-const media = fileURLToPath(new URL('../../../media/', import.meta.url))
+const media = fileURLToPath(new URL('../../../media/技能回放/', import.meta.url))
 const dir = mkdtempSync(join(tmpdir(), 'skill-review-'))
 try {
   const mp4 = join(dir, 'small.mp4')

@@ -7,6 +7,11 @@ __pycache__/
 *.pyc
 
 # Local exports and recordings
+/media/
+/archive/
+*.mov
+*.MOV
+*.m4v
 /IndoorRange*.html
 /SummitRange*.html
 *.mp4

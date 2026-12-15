@@ -19,12 +19,15 @@
 | 路径 | 内容 |
 | --- | --- |
 | `dist/IndoorRange.html` | 构建后的离线单文件。外层 `IndoorRange.html` 链接到这里，分发时复制文件本体 |
-| `../media/` | 动作预览、动作回放、外观对照和材质对照 |
+| `../media/` | 当前版本的实时预览、外观对照、购买页复核和验收结果 |
+| `../media/素材核验/` | 录屏逐帧检查页、动作和声音清单。CSV 中的静态图路径相对于清单所在目录 |
+| `../media/原皮手持/` | 本地全画幅透明 PNG，供参考对照和素材检查使用 |
+| `../media/技能回放/` | 技能演示视频与离线回放 |
 | `../media/参考素材/` | 本地参考视频和图片 |
 | `../media/历史预览/` | 旧版预览与对照页，其中的 `Riot-References` 是相对链接 |
 | `../archive/` | 历史页面、源码压缩包和迁移前的备份 |
 
-独立克隆后可直接安装依赖、测试和构建。只有复查预览需要另备本地素材。迁移前的工程可从 `../archive/pre-git.tar.xz` 解压至空目录。
+独立克隆后可直接安装依赖、测试、构建并生成实时预览和录屏检查页。购买页复核需要本地购买截图，重新提取素材需要原始录屏。迁移前的工程可从 `../archive/pre-git.tar.xz` 解压至空目录。
 
 ## 版本管理
 
@@ -48,6 +51,7 @@ git show v19:src/main.js
 | [targets](../src/targets/) | 练习机器人、靶车、空中目标及命中特效 | `field.js`、`shotRay.js`、`bots.js`、`board.js`、`outdoorTargets.js` |
 | [ui](../src/ui/) | 训练面板、准星、设置、装备目录、图标和俯视图 | `hud.js`、`reticle.js`、`reticle.css`、`shop.js`、`shop.css`、`silhouettes.js`、`catalog.js`、`map.js` |
 | [viewmodel](../src/viewmodel/) | 第一人称手部、装备模型、动作与技能特效 | `viewmodel.js`、`graphite.js`、`compactShells.js`、`fieldKit.js`、`equipMotion.js`、`shotMotion.js`、`skyKit.js` |
+| [assets](../src/assets/) | [运行时音频](../src/assets/first-person/audio/)、展示顺序和录屏核验数据 | 逐帧 WebP、姿势与光流数据供离线核验和回归测试使用，不打包进游戏 |
 | [art](../src/art/) | 运行时引用的场景纹理和菜单图片 | WebP 文件 |
 
 场景维护细节见[场景校准](range.md#维护位置)。外观与技能的逐帧测量表分别位于 [audit/data](../scripts/audit/data/) 和 [skills/data](../scripts/skills/data/)。文件名中的版本号对应测量时所用的历史预览。

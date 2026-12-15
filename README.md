@@ -25,9 +25,9 @@ npm run build
 
 运行 `npm run review:live` 生成 `../media/第一人称动态预览.html`。按 **S / W / Y / E / R / F** 依次查看待机、移动、检视、切入、换弹和开火。空格暂停，拖动时间轴定位，使用前后帧按钮每次移动 1/60 秒。暂停时用左右方向键可在同一动作进度对比不同款式。
 
-在本地工作区打开 `../media/全武器外观对照.html`，拖动分界线对比参考帧与新旧模型。九款重点外观的切入和完整检视见 `../media/九款外观与检视.mp4`。
+已有本地验收资料时，可打开 `../media/全武器外观对照.html` 对比参考帧与新旧模型，或播放 `../media/九款外观与检视.mp4`。这两份文件单独保存在开发工作区。新克隆的仓库可用上面的命令生成实时预览。
 
-游戏单文件约 17.4 MiB。日常开发用 `npm run dev`。运行 `npm run review:motion` 可单独生成旧版录屏素材的逐帧检查页和清单，运行 `npm run review:shop` 可生成商店对照页。具体路径、测试记录与还原范围见[第一人称画面与素材核验](docs/first-person.md)。
+游戏单文件约 17.4 MiB。日常开发用 `npm run dev`。运行 `npm run review:motion` 可在 `../media/素材核验/` 生成录屏逐帧检查页和清单。有本地购买截图时，运行 `npm run review:shop` 可生成商店对照页。具体路径、测试记录与还原范围见[第一人称画面与素材核验](docs/first-person.md)。
 
 ### Windows 双显卡电脑
 
@@ -56,4 +56,4 @@ npm run build
 | [scripts](scripts/) | 离线构建、Windows 启动器、[外观对照](scripts/audit/README.md)、[动作回放](scripts/skills/README.md) |
 | [docs](docs/) | [操作指南](docs/guide.md)、[场景校准](docs/range.md)、[版本记录](docs/history.md)、[开发说明](docs/development.md) |
 
-Git 提交和标签保存历史版本。录屏、对照页和历史压缩包保存在仓库外。
+Git 提交和标签保存历史版本。原始录屏、对照页和历史压缩包保存在仓库外。克隆内容包含回归测试所需的逐帧素材，游戏离线版只打包运行所需的资源。详见[工作区目录](docs/development.md#工作区)。

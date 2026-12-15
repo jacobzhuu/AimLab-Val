@@ -82,7 +82,9 @@ def main():
                 file.writeframes(data.tobytes())
             rows.append([name,phase,'已收录',SOURCE.name,start,end,offset,RATE,2,'PCM16 WAV',note])
     (dest / 'takes.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    with (MEDIA / '第一人称音效核验.csv').open('w', encoding='utf-8-sig', newline='') as file:
+    audit_dir = MEDIA / '素材核验'
+    audit_dir.mkdir(parents=True, exist_ok=True)
+    with (audit_dir / '第一人称音效核验.csv').open('w', encoding='utf-8-sig', newline='') as file:
         csv.writer(file).writerows(rows)
 
 

@@ -17,8 +17,9 @@ const [{ output }] = await build({
 if (output.length !== 1 || output[0].type !== 'chunk') throw Error('预览存在未打包的外部依赖')
 const [head, tail] = readFileSync('scripts/audit/motion-review.html', 'utf8').split('<!-- bundle -->')
 const js = output[0].code.replaceAll('</script>', '<\\/script>')
-const target = resolve('../media/第一人称动作预览.html')
-mkdirSync(resolve('../media'), { recursive: true })
+const auditDir = resolve('../media/素材核验')
+const target = resolve(auditDir, '第一人称动作预览.html')
+mkdirSync(auditDir, { recursive: true })
 writeFileSync(target, head)
 for (const id of presentationIds) {
   const file = resolve('../media/原皮手持/' + id + '.png')
@@ -40,16 +41,16 @@ for (const [index, id] of presentationIds.entries()) {
   for (const phase of phases) {
     const clip = recordings[id][phase]
     const status = !clip ? '缺失' : phase !== 'idle' ? '已收录' : clip.times.length === 1 ? '仅静态' : '短待机'
-    const still = '原皮手持/' + id + '.png'
+    const still = '../原皮手持/' + id + '.png'
     rows.push([index + 1, item.category === 'rifle' ? '步枪' : item.categoryText, item.name, id, phase, status,
       clip ? clip.note : missingReason(id, phase), clip?.source, clip?.start, clip?.end,
       clip?.firstFrame, clip && clip.firstFrame + clip.times.length, clip && 3024, clip && 1964,
       clip?.fps, clip && 'VFR', clip?.width, clip?.height, clip?.times.length, clip?.ext,
-      clip && phase === 'idle' && existsSync(resolve('../media', still)) ? still : '',
+      clip && phase === 'idle' && existsSync(resolve(auditDir, still)) ? still : '',
       clip && '截取 y=164 起的游戏画幅，固定天空背景差分、局部软边抠像与去色溢，透明 WebP 原位合成，按源时间戳回放'])
   }
 }
-const statusFile = resolve('../media/第一人称素材核验.csv')
+const statusFile = resolve(auditDir, '第一人称素材核验.csv')
 const quote = value => '"' + String(value ?? '').replaceAll('"', '""') + '"'
 writeFileSync(statusFile, '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n') + '\r\n')
 console.log(statusFile)

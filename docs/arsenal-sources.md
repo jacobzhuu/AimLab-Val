@@ -20,7 +20,7 @@
 
 ## 基础外观与取景
 
-默认右手的实机手持和动作见[第一人称素材核验](first-person.md)。以下记录检视、瞄准等场景继续使用的三维模型来源。三维基础外观由项目内的几何代码和材质生成。[Riot 装备页](https://playvalorant.com/en-gb/arsenal/)用于比较不同款式的侧面轮廓。第一人称的画面占比、上沿高度和明暗层次参考了 [GameLeap 实机截图](https://www.gameleap.com/articles/how-to-improve-your-aim-in-valorant-guide)、[PC Gamer 图集](https://www.pcgamer.com/valorant-guns-damage-recoil-guide/)和 [GameDaily 的悍狼展示](https://gamedaily.com/games/valorant-warden-revealed)。
+持握、检视和换弹沿用同一款三维模型。录屏覆盖范围与校准方法见[第一人称素材核验](first-person.md)。三维基础外观由项目内的几何代码和材质生成。[Riot 装备页](https://playvalorant.com/en-gb/arsenal/)用于比较不同款式的侧面轮廓。第一人称的画面占比、上沿高度和明暗层次参考了 [GameLeap 实机截图](https://www.gameleap.com/articles/how-to-improve-your-aim-in-valorant-guide)、[PC Gamer 图集](https://www.pcgamer.com/valorant-guns-damage-recoil-guide/)和 [GameDaily 的悍狼展示](https://gamedaily.com/games/valorant-warden-revealed)。
 
 本地的《靶场视频.mp4》和《无畏契约靶场实机视频.mp4》主要展示特殊外观，用于校准手持位置和透视。公开画面无法确定所有背面细节和精确尺寸，未展示的部分采用独立设计。所有款式共享一张程序生成的细纹贴图，镜片用曲面、顶点色和高光表现。基础外观无需加载外部图片或模型。
 
