@@ -19,6 +19,7 @@ import { vitalEffects } from './ui/vitalEffects.js'
 import { advanceVitals, resolveFall, vitals } from './gameplay/vitals.js'
 import { byId } from './gameplay/arsenal.js'
 import { aimTime, advanceSight, afterShotSight, sightDelay } from './gameplay/sights.js'
+import { cycleCues, individualReloadCues } from './viewmodel/cycleCues.js'
 import { reloadCues, inspectCues } from './viewmodel/gestureCues.js'
 import { projectEquip, inspectDuration } from './viewmodel/equipMotion.js'
 import { createMouseLock } from './input/mouseLock.js'
@@ -635,7 +636,7 @@ async function boot() {
     const take = motion.replay
     if (sound.captured(take) && (name.startsWith(take.phase) ||
         (name === 'swap' && take.phase === 'equip') || (name === 'ready' && take.phase === 'reload'))) return
-    sound.play(name, { slot: s.slot, pan: pan * mirror() })
+    sound.play(name, { slot: s.slot, pan: pan * mirror(), weaponId: motion.weaponId })
   }
   function beginEquip(id) {
     sound.stopAction()
@@ -1142,7 +1143,8 @@ async function boot() {
     if (beginReload(s, settings.unlimited)) {
       queuedTap = ''
       motion.reloadDuration = s.reloadDuration
-      view.replay(motion, 'reload', clock)
+      if (feedsIndividually(equipped(s))) motion.replay = null
+      else view.replay(motion, 'reload', clock)
       if (settings.toggleADS) aim = false
       motion.inspect = 0
       sound.stopAction()
@@ -1632,7 +1634,9 @@ async function boot() {
     }
     if (prevReload && !s.finished) {
       const duration = motion.reloadDuration
-      reloadCues(s.slot, duration - prevReload, duration - s.reload, equipCue, duration)
+      const from = duration - prevReload, to = duration - s.reload
+      if (!individualReloadCues(motion, from, to, equipCue))
+        reloadCues(s.slot, from, to, equipCue, duration)
       if (!s.reload) equipCue('ready')
     }
     if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
@@ -1648,7 +1652,9 @@ async function boot() {
       field.update(dt, clock, s.elapsed)
       return
     }
+    const previousShot = motion.shotAge
     motion.shotAge += dt
+    cycleCues(motion, previousShot, motion.shotAge, equipCue)
     control.time += dt
     swapTime = Math.min(s.cooldown, Math.max(0, swapTime - dt))
     projectEquip(motion, swapTime, equipCue)

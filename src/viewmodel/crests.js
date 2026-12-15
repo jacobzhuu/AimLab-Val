@@ -8,7 +8,7 @@ const sides = [-1, 1]
 // Bake the dark glass, sky gradient and glints into one shallow dome. Its
 // smoothly changing normal also moves a highlight during the inspection pose.
 // No separate transparent pass or panorama needed in the hand camera.
-function glass({ piece }, y, z, radius, tint) {
+function glass({ piece }, y, z, radius, tint, warm) {
   const count = 32
   const xyz = [], normals = [], colors = []
   function vertex(i, r) {
@@ -24,6 +24,17 @@ function glass({ piece }, y, z, radius, tint) {
     const bounce = Math.max(0, -v) * Math.exp(-((r - 0.87) ** 2) * 180)
     const gleam = Math.exp(-((x + 0.494) ** 2 * 59 + (v - 0.494) ** 2 * 520))
     const value = (0.034 + 0.42 * sky + 0.052 * band + 0.69 * glint + 0.26 * pool) * (1 - r ** 12)
+    if (warm) {
+      // Gold highlight and a deep blue-violet rim on the Marshal's glass.
+      const core = Math.exp(-((x - 0.22) ** 2 * 31 + (v - 0.4) ** 2 * 45))
+      const halo = (1 - r ** 4) * Math.exp(-((x - 0.22) ** 2 * 4 + (v - 0.22) ** 2 * 6))
+      colors.push(
+        0.018 + value * 0.15 + halo * 0.64 + core * 1.86,
+        0.016 + value * 0.22 + halo * 0.42 + core * 1.16,
+        0.038 + value * 0.38 + halo * 0.24 + core * 0.58,
+      )
+      return
+    }
     colors.push(
       0.003 + value * tint[0] + 0.102 * bounce + 0.35 * gleam,
       0.006 + value * tint[1] + 0.071 * bounce + 0.38 * gleam,
@@ -54,7 +65,7 @@ function glass({ piece }, y, z, radius, tint) {
 // Each row sets a different span, shoulder size, position and reflected hue.
 const lenses = {
   warden:   [-426, -153, 57, 151, [0.62, 0.51, 0.43]],
-  marshal:  [-407,   18, 59, 168, [0.60, 0.50, 0.45]],
+  marshal:  [-310,   18, 53, 168, [0.60, 0.50, 0.45]],
   outlaw:   [-346,   43, 47, 153, [0.59, 0.43, 0.35]],
   operator: [-461,   65, 67, 193, [0.42, 0.49, 0.59]],
 }
@@ -101,12 +112,12 @@ function optic(id, h, tools) {
   // Reverse the winding of the inner band so the near edge catches light.
   const lining = new CylinderGeometry(inner, inner, 11, 32, 1, true).scale(-1, 1, 1)
   lining.computeVertexNormals()
-  piece(lining, coal, 0, y, back - 5.5, Math.PI / 2)
-  piece(new RingGeometry(inner - 1.7, inner, 32), edge, 0, y, back - 10)
-  glass(tools, y, back - 11, inner, tint)
+  piece(lining, id === 'marshal' ? ink : coal, 0, y, back - 5.5, Math.PI / 2)
+  piece(new RingGeometry(inner - 1.7, inner, 32), id === 'marshal' ? graphite : edge, 0, y, back - 10)
+  glass(tools, y, back - 11, inner, tint, id === 'marshal')
   const centre = (front + back) / 2
-  const span = long ? 54 : 32
-  const foot = h
+  const span = id === 'marshal' ? 42 : long ? 54 : 32
+  const foot = id === 'marshal' ? 88 : h
   const bridge = y - 0.63 * r
   shell(piece, graphite, [[centre - span - 44, 19, 23, foot, 7],
     [centre - span - 17, 32, 33, foot + 12, 8], [centre + span + 21, 32, 37, foot + 12, 8],
@@ -144,7 +155,8 @@ function optic(id, h, tools) {
     }
   }
   const cap = id === 'operator' ? 27 : id === 'marshal' ? 19 : 16
-  const top = y + 0.75 * r
+  const top = y + 0.75 * r + (id === 'marshal' ? 12 : 0)
+  if (id === 'marshal') piece(new CylinderGeometry(cap, cap + 4, 22, 20), graphite, 0, top - 15, centre)
   disc(graphite, 0, y, centre, cap - 3, r * 2, 16, true)
   for (const s of sides) {
     disc(ink, s * r, y, centre, cap, 12, 16, true)
@@ -154,7 +166,24 @@ function optic(id, h, tools) {
   piece(new CylinderGeometry(cap, cap - 3, 18, 20), ink, 0, top, centre)
   piece(new CylinderGeometry(cap - 2, cap, 8, 20), slate, 0, top + 12, centre)
   box(nickel, 0, top + 17, centre + 6, 2, 3, cap - 6)
-  if (long) {
+  if (id === 'marshal') {
+    shell(piece, coal, [[-255,26,46,66,6], [-226,35,44,77,9],
+      [-106,36,46,80,8], [-62,32,53,75,6]])
+    shell(piece, slate, [[-247,24,68,89,7], [-222,40,72,97,8],
+      [-89,40,72,98,7], [-68,33,73,93,7]])
+    for (let i = 0; i < 20; i++) {
+      const a = i * Math.PI / 10
+      box(ink, Math.cos(a) * cap, top + 11, centre + Math.sin(a) * cap, 2, 8, 3, 0, -a)
+      box(coal, -r, y + cap * Math.cos(a), centre + cap * Math.sin(a), 10, 3, 3, 0, a)
+    }
+    for (const s of sides) {
+      panel(graphite, s * 20, 13, [[centre - 76, foot], [centre - 60, bridge],
+        [centre - 28, bridge], [centre - 41, foot + 13], [centre + 37, foot + 13],
+        [centre + 22, bridge], [centre + 61, bridge], [centre + 86, foot]], 3)
+      panel(ink, s * 40, 2, [[-214,79], [-202,87], [-126,87], [-121,77], [-189,78]], 1)
+      disc(edge, s * 38, 82, -109, 5, 8, 12, true)
+    }
+  } else if (id === 'operator') {
     for (let i = 0; i < 22; i++) {
       const a = i * 2 * Math.PI / 22
       box(i === 0 ? edge : coal, Math.sin(a) * r * 0.97, y + Math.cos(a) * r * 0.97,
@@ -239,8 +268,20 @@ export function crest(id, [, width], g) {
       box(slate, 0, 65, -19, 53, 7, 42, 3)
       break
     case 'bucky':
-      wings(g, -91, h, 26, 48, 55, true, true)
-      shell(piece, graphite, [[-112, 17, 35, 49, 4], [-66, 24, 39, 59, 8], [-17, 17, 40, 51, 4]])
+      shell(piece, graphite, [[-328,23,37,61,7], [-306,40,34,71,10],
+        [-226,41,38,70,8], [-188,24,48,66,7], [-172,18,47,59,5]])
+      for (const s of sides) {
+        panel(graphite, s * 36, 14, [[-307,54], [-293,109], [-285,116],
+          [-255,116], [-222,64], [-226,56]], 3)
+        panel(coal, s * 44, 3, [[-294,68], [-283,103], [-276,104], [-260,70]], 1)
+        panel(slate, s * 46, 2, [[-290,71], [-282,95], [-278,96], [-266,71]], 0.5)
+        disc(coal, s * 18, 105, -239, 7, 19, 16)
+        disc(amber, s * 18, 105, -229, 4, 4, 16)
+      }
+      box(ink, 0, 83, -246, 57, 28, 22, 6)
+      box(slate, 0, 80, -234, 55, 8, 9, 3)
+      loop(piece, coal, 104, -236, 15, 8, 14)
+      loop(piece, edge, 104, -229, 10, 8, 2)
       break
     case 'judge':
       wings(g, -123, h, 30, 67, 57, true, false)

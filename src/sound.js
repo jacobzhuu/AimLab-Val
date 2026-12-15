@@ -316,11 +316,6 @@ const marshal = [
   band(0.102, 118, 89, 0.021, 0.12, 0.024),
   band(0.209, 253, 161, 0.024, 0.301, 0.113),
   band(0.286, 3660, 1653, 0.009, 0.048, 0.022),
-  band(0.329, 8430, 6010, 0.014, 0.011),
-  band(0.363, 3270, 2510, 0.023, 0.012, 0.005),
-  band(0.373, 1030, 763, 0.019, 0.036, 0.002),
-  band(0.526, 5930, 4180, 0.023, 0.018, 0.002),
-  band(0.532, 623, 314, 0.015, 0.043),
   band(0.427, 211, 95, 0.02, 0.215, 0.164),
   band(0.431, 1250, 981, 0.007, 0.169, 0.095),
 ]
@@ -457,10 +452,86 @@ const strikeSeeds = new Map([
   [odin, [106, 20, 102]],
 ])
 
+// Distinct middle accents for the 14 entrances without captured sound.
+// Each row shapes the woody body, bright edge, second beat and cloth decay.
+// The shared lift and settle still land on their original animation marks.
+const drawVoices = {
+  bandit: [848, 6540, 0.013, 0.028],
+  spectre: [550, 3670, 0.017, 0.032],
+  bucky: [327, 4430, 0.049, 0.063],
+  judge: [425, 3170, 0.038, 0.053],
+  bulldog: [682, 5600, 0.024, 0.041],
+  guardian: [542, 5280, 0.051, 0.053],
+  warden: [475, 5220, 0.035, 0.064],
+  phantom: [403, 3640, 0.035, 0.044],
+  vandal: [603, 4860, 0.044, 0.058],
+  marshal: [792, 7160, 0.026, 0.042],
+  outlaw: [537, 5060, 0.063, 0.046],
+  operator: [312, 4780, 0.069, 0.076],
+  ares: [445, 5740, 0.028, 0.071],
+  odin: [302, 3320, 0.06, 0.082],
+}
+const drawCues = Object.fromEntries(Object.entries(drawVoices).map(([id, [low, high, gap, length]]) => [
+  'equipSnap_' + id,
+  [
+    band(0, high, high * 0.52, 0.066, 0.024),
+    band(0.004, low, low * 0.64, 0.047, 0.022),
+    band(gap, high * 0.72, high * 0.17, 0.053, 0.026),
+    bend(gap, low * 3.3, low * 2.7, 0.017, 0.014, 0.001, 0.024),
+    ...brush(gap + 0.009, 0.43, high / 5510, length),
+  ],
+]))
+
+// The two late bright accents previously baked into Marshal's single
+// buffer follow the hand now. They fade on a cut without spoiling the tail.
+const cycleSounds = {
+  reloadBucky: [
+    band(0, 4310, 1450, 0.068, 0.016),
+    band(0.002, 627, 463, 0.064, 0.021),
+    band(0.014, 2070, 862, 0.037, 0.011),
+    ...brush(0.03, 0.49, 0.84, 0.04),
+  ],
+  reloadMarshal: [
+    band(0, 5840, 2010, 0.062, 0.012),
+    band(0.002, 1620, 756, 0.052, 0.018),
+    bend(0.011, 3245, 2967, 0.012, 0.014, 0.002, 0.023),
+    ...links(0.014, 0.46, 0.89),
+    ...brush(0.033, 0.36, 1.07, 0.032),
+  ],
+  marshalSweep: [
+    band(0, 8430, 6010, 0.038, 0.011),
+    ...brush(0.003, 0.45, 1.22, 0.027),
+    band(0.034, 3270, 2510, 0.055, 0.012, 0.005),
+    band(0.044, 1030, 763, 0.046, 0.028, 0.002),
+  ],
+  marshalSettle: [
+    band(0, 5930, 4180, 0.062, 0.018, 0.002),
+    band(0.006, 623, 314, 0.043, 0.028),
+    band(0.012, 2870, 340, 0.022, 0.021),
+    bend(0.003, 4112, 3837, 0.007, 0.015, 0.002, 0.025),
+  ],
+  buckySweep: [
+    band(0, 5020, 2310, 0.067, 0.023),
+    band(0.002, 478, 313, 0.052, 0.026),
+    ...brush(0.003, 0.86, 0.81, 0.043),
+    band(0.061, 1800, 723, 0.043, 0.025),
+    band(0.064, 6350, 2810, 0.042, 0.015),
+  ],
+  buckySettle: [
+    band(0, 3710, 2170, 0.073, 0.02),
+    band(0.002, 371, 290, 0.068, 0.034),
+    bend(0.002, 508, 181, 0.009, 0.041, 0.003, 0.025),
+    band(0.017, 5590, 1820, 0.056, 0.017),
+    ...links(0.023, 0.45, 0.68),
+  ],
+}
+
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
 // Negative Hz selects filtered noise. All times are in seconds.
 const cues = {
   ...strikeCues,
+  ...drawCues,
+  ...cycleSounds,
   // Broad low body underneath a dry crack. The energy in the upper
   // bands falls away well before the diffused, woody midrange does.
   pulse: [
@@ -1182,6 +1253,7 @@ function mixBus(context, output) {
 
 const interfaceCues = new Set(['click', 'start', 'pause', 'last', 'end'])
 const equipment = [
+  ...Object.keys(cycleSounds),
   'swap',
   'equipLift',
   'equipSnap',
@@ -1213,6 +1285,7 @@ const motions = [
   'tailwind',
   ...skills,
   ...equipment,
+  ...Object.keys(drawCues),
   ...equipment.map((name) => name + '2').filter((key) => Object.hasOwn(cues, key)),
   'tideDrawReel',
   'tideDrawCatch',
@@ -1247,6 +1320,8 @@ function cueKey(event, details, foot = 0) {
     if (event !== 'pulse' || details.slot === 2 || id === 'classic') return burst ? 'pulseBurst' : 'pulse2'
     return 'pulse'
   }
+  if (event === 'equipSnap' && Object.hasOwn(drawVoices, details.weaponId))
+    return 'equipSnap_' + details.weaponId
   if (event === 'storm' && details.resume) return 'stormResume'
   if (event === 'blade' && details.burst && details.count !== 1) return 'bladeVolley'
   if (event === 'step' || event === 'land' || event === 'jump') {
@@ -1403,7 +1478,7 @@ export function createSound(takes = {}) {
     if (event === 'tideOrbit' && Number.isInteger(details.turn)) key = orbitKeys[Math.abs(details.turn) % 3]
     if (event === 'tideReel' && details.clip === 'draw') key = 'tideDrawReel'
     if (event === 'tideCatch' && details.clip === 'draw') key = 'tideDrawCatch'
-    if (slot === 2 && equipment.includes(event) && Object.hasOwn(cues, event + '2')) key += '2'
+    if (slot === 2 && equipment.includes(event) && Object.hasOwn(cues, key + '2')) key += '2'
     // A grouped hit may contain several contacts in the same simulation tick.
     // Avoid doubling an identical waveform while keeping the head accent.
     if (event === 'down' || event === 'head' || event === 'hit') {

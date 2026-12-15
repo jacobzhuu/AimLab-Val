@@ -236,3 +236,43 @@ test('hidden, interrupted and behind-camera rigs have no visible anchors', () =>
   root.updateMatrixWorld()
   assert.equal(sample(), null)
 })
+
+test('individual tracks keep the flash immediate and release a single delayed accent on the moving joint', () => {
+  for (const weaponId of ['bucky', 'marshal']) {
+    const { motion, renderer, draw, anchors, particle } = setup()
+    Object.assign(motion, { weaponId, slot: 1 })
+    assert.ok(draw(1, 0))
+    assert.ok(renderer.flash.visible)
+    assert.equal(renderer.brass.count, 0)
+    assert.equal(draw(1.21, .21), false)
+    anchors.spark[0] = .63
+    assert.ok(draw(1.32, .32))
+    assert.equal(renderer.flash.visible, false)
+    assert.equal(renderer.brass.count, 1)
+    assert.equal(renderer.brass.material.uniforms.redBand.value, Number(weaponId === 'bucky'))
+    assert.ok(Math.abs(particle().elements[12] - .63 * 16/9) < 1e-6)
+    assert.ok(draw(1.32, .32))
+    assert.ok(draw(1.36, .36))
+    assert.equal(renderer.brass.count, 1)
+    assert.equal(draw(1.6, .6), false)
+    assert.equal(renderer.brass.count, 0)
+    motion.seekPose = true
+    assert.ok(draw(1.36, .36))
+    assert.equal(renderer.brass.count, 1)
+    assert.equal(draw(1.21, .21), false)
+    assert.equal(renderer.brass.count, 0)
+  }
+})
+
+test('a cancelled action cannot leave a deferred accent behind', () => {
+  const { motion, draw, renderer } = setup()
+  Object.assign(motion, { weaponId: 'bucky', slot: 1 })
+  for (const [i, phase] of ['inspect', 'reload', 'castKind'].entries()) {
+    draw(i, 0)
+    motion[phase] = 1
+    draw(i + .17, .17)
+    motion[phase] = 0
+    assert.equal(draw(i + .35, .35), false)
+    assert.equal(renderer.brass.count, 0)
+  }
+})

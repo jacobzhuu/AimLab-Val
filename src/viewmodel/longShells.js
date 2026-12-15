@@ -1,3 +1,4 @@
+import { buckyBody, marshalBody } from './cyclingShells.js'
 import { shell } from './shell.js'
 import { bulldogBody, guardianBody, phantomBody } from './sculptedShells.js'
 
@@ -66,22 +67,15 @@ function cheek(g, id, w, h, start, style) {
       }
       if (id === 'warden') fastener(g, s, w + 6, -13, start - 6, 7)
       else fastener(g, s, w + 10, -17, split - 58, 6)
-    } else if (style === 'sweep' || style === 'slide') {
-      const smooth = style === 'sweep'
-      const bend = smooth ? -132 : -70
+    } else if (style === 'sweep') {
+      const bend = -132
       layer(black, 0, [[-327, shoulder - 6], [-87, shoulder - 6], [end, 7],
         [end - 10, -25], [-92, -49], [-285, -49], [-328, -29]])
       layer(carbon, 3, [[-330, 7], [-301, shoulder - 11], [bend, shoulder - 11],
         [start + 9, -1], [start - 33, -22], [bend - 16, -38], [-290, -38], [-330, -26]], 2.4)
       layer(grey, 6, [[-321, -7], [bend, -1], [start - 38, -13], [bend - 9, -22], [-294, -23]])
-      recess(g, s, w + 8, -11, -211, smooth ? 133 : 93, 9)
-      if (!smooth) {
-        disc(black, s * (w + 8), 1, -85, 12, 16, 20, true)
-        disc(trim, s * (w + 16), 1, -85, 8, 4, 16, true)
-        box(black, s * (w + 24), 2, -68, 22, 21, 46, 9, -0.11)
-      } else {
-        for (let j = 0; j < 3; j++) box(shadow, s * (w + 6), -7, start - 20 + 11 * j, 5, 21, 5, 1, -0.4)
-      }
+      recess(g, s, w + 8, -11, -211, 133, 9)
+      for (let j = 0; j < 3; j++) box(shadow, s * (w + 6), -7, start - 20 + 11 * j, 5, 21, 5, 1, -0.4)
     } else if (style === 'flute') {
       layer(ink, 0, [[-314, 19], [end - 18, 19], [end, -8], [end - 33, -44], [-271, -44], [-317, -12]])
       disc(shadow, s * (w + 2), 0, -146, 19, 261, 20)
@@ -193,10 +187,9 @@ function tail(g, id, kind, w, z, level) {
 
 function jacket(g, id, w, front, height, style) {
   const { piece, disc, box, panel } = g
-  const slim = style === 'slide'
   const heavy = w >= 54
   const width = Math.min(w, 49)
-  const y = slim ? -43 : -55
+  const y = -55
   const z = -front
   const cap = z + 44
   shell(piece, carbon, [[z,width-13,y+9,height-14,9], [cap,width-2,y,height,12],
@@ -211,29 +204,20 @@ function jacket(g, id, w, front, height, style) {
   const pitch = (-355 - cap) / Math.max(count, 1)
   for (const s of sides) {
     const x = s * (width-1)
-    if (slim) {
-      panel(shadow, x, 5, [[z+39, -9], [-310,-6], [-335,-40], [cap,-40]], 2)
-      for (let i = 0; i < (id === 'bucky' ? 9 : 4); i++) {
-        box(black, x, -29, cap+14+i*29, 10, 30, 12, 3, 0.29)
-      }
-    } else {
-      panel(shadow, x, 4, [[cap-8,height-19], [-352,height-16], [-320,-5],
-        [-359,-33], [cap+11,-26], [cap-13,-11]], 1.5)
-      const diagonal = style === 'ridge' || style === 'inset'
-      for (let j = 0; j < count; j++) {
-        const size = Math.min(36, pitch * (diagonal ? 0.36 : 0.58))
-        recess(g,s,width+2, height-29,cap+(j+0.5)*pitch,size,diagonal?24:13,diagonal?-0.5:0)
-      }
-      box(black, s*width, -37, (cap-353)/2, 5, 6, -353-cap, 2)
+    panel(shadow, x, 4, [[cap-8,height-19], [-352,height-16], [-320,-5],
+      [-359,-33], [cap+11,-26], [cap-13,-11]], 1.5)
+    const diagonal = style === 'ridge' || style === 'inset'
+    for (let j = 0; j < count; j++) {
+      const size = Math.min(36, pitch * (diagonal ? 0.36 : 0.58))
+      recess(g,s,width+2, height-29,cap+(j+0.5)*pitch,size,diagonal?24:13,diagonal?-0.5:0)
     }
+    box(black, s*width, -37, (cap-353)/2, 5, 6, -353-cap, 2)
     if (heavy || style === 'ridge') fastener(g, s, width+2, -18, -365)
   }
-  if (!slim) {
-    const width = id === 'phantom' ? 23 : 17
-    shell(piece, shadow, [[cap-23,width-6,height-8,height,3], [cap+8,width,height-5,height+7,5],
-      [-349,width,height-4,height+7,4], [-318,width-4,height-3,height+4,3]])
-    for (const s of sides) box(grey, s*(width-5), height+7, (cap-340)/2, 2, 1.5, -370-cap)
-  }
+  const crownWidth = id === 'phantom' ? 23 : 17
+  shell(piece, shadow, [[cap-23,crownWidth-6,height-8,height,3], [cap+8,crownWidth,height-5,height+7,5],
+    [-349,crownWidth,height-4,height+7,4], [-318,crownWidth-4,height-3,height+4,3]])
+  for (const s of sides) box(grey, s*(crownWidth-5), height+7, (cap-340)/2, 2, 1.5, -370-cap)
   if (id === 'vandal' || id === 'ares' || id === 'guardian') {
     panel(shadow, 0, 27, [[z-34,1], [z-17,61], [z+6,62], [z+43,8], [z+29,-24], [z-24,-23]], 3)
     for (const s of sides) {
@@ -241,7 +225,7 @@ function jacket(g, id, w, front, height, style) {
       disc(grey, s*17, 0, z-8, 7, 4, 10, true)
     }
     box(trim, 0, 65, z-7, 6, 17, 8)
-  } else if (id !== 'marshal') {
+  } else {
     box(black,0,height+4,cap,30,21,44,5)
     box(grey,0,height+16,cap,8,10,22,2)
     box(amber,0,height+16,cap+11,4,5,2)
@@ -279,10 +263,6 @@ function nose(g, id, length, front, tip) {
   if (tip === 'parallel') {
     disc(carbon, 0, -46, 18-length+span/2, 20, span-12, 20)
     box(black, 0, -23, -length+66, 52, 101, 28, 8)
-    if (id === 'bucky') {
-      shell(piece, black, [[-837,24,-60,-21,10], [-797,41,-70,-12,14], [-566,40,-73,-18,11]])
-      for (let i=0; i<10; i++) box(shadow, 0, -44, -784+i*21, 85, 62, 12, 6)
-    }
   }
 }
 
@@ -317,17 +297,6 @@ function mantle(g, id) {
         disc(black, s * 24, 1, 92, 16, 5, 18)
       }
       break
-    case 'bucky':
-      cover(grey, [[-268,38,0,44,12], [-194,48,-49,53,20], [-46,51,-68,57,26],
-        [-8,50,-63,54,24], [57,48,-64,35,24], [113,45,-77,15,25], [133,40,-61,9,22]])
-      cover(black, [[-50,17,41,57,6], [-29,20,39,59,8], [23,17,29,48,7], [49,13,21,39,5]])
-      panel(trim, 0, 18, [[-26, 55], [-18, 66], [5, 62], [19, 46], [-6, 47]], 2)
-      cover(carbon, [[101,38,-46,11,18], [132,47,-73,12,24], [202,46,-90,-2,24],
-        [312,38,-129,-31,21]])
-      box(ink, 0, 42, 32, 19, 7, 16, 3, 0.31)
-      box(trim, 0, 46, 32, 12, 3, 11, 1, 0.31)
-      stripe(124, 13, 0.10, 29, amber)
-      break
     case 'judge':
       cover(slateGrey, [[-196,44,4,50,13], [-124,60,-23,63,17], [-59,62,-41,64,18],
         [4,59,-54,61,18], [51,55,-46,47,21], [102,51,-56,35,23], [162,46,-54,32,23]])
@@ -359,16 +328,6 @@ function mantle(g, id) {
       cover(carbon, [[-120,32,7,48,8], [-54,48,-9,55,11], [16,55,-21,46,10],
         [73,56,-23,42,10], [123,47,-28,32,14], [237,37,-51,1,18]])
       for (const s of sides) box(ink, s * 35, 20, 109, 8, 14, 67, 1, 0.30)
-      break
-    case 'marshal':
-      cover(slateGrey, [[-205,29,1,46,14], [-99,42,-42,55,17], [-49,46,-49,56,19],
-        [21,46,-57,52,20], [66,42,-64,32,21], [134,39,-66,3,18], [164,38,-72,-6,16]])
-      for (const s of sides)
-        shell(piece, grey, [[-87,9,12,55,6], [-31,13,5,65,8], [17,13,7,61,9],
-          [66,11,-14,38,8], [112,8,-21,14,7]], s * 28)
-      cover(black, [[-36,17,35,59,9], [10,21,32,56,9], [54,20,14,43,7], [94,16,-3,24,8]])
-      cover(trim, [[13,11,39,57,5], [30,13,37,59,6], [68,13,21,41,5]])
-      for (let i = 0; i < 5; i++) box(shadow, 0, 44 - i * 2.6, 62 + i * 5, 24, 4, 3, 0, 0.49)
       break
     case 'outlaw':
       cover(grey, [[-154,34,24,42,8], [-73,46,-26,51,12], [31,49,-46,50,15],
@@ -431,7 +390,8 @@ function mantle(g, id) {
   }
 }
 
-const sculpts = { guardian: guardianBody, phantom: phantomBody, bulldog: bulldogBody }
+const sculpts = { guardian: guardianBody, phantom: phantomBody, bulldog: bulldogBody,
+  bucky: buckyBody, marshal: marshalBody }
 
 export function longShell(id, [length, w, front, tailKind, tip], g) {
   const [start, span, drop, cut, height, style] = profiles[id]
@@ -442,11 +402,16 @@ export function longShell(id, [length, w, front, tailKind, tip], g) {
     cheek(g, id, w, h, start, style)
     mantle(g, id)
   }
-  jacket(g, id, w, front, height, style)
-  nose(g, id, length, front, tip)
+  if (style !== 'slide') {
+    jacket(g, id, w, front, height, style)
+    nose(g, id, length, front, tip)
+  }
   tail(g, id, tailKind, w, start + span, h - drop)
-  g.panel(black, 0, 58, [[-54,-37],[46,-39],[91,-224],[66,-239],[-6,-229]], 6)
+  const gripTop = id === 'bucky' ? -60 : -37
+  g.panel(black, 0, 58, [[-54,gripTop],[46,gripTop-2],[91,-224],[66,-239],[-6,-229]], 6)
   g.box(ink, 0, -229, 42, 80, 19, 98, 4, 0.08)
-  g.panel(shadow, 0, 27, [[-161,-51], [-145,-120], [-111,-139], [-18,-139],
+  if (id !== 'marshal') g.panel(shadow, 0, 27, [[-161,-51], [-145,-120], [-111,-139], [-18,-139],
     [-20,-123], [-109,-122], [-129,-109], [-135,-51]], 3)
 }
+
+export { movingTrim } from './cyclingShells.js'

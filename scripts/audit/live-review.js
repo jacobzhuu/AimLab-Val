@@ -2,10 +2,12 @@ import { createScene } from '../../src/scene.js'
 import { createSound } from '../../src/sound.js'
 import { audioTakes } from '../../src/assets/first-person/audio.js'
 import { presentationIds as ids } from '../../src/assets/first-person/order.js'
+import { feedsIndividually } from '../../src/gameplay/training.js'
 import { byId } from '../../src/gameplay/arsenal.js'
 import { resetCasting } from '../../src/gameplay/actionTrack.js'
 import { projectEquip, inspectDuration } from '../../src/viewmodel/equipMotion.js'
 import { reloadCues, inspectCues } from '../../src/viewmodel/gestureCues.js'
+import { cycleCues } from '../../src/viewmodel/cycleCues.js'
 import { shotClip } from '../../src/viewmodel/shotMotion.js'
 
 const art = import.meta.glob('../../src/art/shop/*.webp', { eager: true, query: '?inline', import: 'default' })
@@ -50,7 +52,9 @@ const readout = get('readout')
 const atEnd = () => duration > 0 && time >= start + duration
 const position = () => duration ? Math.min(1, (time - start) / duration) : 0
 function status() {
-  get('status').textContent = names[action] + (atEnd() ? '完成' : paused ? ' · 已暂停' : '')
+  const phase = feedsIndividually(item) && action === 'reload' ? '逐发换弹'
+    : feedsIndividually(item) && action === 'fire' ? '开火与回位' : names[action]
+  get('status').textContent = phase + (atEnd() ? '完成' : paused ? ' · 已暂停' : '')
   get('pause').textContent = atEnd() ? '重播' : paused ? '继续' : '暂停'
   if (paused) get('fps').textContent = '— FPS'
   for (const button of buttons) button.setAttribute('aria-pressed', button.dataset.action === action)
@@ -130,7 +134,7 @@ function play(next, fraction) {
   if (next === 'fire') {
     const take = audioTakes[item.id]?.fire
     const tail = take ? take.end - take.start + (take.offset ?? 0) : 0
-    duration = Math.max(.68, shotClip(motion, item.slot).duration, tail)
+    duration = Math.max(.68, shotClip(motion, item.slot).duration, tail, feedsIndividually(item) ? 1 / item.rate : 0)
     motion.shotCount = gap <= 1.5 / item.rate ? motion.shotCount + 1 : 1
     motion.shotGap = gap
     if (!silent) view.prop.fire()
@@ -169,7 +173,7 @@ function togglePause() {
   else pause(!paused)
 }
 function cue(name, pan) {
-  if (!muted && !paused && !sound.captured(motion.replay)) sound.play(name, { slot: item.slot, pan })
+  if (!muted && !paused && !sound.captured(motion.replay)) sound.play(name, { slot: item.slot, pan, weaponId: item.id })
 }
 
 // Sample the same normalized tracks as the game. On a seek only update the
@@ -189,6 +193,7 @@ function sample(dt) {
     reloadCues(item.slot, age - dt, age, cue, duration)
   } else if (action === 'fire') {
     motion.shotAge = age
+    if (!paused && dt > 0) cycleCues(motion, age - dt, age, cue)
     motion.recoil = Math.exp(-19 * age)
   }
   if (duration) {
@@ -232,6 +237,8 @@ function frame(now) {
 
 function trigger(next) {
   if (!ready) return
+  if (next === action && !paused && !atEnd() && feedsIndividually(item) &&
+      (next === 'reload' || (next === 'fire' && time - start < 1 / item.rate))) return
   prepareSound(item.id)
   play(next)
 }

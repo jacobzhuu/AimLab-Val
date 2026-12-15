@@ -16,6 +16,21 @@ const style = {
 // Local translations (metres) and rotations (radians) fitted to two screen
 // landmarks. A longer return can continue past the initial camera impulse.
 const tracks = {
+  // Separate opening, sweep and settling beats, driven by shotAge for
+  // direct playback as well as slow or paused inspection in the viewer.
+  bucky: [
+    [0,      .003,  .008,  .038,  .023,  .004, -.012],
+    [.052,   .019,  .021,  .104,  .178,  .035, -.078],
+    [.104,   .012,  .032,  .064,  .145,  .047, -.104],
+    [.191,  -.018,  .017, -.007,  .058,  .023, -.077],
+    [.321,  -.049,  .004,  .038, -.021, -.044,  .156],
+    [.376,  -.052, -.002,  .049, -.037, -.061,  .185],
+    [.457,  -.029,  .002,  .019, -.015, -.039,  .123],
+    [.536,   .005,  .028, -.029,  .086,  .031, -.051],
+    [.597,   .002,  .014, -.017,  .051,  .012, -.029],
+    [.712,  -.006, -.002,  .002, -.008, -.004,  .017],
+    [.872, 0, 0, 0, 0, 0, 0],
+  ],
   marshal: [
     [0,      0.004,  0.001,  0.019, -0.018,  0.005, -0.01],
     [0.038,  0.025, -0.012,  0.174, -0.050,  0.045, -0.036],

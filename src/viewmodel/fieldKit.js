@@ -357,6 +357,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
       lead.wrist.position.z -= 110 * lift - 74 * sweep
       lead.wrist.rotation.set(-0.24 * lift, -0.42 * sweep, -0.57 * lift + 0.26 * sweep)
     }
+    graphite?.sequence?.lead(lead.wrist)
     closedPalm.flex(recoil, examine, seat, time, (compact.visible || (slot === 2 && graphite)) && !m.reload ? m.inspect : 0)
     lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
 
@@ -385,7 +386,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     else if (slot === 1) hand.rotation.x -= 0.035 * wrap
     else hand.rotation.z -= 0.025 * wrap
     const extension = applyEquip(hand, m, true, supportPose)
-    const opening = poseJewel(hand, m)
+    const opening = graphite?.sequence ? graphite.sequence.support(hand) : poseJewel(hand, m)
     graphite?.animate(m, hand, recoil)
     // The timber rolls in the open support palm. Counter-rotate both the
     // wrist and the offset around the same contact axis. Keeping the

@@ -336,8 +336,10 @@ export function createViewmodel(manager) {
     const offAxis = idle * idle * (1 + 0.8 * ads)
     const bob = moving * offAxis * (1 - airborne) * (1 - 0.45 * crouch)
     if (dt > 0) phase = (phase + (stride * PI) / stepLength) % (2 * PI)
-    const reach = smoothstep(reload, 0, 0.37) * (1 - smoothstep(reload, 0.58, 0.91))
-    const seat = sin(smoothstep(reload, 0.76, 0.94) * PI)
+    const sequence = current?.sequence
+    sequence?.sample(motion)
+    const reach = sequence ? 0 : smoothstep(reload, 0, 0.37) * (1 - smoothstep(reload, 0.58, 0.91))
+    const seat = sequence ? 0 : sin(smoothstep(reload, 0.76, 0.94) * PI)
     const display = smoothstep(inspect, 0, 0.28) * (1 - smoothstep(inspect, 0.74, 1))
     const examine = relay ? display : 0
     const roll = examine * sin(inspect * PI * 2.3 - 0.5)
@@ -417,7 +419,8 @@ export function createViewmodel(manager) {
     )
     if (!blades && !relay) {
       applyEquip(group, motion, false, equipPose)
-      applyDisplay(group, motion, equipPose)
+      if (sequence && reload) sequence.display(group)
+      else applyDisplay(group, motion, equipPose)
       if (current && inspect > 0 && !reload) {
         // Leave room for the longer silhouettes on the broadside pass.
         const sweep = smoothstep(inspect, 0.06, 0.18) * (1 - smoothstep(inspect, 0.41, 0.54))

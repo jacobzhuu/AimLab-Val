@@ -63,6 +63,7 @@ const flare = `
 // Metallic highlights roll across each tumbling particle. The narrow trail
 // shares its lifetime but fades quickly, leaving a clean background.
 const brass = `
+  uniform float redBand;
   varying vec3 face;
   varying float fade;
   vec4 shade() {
@@ -70,6 +71,7 @@ const brass = `
     float lit = .5 + dot(n, vec3(-.19,.38,.25));
     float glint = pow(max(0., dot(n, vec3(-.29,.56,.775))), 13.);
     vec3 col = mix(vec3(.19,.064,.017),vec3(.91,.52,.14),lit);
+    if (redBand > .5 && st.y < .78) col = mix(vec3(.13,.007,.014), vec3(.73,.046,.037),lit);
     col += glint*vec3(.74,.82,.64);
     if (st.y < .093) col *= .54;
     if (st.y > .93) col += vec3(.19,.17,.08);
@@ -132,6 +134,7 @@ export function createShotEffects(preloadRenderer) {
   const camera = new T.OrthographicCamera(0, 1, 1, 0, .01, 4)
   camera.position.z = 1
   const aspect = { value: 1 }
+  const redBand = { value: 0 }
   const age = { value: 0 }, turn = { value: 0 }, shape = { value: 0 }
   const flash = new T.Mesh(new T.PlaneGeometry(2, 2),
     shader(aspect, 'vec4 transformPoint(){return vec4(position,1.);}', flare, { age, turn, shape }))
@@ -148,7 +151,7 @@ export function createShotEffects(preloadRenderer) {
         face = mat3(instanceMatrix) * normal;
         fade = weight;
         return instanceMatrix * vec4(position,1.);
-      }`, fragment), limit)
+      }`, fragment, { redBand }), limit)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.name = name
     mesh.renderOrder = order
@@ -166,7 +169,9 @@ export function createShotEffects(preloadRenderer) {
   let cursor = 0, currentId, previousTime = -Infinity, previousAge = Infinity
   let previousCount, previousSide, disposed = false, pulse = -Infinity
 
+  let waiting = false
   function reset() {
+    waiting = false
     pulse = -Infinity
     flash.visible = streaks.visible = flecks.visible = false
     streaks.count = flecks.count = 0
@@ -213,11 +218,14 @@ export function createShotEffects(preloadRenderer) {
     if (disposed) return false
     const { shotAge, shotCount, weaponId: id, left } = motion
     const side = left ? -1 : 1
+    // These two gestures release their particle on the returning hand beat.
+    // An interruption drops the pending accent along with the visible ones.
+    const delay = id === 'bucky' || id === 'marshal' ? .32 : 0
     const changed = currentId !== id || side !== previousSide || time < previousTime
-    if (changed) reset()
+    if (changed || motion.seekPose) reset()
     // The count may reset to one after a pause between clicks. Compare the
     // simulation timestamps as well, with tolerance for floating-point drift.
-    const event = shotCount !== previousCount || shotAge < previousAge - 1e-6 ||
+    const event = motion.seekPose || shotCount !== previousCount || shotAge < previousAge - 1e-6 ||
       time - shotAge > previousTime - previousAge + 1e-6
     previousTime = time
     previousAge = shotAge
@@ -225,7 +233,7 @@ export function createShotEffects(preloadRenderer) {
     currentId = id
     previousSide = side
     if (!visible || !id || !anchors || motion.slot === 3 || motion.castKind || motion.volleyCount ||
-        motion.reload || motion.inspect || !(shotCount > 0) || !(shotAge >= 0 && shotAge < lifetime) ||
+        motion.reload || motion.inspect || !(shotCount > 0) || !(shotAge >= 0 && shotAge < lifetime + delay) ||
         !Number.isFinite(time) || !Number.isFinite(width) || width <= 0) {
       reset()
       return false
@@ -240,14 +248,19 @@ export function createShotEffects(preloadRenderer) {
       turn.value = phase
       shape.value = id === 'sheriff' ? 1 : id === 'ghost' ? 2 : 0
       pulse = valid(anchors.flash) ? start : -Infinity
-      if (valid(anchors.spark) && id !== 'sheriff' && id !== 'shorty') {
+      waiting = id !== 'sheriff' && id !== 'shorty'
+      redBand.value = id === 'bucky' ? 1 : 0
+    }
+    if (waiting && shotAge + 1e-9 >= delay) {
+      waiting = false
+      if (valid(anchors.spark)) {
         const item = pool[cursor]
         cursor = (cursor + 1) % limit
-        item.start = start
+        item.start = Math.min(time, time - shotAge + delay)
         item.x = anchors.spark[0]
         item.y = anchors.spark[1]
-        item.variation = sin(phase)
-        item.turn = .69 + .86 * cos(phase)
+        item.variation = sin(turn.value)
+        item.turn = .69 + .86 * cos(turn.value)
       }
     }
     age.value = time - pulse

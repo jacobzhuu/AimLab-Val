@@ -1,4 +1,5 @@
 import { interpolate } from './curves.js'
+import { equipStyles } from './equipStyles.js'
 import { devices } from '../gameplay/training.js'
 
 // All time stamps include the short exit of the previous pose. The input
@@ -106,7 +107,13 @@ const rad = Math.PI / 180
 export function applyEquip(node, m, supporting, pose) {
   const keyframes = (supporting ? reach : rise)[m.slot]
   if (!keyframes || !Number.isFinite(m.equipAge)) return 0
-  interpolate(keyframes, poseAge(m), supporting ? 7 : 6, pose)
+  const legacy = m.legacySkin && (m.weaponId === 'vandal' || m.weaponId === 'classic')
+  const style = !legacy && equipStyles[m.weaponId]
+  if (style) {
+    const duration = m.equipDuration || devices[m.slot - 1].equip
+    const progress = (m.equipAge - stowDuration) / Math.max(.001, duration - stowDuration)
+    interpolate(supporting ? style.reach : style.rise, progress, supporting ? 7 : 6, pose)
+  } else interpolate(keyframes, poseAge(m), supporting ? 7 : 6, pose)
   const scale = supporting ? 1 : 0.001
   node.position.x += pose[0] * scale
   node.position.y += pose[1] * scale

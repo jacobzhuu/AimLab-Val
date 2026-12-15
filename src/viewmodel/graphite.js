@@ -1,6 +1,7 @@
 import { Group, MathUtils, Quaternion, Vector3 } from 'three'
 import { compactShell, compactLengths, compactDecks } from './compactShells.js'
-import { longShell } from './longShells.js'
+import { longShell, movingTrim } from './longShells.js'
+import { createIndividualMotion, drawToken } from './individualMotion.js'
 import { portrait } from './handheld.js'
 import { crest } from './crests.js'
 import { graphiteFinish } from './graphiteFinish.js'
@@ -132,9 +133,23 @@ export function createGraphite(buildPart, manager) {
     const model = new Group()
     model.name = 'Graphite / ' + id
     const compact = shape.length === 2
-    const shell = buildPart(model, alloy, (tools) => compact ? compactShell(id, tools) : longShell(id, shape, tools))
-    const top = !compact && buildPart(model, alloy, (tools) => crest(id, shape, tools))
-    const cell = buildPart(model, alloy, (tools) => compact ? badge(tools) : powerCell(id, shape, tools))
+    // On the two individual tracks the crest is static. Bake it into the
+    // body to leave one independently moving layer at the same draw cost.
+    const individual = id === 'marshal' || id === 'bucky'
+    const shell = buildPart(model, alloy, (tools) => {
+      if (compact) return compactShell(id, tools)
+      longShell(id, shape, tools)
+      if (individual) crest(id, shape, tools)
+    })
+    const top = !compact && buildPart(model, alloy, (tools) =>
+      individual ? movingTrim(id, tools) : crest(id, shape, tools))
+    const cell = buildPart(model, alloy, (tools) => {
+      if (compact) badge(tools)
+      else if (individual) drawToken(id, tools)
+      else powerCell(id, shape, tools)
+    })
+    const sequence = individual ? createIndividualMotion(id, top, cell) : null
+    if (individual) top.name = 'Gesture trim'
     const rear = shape[5] === 'rear'
     const flush = shape[5] === 'sled'
     cell.name = compact ? 'Badge' : 'Power cell'
@@ -155,6 +170,7 @@ export function createGraphite(buildPart, manager) {
       return lastHeight
     }
     function animate(m, wrist, recoil = m.recoil ?? 0) {
+      if (sequence) return
       const t = m.reload || 0
       cell.quaternion.identity()
       if (compact) {
@@ -192,7 +208,7 @@ export function createGraphite(buildPart, manager) {
     // A floor copy shares all buffers, but should never inherit the
     // moving pieces of a handoff interrupted by a drop.
     const rest = model.clone()
-    return { model, cell, rest, height, animate, idle: portrait(id), length: shape[0], weight: motionWeight(id) }
+    return { model, cell, sequence, rest, height, animate, idle: portrait(id), length: shape[0], weight: motionWeight(id) }
   }
   return function get(id, slot) {
     if (!Object.hasOwn(shapes, id)) return null

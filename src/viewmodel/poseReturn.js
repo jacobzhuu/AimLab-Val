@@ -18,10 +18,10 @@ export function createPoseReturn(prop) {
       if (node.isGroup || node.morphTargetInfluences) nodes.push(node)
     })
   }
-  const tracks = [...nodes, null].map(node => ({
+  const tracks = [...nodes, null, null].map(node => ({
     node, last: pose(), from: pose(), sleeve: node?.name === 'sleeve' ? new Quaternion() : null,
   }))
-  const cell = tracks.at(-1)
+  const cell = tracks.at(-1), trim = tracks.at(-2)
   const inverse = new Quaternion()
   let previous, start = -Infinity, duration = 0
   return function settle(state, time, seek = false) {
@@ -44,12 +44,14 @@ export function createPoseReturn(prop) {
     previous = state
     if (!shell) return
     cell.node = shell.cell
+    trim.node = shell.sequence?.trim
     if (duration && time - start < duration) {
       const f = 1 - MathUtils.smoothstep(time - start, 0, duration)
       for (const { node, sleeve } of tracks) {
         if (sleeve) elbow(group, node, sleeve).multiply(node.quaternion)
       }
       for (const { node, from, sleeve } of tracks) {
+        if (!node) continue
         node.position.lerp(from.position, f)
         node.scale.lerp(from.scale, f)
         if (sleeve) {
@@ -62,6 +64,7 @@ export function createPoseReturn(prop) {
     if (state.phase === 'inspect' || state.phase === 'reload') {
       // At the next interruption, start at what the player actually saw.
       for (const { node, last, sleeve } of tracks) {
+        if (!node) continue
         last.position.copy(node.position)
         last.scale.copy(node.scale)
         if (sleeve) elbow(group, node, last.rotation).multiply(node.quaternion)
