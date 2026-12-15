@@ -144,8 +144,9 @@ export function createScene(canvas, lowLatency = false) {
     }
   }
   let exit = 0
-  function render(dt, time, motion) {
-    handed.visible = !(motion.sniper && (motion.optical ?? motion.ads) >= 0.74)
+  function render(dt, time, motion, fx) {
+    const lowered = fx?.hands ?? 0
+    handed.visible = lowered < 1 && !(motion.sniper && (motion.optical ?? motion.ads) >= 0.74)
     handed.scale.x = motion.left ? -1 : 1
     // Keep the actual last rendered pose (even mid-inspect or mid-swing)
     // while it clears the bottom edge. A second switch cannot revive it.
@@ -155,12 +156,30 @@ export function createScene(canvas, lowLatency = false) {
       exit = 0
       prop.update(dt, time, motion, handFovScale)
     }
-    handed.position.y = -0.79 * exit
-    handed.rotation.x = -0.41 * exit
+    const drop = Math.max(exit, lowered)
+    handed.position.y = -0.79 * drop
+    handed.rotation.x = -0.41 * drop
     gust.update(time, motion)
+    // Render-only offsets must never feed back into collisions or aiming.
+    const eye = camera.position.y
+    const pitch = camera.rotation.x
+    const roll = camera.rotation.z
+    if (fx) {
+      const { collapse, voided, settle, kick } = fx
+      const sink = voided ? 3.8 : 1.41 - motion.crouch * 0.58
+      camera.position.y += settle - sink * collapse - 0.12 * kick
+      camera.rotation.x = T.MathUtils.lerp(pitch, voided ? -0.48 : 0.16, collapse) - 0.09 * kick
+      camera.rotation.z += (voided ? 0.51 : -1.08) * collapse + settle + 0.027 * kick
+    }
     // A solid scene background already clears both buffers in Three.js.
     if (!windows) renderer.clear()
     renderer.render(scene, camera)
+    if (fx) {
+      camera.position.y = eye
+      camera.rotation.x = pitch
+      camera.rotation.z = roll
+      camera.updateMatrixWorld()
+    }
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
     renderer.render(hands, handsCamera)

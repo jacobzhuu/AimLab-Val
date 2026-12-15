@@ -4,6 +4,7 @@ import { silhouette } from './silhouettes.js'
 import { portrait } from './portraits.js'
 import { icon } from './icons.js'
 import { skills, active, dashReady, dashWindow, castTimes } from '../gameplay/controller.js'
+import { vitals } from '../gameplay/vitals.js'
 import {
   devices,
   practice,
@@ -123,7 +124,10 @@ const hudTemplate = `
   </div>
   <div id="toast" role="status"></div>
   <div class="lower">
-    <div class="vital">${icon('energy')}<b id="energy">100</b></div>
+    <div class="vital" id="vital">
+      <span id="shield">${icon('energy')}<b id="shieldValue"></b></span>
+      <b id="energy">100</b><i id="healthLoss" aria-hidden="true"></i>
+    </div>
     <div class="belt">
       ${skills
         .map(
@@ -145,8 +149,17 @@ const hudTemplate = `
     ${btn('aim', 'aim', '瞄准')}${btn('fire', 'target', '发射')}${btn('jump', 'jump', '跳跃')}${btn('reload', 'reload', '补充')}
   </div>
 </section>
+<div id="impact" hidden>
+  <div id="wound"></div>
+  <div id="blackout"></div>
+  <div id="respawning" role="status" hidden>
+    <b id="deathCause"></b>
+    <span>正在重生</span>
+    <i></i>
+  </div>
+</div>
 <div id="modal" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></section></div>`
-export function createHUD(settings) {
+export function createHUD(settings, player = vitals()) {
   const app = $('app')
   app.insertAdjacentHTML('beforeend', hudTemplate)
   const imported = {}
@@ -298,7 +311,7 @@ export function createHUD(settings) {
       <p>靶场技能不限次数。逐风就绪后，Q 和 E 可同时按或前后衔接。超时后可立即重新准备。</p>
       <footer>${call('loadout', '更换装备')}${call('back', '返回靶场', true)}</footer>`
     } else if (panel === 'loadout') {
-      body = shopMarkup(loadout[0].id, loadout[1].id, settings.legacySkin, settings)
+      body = shopMarkup(loadout[0].id, loadout[1].id, settings.legacySkin, settings, player)
     } else if (panel === 'gallery') {
       title = '原有外观'
       sub = 'COLLECTION'
@@ -485,6 +498,10 @@ export function createHUD(settings) {
     setText($('clock'), formatTime(score.elapsed))
   }
   function update(s, state, motion) {
+    setText($('energy'), player.hp)
+    setText($('shieldValue'), player.shield || '')
+    $('shield').classList.toggle('equipped', player.shield > 0)
+    $('energy').classList.toggle('critical', player.hp <= 30)
     const storm = (state?.armed || motion?.volleyCount > 0) && app.dataset.phase !== 'lobby'
     const challenge = practice(s.mode) ? settings.challenge : s.mode
     setText(
@@ -505,12 +522,28 @@ export function createHUD(settings) {
     if (app.dataset.phase === 'lobby') {
       setText($('countWin'), 0)
       setText($('countLoss'), 0)
-      setText($('energy'), 100)
-
       setText($('prompt'), '')
       for (const button of icons) button.classList.remove('active')
       updateWind(null)
       setText(bladeCount, '')
+    }
+  }
+  const impact = $('impact')
+  function damage(fx) {
+    if (!fx && impact.hidden) return
+    impact.hidden = !fx
+    $('hud').style.opacity = fx ? fx.hud : ''
+    $('vital').style.setProperty('--hurt', fx?.flash ?? 0)
+    $('healthLoss').style.transform = 'scaleX(' + (fx?.loss ?? 0) / 100 + ')'
+    if (!fx) return
+    $('wound').style.opacity = fx.flash
+    $('blackout').style.opacity = fx.fade
+    const message = $('respawning')
+    message.hidden = !fx.dead
+    if (fx.dead) {
+      setText($('deathCause'), fx.voided ? '坠入虚空' : '高处坠落')
+      message.style.opacity = fx.message
+      message.style.setProperty('--progress', fx.progress)
     }
   }
   function fullscreen() {
@@ -528,6 +561,7 @@ export function createHUD(settings) {
     loadoutName,
     toast,
     feedback,
+    damage,
     update,
     sync,
     showSlot,

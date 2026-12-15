@@ -1,6 +1,5 @@
 import { castTimes, dashDuration, dashStep } from './controller.js'
 import { smooth, transition } from './handling.js'
-import { startView, yard } from '../arena/layout.js'
 import { floorStep, standingHeight } from '../arena/walk.js'
 
 // World units are metres and seconds. A substep covers at most 21 cm
@@ -144,6 +143,7 @@ export function movePlayer(body, p, skill, input, dt) {
   const takeoffSpeed = analog * maxSpeed
   let jumped = false,
     landed = false,
+    voided = false,
     landingSpeed = 0,
     sinceLanding = 0,
     distance = 0,
@@ -304,15 +304,9 @@ export function movePlayer(body, p, skill, input, dt) {
         lift = skill.lift = 0
       }
     }
-    // Flying past the last visible support should not leave an invisible
-    // floor over open sky or strand the player below the map.
+    // Leave the camera at the fall site. The player lifecycle owns respawn.
     if (!customMap && body.height < -4) {
-      const dock = p.z > yard.wall
-      p.x = dock ? yard.gate : 0
-      p.z = dock ? 25.2 : startView.z
-      Object.assign(body, locomotion())
-      skill.dash = skill.lift = lift = 0
-      landed = true
+      voided = true
       break
     }
     if (!body.grounded && !lift && body.height <= next.floor + 1e-9 && body.dy <= 0) {
@@ -343,6 +337,10 @@ export function movePlayer(body, p, skill, input, dt) {
     speed: skill.dash ? dashSpeed : Math.hypot(body.vx, body.vz),
     jumped,
     landed,
+    voided,
+    // Effective free fall since the last lift or drift. Holding drift on
+    // contact is safe even if the same substep ends the airborne pose.
+    fallHeight: glide ? 0 : landingSpeed ** 2 / (2 * gravity),
     landingSpeed,
     sinceLanding,
     dashStopped,

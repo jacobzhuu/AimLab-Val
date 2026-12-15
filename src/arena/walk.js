@@ -8,6 +8,7 @@ import {
   loft,
   loading,
   hall,
+  dial,
   selector,
   score,
   bench,
@@ -189,11 +190,12 @@ for (const item of blocks) {
   }
 }
 
+const waterLevel = -1.21
 function floorHeight(x, z) {
   if (z < hall.back || x < hall.west || x > hall.east) return -40
   if (z >= yard.quay) {
     if (onPier(x, z)) return 0
-    if ((x >= -10.6 && x <= 10.25 && z < 36.92) || (Math.abs(x) < 5.8 && z < 42.08)) return -1.21
+    if ((x >= -10.6 && x <= 10.25 && z < 36.92) || (Math.abs(x) < 5.8 && z < 42.08)) return waterLevel
     return -40
   }
   if (z > yard.wall && (x < -7.35 || x > 7.35) && !(x > 7 && x < 9.04 && Math.abs(z - 21.12) < 1.73))
@@ -228,11 +230,12 @@ export function floorStep(
 ) {
   if (!builtInMap)
     return { x: math.clamp(x, -9.85, 9.85), z: math.clamp(z, 9.79, 16.1), floor: 0, ceiling: Infinity }
-  // Keep the ground-level guard on exposed dock edges. In flight the
-  // character may cross water, reach the eaves, or land on a different pier.
+  // Keep the shallow canal and the moving target rail guarded, while
+  // allowing unobstructed edges of the outer pier to drop into open sky.
   if (feet === 0 && oldZ >= yard.quay && onPier(oldX, oldZ)) {
-    if (!onPier(x, oldZ)) x = oldX
-    if (z >= yard.quay && !onPier(x, z)) z = oldZ
+    const atRail = x > dial.x - r && Math.abs(oldZ - dial.z) < 2.84
+    if (floorHeight(x, oldZ) === waterLevel || (atRail && !onPier(x, oldZ))) x = oldX
+    if (z >= yard.quay && floorHeight(x, z) === waterLevel) z = oldZ
   }
   function slide(x1, x2, z1, z2) {
     if (oldZ > z1 && oldZ < z2) {

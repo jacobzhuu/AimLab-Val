@@ -36,7 +36,7 @@ export const skills = [
     key: 'Q',
     name: '凌空',
     icon: 'lift',
-    detail: '快速升空。下落时按住空格滑翔，松开恢复下落。',
+    detail: '快速升空。下落时按住空格漂移，保持到着地可免除坠落伤害。',
     sound: 'lift',
   },
   {

@@ -108,10 +108,16 @@
   margin-top: -1em;
 }
 .shop-equipped i {
+  display: grid;
+  place-items: center;
   width: 24em;
   height: 25em;
   margin-left: -2em;
   background: url('../art/shop/shield.webp?inline') center / contain no-repeat;
+}
+.shop-equipped i b {
+  font: 700 9.2em/1.46 var(--num);
+  color: var(--mint);
 }
 .shop-equipped .shop-art {
   width: 23em;
@@ -277,22 +283,26 @@
   clip-path: inset(50%);
 }
 .shop-card[aria-pressed='true'],
+.shop-tile[aria-pressed='true'],
 .shop-tile.owned {
   background: linear-gradient(to bottom, rgb(166 232 211 / 24%), rgb(119 224 184 / 32%) 57%, rgb(103 246 186 / 48%));
   outline: 1px solid #8dfad8a8;
   outline-offset: -1px;
 }
-.shop-card.viewing {
+.shop-card.viewing,
+.shop-tile.viewing {
   background: linear-gradient(#34c79ba8, #17bd87ad);
   outline: 1px solid #9cfadbba;
   outline-offset: -1px;
 }
-.shop-card.viewing:is(:hover, :focus-visible) {
+.shop-card.viewing:is(:hover, :focus-visible),
+.shop-tile.viewing:is(:hover, :focus-visible) {
   background: linear-gradient(#2abe8ede, #0fc483d4);
   outline: 1px solid #99ffdcdb;
   outline-offset: -1px;
 }
-.shop-card.viewing:active {
+.shop-card.viewing:active,
+.shop-tile.viewing:active {
   background: #76eac0d6;
 }
 /* Use the next tile's empty top edge for the hover legend. */
@@ -376,9 +386,6 @@
   display: grid;
   place-items: center;
 }
-.shop-abilities .shop-tile:not(.owned) {
-  background-image: linear-gradient(#ffffff0c, #00000012);
-}
 .shop-tile .shop-caption {
   bottom: 4.7em;
 }
@@ -400,9 +407,6 @@
   width: 4.5em;
   height: 4.5em;
   border-radius: 50%;
-  background: #ffffff21;
-}
-.owned .charges i {
   background: #ceeea0;
 }
 
@@ -449,8 +453,21 @@
   margin-left: 0.85em;
 }
 .shop-data,
+.shop-protection,
 .shop-alt {
   background: var(--tile);
+}
+.shop-protection {
+  align-self: start;
+  padding: 3em 0 7em;
+}
+.shop-protection .shop-specs {
+  grid-template-rows: 46em;
+}
+.shop-protection p {
+  font-size: 6.6em;
+  white-space: normal;
+  margin: 1.1em 1.4em 0;
 }
 .shop-data {
   display: grid;

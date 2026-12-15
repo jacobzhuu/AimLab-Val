@@ -1,5 +1,6 @@
 import { byId, weapons } from '../gameplay/arsenal.js'
 import { skills } from '../gameplay/controller.js'
+import { armorTypes, buyArmor, vitals } from '../gameplay/vitals.js'
 import { icon } from './icons.js'
 
 const columns = [['sidearm'], ['smg', 'shotgun'], ['rifle'], ['sniper', 'heavy']]
@@ -50,12 +51,12 @@ function option(title, key, choices, settings) {
     .join('')}</div>`
 }
 
-function player(primary, secondary, legacySkin, settings) {
+function player(primary, secondary, legacySkin, settings, life) {
   return `<aside class="shop-player" aria-label="玩家信息">
     <div class="shop-identity">
       <div class="shop-avatar" aria-hidden="true"></div>
       <b>捷风</b>
-      <div class="shop-equipped"><i></i>${profile(secondary)}${profile(primary)}</div>
+      <div class="shop-equipped"><i aria-label="护甲 ${life.shield}"><b>${life.shield || ''}</b></i>${profile(secondary)}${profile(primary)}</div>
     </div>
     <div class="shop-wallet">
       <h2 id="dialogTitle">靶场　/　装备选择</h2>
@@ -73,37 +74,69 @@ function player(primary, secondary, legacySkin, settings) {
   </aside>`
 }
 
-// Prices on these read-only tiles belong to the reference UI. The range has
-// unlimited skills and no player armour purchases. Never bind them to bot settings.
-function displayTile(id, name, price, status = '', charges = 0) {
-  return `<div class="shop-tile${status ? ' owned' : ''}" data-symbol="${id}">
+function armorStatus(id, life) {
+  if (life.armor !== id) return '左键购买'
+  const { capacity, reserve } = armorTypes[id]
+  return life.shield === capacity && life.pool === reserve ? '已装备' : '补满护甲'
+}
+
+function armorCaption(id, life) {
+  const { name, price } = armorTypes[id]
+  const label = life.armor === id ? `<span>${armorStatus(id, life)}</span>` : priceTag(price)
+  return label + '<b>' + name + '</b>'
+}
+
+function armorTile(id, life) {
+  return `<button class="shop-tile" data-symbol="${id}" data-armor="${id}" aria-pressed="${life.armor === id}"${life.hp ? '' : ' disabled'}>
     <i class="shop-symbol" aria-hidden="true"></i>
-    ${charges ? `<span class="charges" aria-hidden="true">${'<i></i>'.repeat(charges)}</span>` : ''}
-    <span class="shop-caption">${status ? `<span>${status}</span>` : priceTag(price)}<b>${name}</b></span>
+    <span class="shop-caption">${armorCaption(id, life)}</span>
+  </button>`
+}
+
+function armorDetails(id, life) {
+  const { name, capacity, absorption, reserve, price } = armorTypes[id]
+  return `<div class="shop-overview">
+    <div class="shop-title"><b>${name}</b> | 护甲</div>
+    <div class="shop-type"><span>${armorStatus(id, life)}</span>${credits(price)} 信用点</div>
+  </div>
+  <div class="shop-protection">
+    <dl class="shop-specs">
+      ${statCell(['护甲值', capacity, '点', capacity / 50])}
+      ${statCell(['伤害吸收', absorption * 100, '%', absorption])}
+    </dl>
+    ${reserve ? `<p>受损后自动恢复，储备共 ${reserve} 点。</p>` : ''}
+    <p>高处坠落直接扣除生命值。</p>
   </div>`
 }
 
-export function shopMarkup(primaryId = 'vandal', secondaryId = 'classic', legacySkin = false, settings = {}) {
+// The dots indicate full skills, independent of casts and animation locks.
+function skillTile(id, name, dots = 0) {
+  return `<div class="shop-tile owned" data-symbol="${id}">
+    <i class="shop-symbol" aria-hidden="true"></i>
+    ${dots ? `<span class="charges" aria-hidden="true">${'<i></i>'.repeat(dots)}</span>` : ''}
+    <span class="shop-caption"><span>已满</span><b>${name}</b></span>
+  </div>`
+}
+
+export function shopMarkup(primaryId = 'vandal', secondaryId = 'classic', legacySkin = false, settings = {}, life = vitals()) {
   const selected = [primaryId, secondaryId]
   return `<div id="catalog" class="shop">
     <button id="back" data-action="resume" aria-label="关闭装备选择" title="关闭 (B)">${icon('close')}</button>
-    ${player(primaryId, secondaryId, legacySkin, settings)}
+    ${player(primaryId, secondaryId, legacySkin, settings, life)}
     <div class="shop-main">
       <div class="shop-grid">
         ${columns.map((column) => `<div class="shop-column">${column.map((c) => weaponGroup(c, selected)).join('')}</div>`).join('')}
-        <section class="shop-group shop-defense" aria-label="护甲展示" style="--count:3">
+        <section class="shop-group shop-defense" aria-label="购买护甲" style="--count:3">
           <div class="shop-label">护甲</div>
-          ${displayTile('light', '轻型护甲', 400)}
-          ${displayTile('regen', '再生护甲', 650)}
-          ${displayTile('heavy', '重型护甲', 1000)}
+          ${Object.keys(armorTypes).map((id) => armorTile(id, life)).join('')}
         </section>
       </div>
       <section class="shop-abilities" aria-label="技能展示">
         <div class="shop-label">技能</div>
-        ${displayTile('drift', '漂移', null, '已拥有')}
-        ${displayTile('cloud', skills[0].name, 200, '', 2)}
-        ${displayTile('lift', skills[1].name, 150, '', 1)}
-        ${displayTile('gust', skills[2].name, null, '已满', 1)}
+        ${skillTile('drift', '漂移')}
+        ${skillTile('cloud', skills[0].name, 2)}
+        ${skillTile('lift', skills[1].name, 1)}
+        ${skillTile('gust', skills[2].name, 1)}
       </section>
     </div>
     <aside class="shop-detail" aria-live="polite" aria-atomic="true"></aside>
@@ -218,19 +251,39 @@ function neighbour(current, buttons, key) {
   return nearest
 }
 
-export function mountShop(catalog, activeSlot, missing) {
-  const buttons = Array.from(catalog.querySelectorAll('[data-weapon]'))
+const items = '[data-weapon], [data-armor]'
+
+export function mountShop(catalog, activeSlot, missing, life = vitals()) {
+  const buttons = Array.from(catalog.querySelectorAll(items))
   const detail = catalog.querySelector('.shop-detail')
   let current
-  function show(button) {
-    if (button === current) return
+  function show(button, refresh = false) {
+    if (!refresh && button === current) return
     current?.classList.remove('viewing')
     current = button
     button.classList.add('viewing')
-    detail.innerHTML = details(byId[button.dataset.weapon])
+    detail.innerHTML = button.dataset.armor
+      ? armorDetails(button.dataset.armor, life)
+      : details(byId[button.dataset.weapon])
+  }
+  // Replacing the dialog on purchase would re-trigger pointerenter under a
+  // stationary mouse, stealing the preview from the focused keyboard item.
+  function purchase(button) {
+    if (buyArmor(life, button.dataset.armor)) {
+      const badge = catalog.querySelector('.shop-equipped i')
+      badge.setAttribute('aria-label', '护甲 ' + life.shield)
+      badge.firstElementChild.textContent = life.shield
+      for (const item of buttons) {
+        const id = item.dataset.armor
+        if (!id) continue
+        item.setAttribute('aria-pressed', String(id === life.armor))
+        item.querySelector('.shop-caption').innerHTML = armorCaption(id, life)
+      }
+    }
+    show(button, true)
   }
   for (const button of buttons) {
-    if (button.getAttribute('aria-pressed') === 'true' && missing?.(byId[button.dataset.weapon].slot)) {
+    if (button.dataset.weapon && button.getAttribute('aria-pressed') === 'true' && missing?.(byId[button.dataset.weapon].slot)) {
       button.setAttribute('aria-pressed', 'false')
       button.querySelector('.shop-owned').textContent = '取回'
       const held = catalog.querySelector(`.shop-equipped [data-art="${button.dataset.weapon}"]`)
@@ -238,17 +291,18 @@ export function mountShop(catalog, activeSlot, missing) {
     }
     button.addEventListener('pointerenter', () => show(button))
     button.addEventListener('focus', () => show(button))
+    if (button.dataset.armor) button.addEventListener('click', () => purchase(button))
   }
   const initial = buttons.find(
     (b) =>
-      b.getAttribute('aria-pressed') === 'true' && byId[b.dataset.weapon].slot === (activeSlot === 2 ? 2 : 1),
+      b.dataset.weapon && b.getAttribute('aria-pressed') === 'true' && byId[b.dataset.weapon].slot === (activeSlot === 2 ? 2 : 1),
   )
   show(initial || buttons[0])
   catalog.addEventListener('keydown', (event) => {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
     if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
     event.preventDefault()
-    const from = event.target.closest('[data-weapon]')
+    const from = event.target.closest(items)
     const next = from ? neighbour(from, buttons, event.key) : current
     next?.focus()
   })

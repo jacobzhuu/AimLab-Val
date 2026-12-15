@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { byId, weapons } from '../src/gameplay/arsenal.js'
 import { shopMarkup, mountShop } from '../src/ui/shop.js'
+import { buyArmor, vitals } from '../src/gameplay/vitals.js'
 
 test('the free range lists each current gun exactly once with art, credits and both equipped slots', () => {
   const html = shopMarkup('outlaw', 'bandit', true, { left: 1, outline: 2 })
@@ -33,7 +34,7 @@ test('the free range lists each current gun exactly once with art, credits and b
   assert.doesNotMatch(html, /undefined|NaN/)
 })
 
-test('shop order follows the reference without changing inventory indices or adding purchase actions', () => {
+test('only armour is purchasable in the two extra sections, with all four skills always full', () => {
   const inventory = weapons.map((w) => w.id)
   const html = shopMarkup()
   assert.deepEqual([...html.matchAll(/data-weapon="(\w+)"/g)].map((m) => m[1]), [
@@ -49,11 +50,28 @@ test('shop order follows the reference without changing inventory indices or add
   ]) {
     const content = html.split(section)[1].split('</section>')[0]
     assert.deepEqual([...content.matchAll(/data-symbol="(\w+)"/g)].map((m) => m[1]), ids)
-    assert.doesNotMatch(content, /<button|data-(action|weapon|setting|ability)=/)
+    if (section === 'shop-abilities') {
+      assert.doesNotMatch(content, /<button|shop-price|data-(action|armor|weapon|setting|ability)=/)
+      assert.equal(content.match(/已满/g).length, 4)
+    } else {
+      assert.deepEqual([...content.matchAll(/data-armor="(\w+)" aria-pressed="false"/g)].map((m) => m[1]), ids)
+      assert.equal(content.match(/<button/g).length, 3)
+    }
   }
   assert.match(html, /data-action="equipment"/)
   assert.match(html, /id="back" data-action="resume"/)
   assert.match(html, /无限信用点/)
+})
+
+test('equipped armour and the shield by the portrait are independent from target armour', () => {
+  const player = vitals()
+  for (const [id, points] of [['light', 25], ['heavy', 50], ['regen', 25]]) {
+    buyArmor(player, id)
+    const html = shopMarkup('vandal', 'classic', false, { armor: 1 }, player)
+    assert.match(html, new RegExp('aria-label="护甲 ' + points + '"><b>' + points + '</b>'))
+    assert.deepEqual([...html.matchAll(/data-armor="(\w+)" aria-pressed="true"/g)].map((m) => m[1]), [id])
+    assert.equal(html.match(/已满/g).length, 4)
+  }
 })
 
 test('all shop profiles are distinct transparent sprites bundled with the stylesheet', () => {
@@ -98,7 +116,7 @@ test('hovering or focusing a card only updates stats, across every damage band a
   const held = { hidden: false }
   catalog.querySelector = (selector) =>
     ({ '.shop-detail': detail, '.shop-equipped [data-art="vandal"]': held })[selector]
-  catalog.querySelectorAll = (selector) => selector === '[data-weapon]' && buttons
+  catalog.querySelectorAll = (selector) => selector === '[data-weapon], [data-armor]' && buttons
   mountShop(catalog, 2, (slot) => slot === 1)
   const dropped = buttons.find((b) => b.dataset.weapon === 'vandal')
   assert.equal(dropped.tag.textContent, '取回')
@@ -178,4 +196,36 @@ test('arrows follow the closest row of an uneven grid and keep settings shortcut
   assert.equal(press('Tab'), false)
   assert.equal(press('Enter'), false)
   assert.equal(focused.dataset.weapon, 'bandit')
+})
+
+test('purchasing with a stationary pointer keeps the new keyboard selection and armour preview', () => {
+  const player = vitals()
+  const catalog = new EventTarget()
+  const detail = {}
+  const badge = { firstElementChild: {}, setAttribute() {} }
+  const buttons = [{ weapon: 'classic' }, { armor: 'light' }, { armor: 'regen' }, { armor: 'heavy' }].map((dataset) => {
+    const caption = {}
+    const button = new EventTarget()
+    button.dataset = dataset
+    button.classList = { add() {}, remove() {} }
+    button.getAttribute = (key) => button[key]
+    button.setAttribute = (key, value) => (button[key] = value)
+    button.querySelector = () => caption
+    return button
+  })
+  catalog.querySelectorAll = () => buttons
+  catalog.querySelector = (selector) => selector === '.shop-detail' ? detail : badge
+  mountShop(catalog, 2, null, player)
+  buttons[1].dispatchEvent(new Event('pointerenter'))
+  assert.equal(player.armor, '')
+  for (const [index, name] of [[1, '轻型护甲'], [2, '再生护甲'], [3, '重型护甲']]) {
+    const button = buttons[index]
+    button.dispatchEvent(new Event('focus'))
+    button.dispatchEvent(new Event('click'))
+    assert.equal(player.armor, button.dataset.armor)
+    assert.equal(badge.firstElementChild.textContent, player.shield)
+    assert.equal(buttons.filter((b) => b['aria-pressed'] === 'true').length, 1)
+    assert.equal(button['aria-pressed'], 'true')
+    assert.ok(detail.innerHTML.includes(name) && detail.innerHTML.includes('已装备'))
+  }
 })

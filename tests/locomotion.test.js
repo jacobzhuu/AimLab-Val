@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { castTimes, dashDistance, recover, skillState, trigger } from '../src/gameplay/controller.js'
 import { locomotion, movePlayer, requestJump } from '../src/gameplay/locomotion.js'
+import { buyArmor, resolveFall, vitals } from '../src/gameplay/vitals.js'
 import { yard, stairs } from '../src/arena/layout.js'
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b)
@@ -533,13 +534,53 @@ test('crossing the water in flight reaches both sloped roofs and stays grounded 
   }
 })
 
-test('a fall beyond the last platform returns to a solid landing with no residual momentum', () => {
-  const { body, position, move } = setup(4.1, 37)
-  requestJump(body)
-  move(2.6, { forward: -1 })
-  assert.ok(body.grounded)
-  close(body.height, 0)
-  close(position.x, yard.gate)
-  close(position.z, 25.2)
-  close(body.vz, 0)
+test('walking or drifting off the last platform is a void death, not a landing or dock teleport', () => {
+  for (const glide of [false, true]) {
+    const { body, position, move } = setup(10, 41)
+    if (glide) requestJump(body)
+    const result = move(4.5, { forward: -1, glide })
+    assert.ok(result.voided)
+    assert.ok(!result.landed && !body.grounded && body.height < -4 && position.z > 42)
+    const player = vitals()
+    buyArmor(player, 'heavy')
+    assert.ok(resolveFall(player, result))
+    assert.equal(player.hp, 0)
+    assert.equal(player.cause, 'void')
+  }
+})
+
+test('a single lift is safe, stacked lifts can injure or kill, independent of frame rate', () => {
+  for (const hz of [30, 60, 144, 240]) {
+    for (const [casts, hp] of [[1, 100], [2, 66], [4, 0]]) {
+      const { body, skill, move } = setup(4.5, 3)
+      const player = vitals()
+      for (let i = 0; i < casts; i++) {
+        trigger(skill, 1)
+        move(castTimes.lift)
+      }
+      close(body.height, casts * 5)
+      for (let i = 0; i < 2 * hz; i++) resolveFall(player, move(1 / hz))
+      assert.ok(body.grounded)
+      assert.equal(player.hp, hp)
+    }
+  }
+})
+
+test('drifting just before touchdown cancels a lethal fall, releasing high up starts a new fall', () => {
+  for (const [release, hp] of [[0, 100], [0.3, 100], [10, 65]]) {
+    const { body, move } = setup(4.5, 3)
+    Object.assign(body, { height: 20, grounded: false })
+    const player = vitals()
+    move(0.96)
+    assert.ok(body.dy < -19)
+    const landing = move((body.height - release) / 1.65 + 1e-8, { glide: true })
+    if (release === 0) {
+      assert.ok(landing.landed && !landing.drifting)
+      assert.equal(landing.fallHeight, 0)
+    }
+    resolveFall(player, landing)
+    resolveFall(player, move(1.6))
+    assert.ok(body.grounded)
+    assert.equal(player.hp, hp)
+  }
 })

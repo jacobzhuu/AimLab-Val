@@ -1372,11 +1372,103 @@ footer {
   font-size: 2.42em;
   min-width: 3.8em;
 }
-.vital svg {
-  width: 0.55em;
-  height: 0.55em;
-  margin-right: 0.2em;
-  opacity: 0.68;
+#shield {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 0.93em;
+  height: 0.93em;
+  margin-right: 0.09em;
+}
+#shield svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: 0.32;
+  stroke-width: 1.15;
+}
+#shield.equipped svg {
+  color: #80fed6;
+  fill: #128a6caa;
+  opacity: 1;
+}
+#shieldValue {
+  position: relative;
+  font: 700 0.42em/1 var(--num);
+}
+#energy {
+  min-width: 1.45em;
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 calc(255 - 181 * var(--hurt, 0)) calc(255 - 163 * var(--hurt, 0)));
+  transform: scale(calc(1 + 0.14 * var(--hurt, 0)));
+}
+#energy.critical {
+  color: #ff515b;
+}
+#healthLoss {
+  position: absolute;
+  bottom: -1px;
+  inset-inline: 0;
+  height: 0.08em;
+  background: #ff4f59;
+  transform: scaleX(0);
+  transform-origin: right;
+}
+#impact,
+#wound,
+#blackout {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#wound {
+  background:
+    radial-gradient(ellipse 64% 31% at 50% 111%, #ff363ee6, #f3323e4d 53%, transparent 100%),
+    radial-gradient(ellipse 76% 78% at 50% 49%, transparent 37%, #ae09192a 65%, #a40516d6);
+}
+#wound::after {
+  content: '';
+  position: absolute;
+  top: 57%;
+  left: 50%;
+  transform: translateX(-50%) scaleX(1.7);
+  width: 10vh;
+  height: 1.08vh;
+  background: linear-gradient(90deg, transparent, #ff4856 36%, #ffd6ca, #ff4856 64%, transparent);
+  clip-path: polygon(0 0, 50% 52%, 100% 0, 50% 100%);
+}
+#blackout {
+  background: #070e15;
+}
+#respawning {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  width: 11em;
+  gap: 0.43em;
+  text-align: center;
+  color: #fff;
+  font-size: clamp(13px, 2.2vh, 26px);
+  letter-spacing: 0.13em;
+  text-shadow: 0 1px 4px #111;
+}
+#respawning span {
+  font-size: 0.67em;
+}
+#respawning i {
+  margin-top: 0.22em;
+  height: max(2px, 0.13em);
+  background: #ffffff45;
+}
+#respawning i::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transform: scaleX(var(--progress));
+  transform-origin: left;
 }
 .ammo small {
   font-size: 0.51em;

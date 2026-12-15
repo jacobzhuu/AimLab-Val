@@ -14,6 +14,8 @@ import './style.css'
 import './ui/shop.css'
 import './ui/reticle.css'
 import { mountShop } from './ui/shop.js'
+import { vitalEffects } from './ui/vitalEffects.js'
+import { advanceVitals, resolveFall, vitals } from './gameplay/vitals.js'
 import { byId } from './gameplay/arsenal.js'
 import { aimTime, advanceSight, afterShotSight, sightDelay } from './gameplay/sights.js'
 import { reloadCues, inspectCues } from './viewmodel/gestureCues.js'
@@ -116,7 +118,8 @@ async function boot() {
   const view = createScene(canvas, windowsLauncher)
   const { camera, scene } = view
   const sound = createSound()
-  const hud = createHUD(settings)
+  const player = vitals()
+  const hud = createHUD(settings, player)
   const field = createField(scene, camera, view.worldMesh)
   const clouds = createClouds(scene, camera, field.trace, () => sound.play('cloudBloom'))
   const board = createBoard(view.worldMesh, field.trace, field.scaleTo)
@@ -220,7 +223,8 @@ async function boot() {
       resumeSkill = pendingSkill
     },
   })
-  const activeInput = () => phase === 'playing' && (touch || windowed || mouse.held)
+  const running = () => phase === 'playing' && (touch || windowed || mouse.held)
+  const activeInput = () => running() && player.hp > 0
   guardCanvas(canvas, () => phase === 'playing' || mouse.pending)
   window.addEventListener('resize', () => {
     dirty = true
@@ -230,7 +234,7 @@ async function boot() {
     hud.screen(phase, panel, s, record, newRecord, report, lockReason)
     hud.sync()
     hud.update(s, skillsNow, motion)
-    if (panel === 'loadout') mountShop($('catalog'), s.slot, marker.missing)
+    if (panel === 'loadout') mountShop($('catalog'), s.slot, marker.missing, player)
     if (panel === 'gallery') {
       const previews = document.querySelectorAll('[data-preview]')
       const catalog = $('gallery')
@@ -243,7 +247,7 @@ async function boot() {
     }
     if (panel === 'map') drawMap($('mapView'), camera, field.obstacles(), !!hud.imported.map)
   }
-  function clearControls() {
+  function stopInput() {
     sound.stopAction()
     queuedTap = tide.queue = ''
     cancelBurst(s)
@@ -266,11 +270,34 @@ async function boot() {
     $('aim').classList.remove('active')
     $('stick').firstElementChild.style.transform = ''
     $('app').classList.remove('stats-open')
-    canvas.style.cursor = ''
     sound.ambience(false)
+  }
+  function clearControls() {
+    stopInput()
+    canvas.style.cursor = ''
     $('inputState').textContent = ''
     $('app').removeAttribute('data-locking')
     mouse.release()
+  }
+  function die() {
+    // Retain the current pointer lock. No fresh activation is needed on return.
+    stopInput()
+    cancelTrack(tide)
+    resetCasting(motion)
+    Object.assign(skillsNow, skillState())
+    clouds.clear()
+    swapTime = s.cooldown = s.reload = 0
+    motion.equipAge = Infinity
+    motion.inspect = motion.reload = motion.swap = motion.sprint = motion.wind = 0
+    motion.storm = motion.focus = motion.swing = 0
+    resetAim()
+    sound.play('death')
+  }
+  function tickLife(dt) {
+    if (!advanceVitals(player, dt)) return
+    returnDesk()
+    sound.ambience(true, surface.outdoor)
+    sound.play('respawn')
   }
   function returnDesk() {
     Object.assign(body, locomotion())
@@ -319,6 +346,10 @@ async function boot() {
     })
   }
   function reset(mode, { reposition = false, fromDesk = false } = {}) {
+    if (!player.hp) {
+      Object.assign(player, vitals())
+      reposition = true
+    }
     if (reposition) returnDesk()
     report = record = null
     newRecord = false
@@ -364,6 +395,7 @@ async function boot() {
   }
   function home() {
     clearControls()
+    Object.assign(player, vitals())
     phase = 'lobby'
     switchSlot(s, 1)
     motion.slot = 1
@@ -429,7 +461,7 @@ async function boot() {
     canvas.style.cursor = windowed ? 'crosshair' : 'none'
     paint()
     canvas.focus({ preventScroll: true })
-    sound.ambience(true, surface.outdoor, skillsNow.drift)
+    sound.ambience(player.hp > 0, surface.outdoor, skillsNow.drift)
     sound.tailwind(skillsNow.tailwind)
     if (fresh && s.mode === 'reflex') sound.play('start')
     lastPlay = last = performance.now()
@@ -633,7 +665,7 @@ async function boot() {
     hud.update(s, skillsNow, motion)
   }
   function cast(i, buffered) {
-    if (phase !== 'playing') return
+    if (!activeInput()) return
     syncCamera()
     const r = buffered?.right ?? Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) + stickX
     const f = buffered?.forward ?? Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) + stickY
@@ -901,7 +933,7 @@ async function boot() {
     }
     if (k === 'Tab' && phase === 'lobby') return
     if (menus[k] || k === 'Space' || k === 'Tab' || k.startsWith('Arrow')) e.preventDefault()
-    if (e.repeat) return
+    if (e.repeat || (!player.hp && k !== 'KeyP')) return
     if (menus[k]) {
       if (k !== 'KeyP' || phase === 'playing') open(menus[k])
       return
@@ -1181,7 +1213,7 @@ async function boot() {
     fire(alt)
   }
   function fire(alt = false) {
-    if (phase !== 'playing' || measuring || s.cooldown > 0 || skillsNow.lock > 1e-9) return
+    if (!activeInput() || measuring || s.cooldown > 0 || skillsNow.lock > 1e-9) return
     const w = equipped(s)
     const storm = skillsNow.armed
     if (!storm && s.slot === 3) {
@@ -1321,7 +1353,7 @@ async function boot() {
     hud.update(s, skillsNow, motion)
   }
   document.addEventListener('mousemove', (e) => {
-    if (phase !== 'playing' || touch) return
+    if (!activeInput() || touch) return
     if (mouse.held) return look(e.movementX, e.movementY)
     if (!windowed) return
     if (e.target !== canvas || e.altKey) {
@@ -1408,7 +1440,7 @@ async function boot() {
   for (const action of ['aim', 'fire', 'reload', 'jump', 'stick']) {
     const el = $(action)
     el.addEventListener('pointerdown', (e) => {
-      if (phase !== 'playing') return
+      if (!activeInput()) return
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
       if (action === 'aim') return secondary(true)
@@ -1434,7 +1466,7 @@ async function boot() {
     }
     if (action === 'stick')
       el.addEventListener('pointermove', (e) => {
-        if (el.hasPointerCapture(e.pointerId)) moveStick(e)
+        if (activeInput() && el.hasPointerCapture(e.pointerId)) moveStick(e)
       })
     el.addEventListener('lostpointercapture', () => {
       if (action === 'aim') heavyHeld = false
@@ -1526,6 +1558,10 @@ async function boot() {
       sound.play('land', { ...surface, level: math.clamp(0.45 + result.landingSpeed * 0.067, 0.55, 1) })
       step = 0
     }
+    if (resolveFall(player, result)) {
+      if (!player.hp) return die()
+      sound.play('hurt', { level: 0.6 + 0.004 * player.loss })
+    }
     if (body.grounded && !boost && !result.landed) {
       // Keep the last gait while braking if Shift and movement end together.
       if (right || forward) quietStep = !!(walk || ducking)
@@ -1555,12 +1591,17 @@ async function boot() {
     }
     if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
       sound.play('last')
-    if (!s.ammo && !s.reload && !s.cooldown && s.slot !== 3) reload()
+    if (player.hp && !s.ammo && !s.reload && !s.cooldown && s.slot !== 3) reload()
   }
   function simulate(dt) {
     const delay = sightDelay(equipped(s), s, motion, swapTime, skillsNow.lock)
     timers(dt)
     clock += dt
+    tickLife(dt)
+    if (!player.hp) {
+      field.update(dt, clock, s.elapsed)
+      return
+    }
     motion.shotAge += dt
     control.time += dt
     swapTime = Math.min(s.cooldown, Math.max(0, swapTime - dt))
@@ -1568,6 +1609,7 @@ async function boot() {
     const wasDashing = skillsNow.dash > 0
     const finishing = motion.volleyCount && !skillsNow.armed
     move(dt, delay)
+    if (!player.hp) return
     syncCamera()
     advanceSkills(
       skillsNow,
@@ -1603,6 +1645,7 @@ async function boot() {
     advanceTrack(tide, dt, tideCue)
   }
   function untilReady() {
+    if (!player.hp) return Infinity
     const event = tideTimings[tide.clip]?.cues[tide.index]
     const next = event ? event[0] - tide.time : Infinity
     const buffered = motion.queuedSkill?.delay ?? Infinity
@@ -1634,7 +1677,7 @@ async function boot() {
     } else fire(tide.queue ? tide.queue === 'heavy' : heavyHeld)
   }
   function playTo(now) {
-    if (!activeInput() || now <= lastPlay) return
+    if (!running() || now <= lastPlay) return
     const hadWind = skillsNow.tailwind > 0
     const delta = (now - lastPlay) / 1000
     lastPlay = now
@@ -1644,6 +1687,7 @@ async function boot() {
       // A stalled renderer cannot advance recovery past a pending contact.
       const frozen = tide.clip && s.slot === 3 ? s.cooldown : 0
       timers(delta - 0.15)
+      tickLife(delta - 0.15)
       advanceTailwind(skillsNow, delta - 0.15)
       if (frozen && tide.clip) s.cooldown = frozen
       motion.shotAge += delta - 0.15
@@ -1719,7 +1763,9 @@ async function boot() {
     }
     view.refresh(report || s, settings, phase)
     if (!hud.imported.map) board.update(sim, clock)
-    view.render(sim, clock, motion)
+    const fx = vitalEffects(player)
+    hud.damage(fx)
+    view.render(sim, clock, motion, fx)
     motion.stride = 0
   }
   settingsChanged()
