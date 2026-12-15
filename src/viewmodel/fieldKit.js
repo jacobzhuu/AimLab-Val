@@ -345,6 +345,17 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     // Seat the closed hand slightly lower on the taller two-handed shells.
     lead.wrist.position.set(58, graphite && slot === 1 ? -219 : -205, 144)
     lead.wrist.rotation.set(0, 0.03 * recoil + 0.02 * examine, 0.02 * roll)
+    if (slot === 1 && m.weaponId === 'operator' && m.shotAge > 0.54 && m.shotAge < 1.54) {
+      const t = m.shotAge
+      const { smoothstep } = T.MathUtils
+      const open = (1 - ads) * (1 - smoothstep(Math.max(m.reload ?? 0, m.inspect ?? 0, swap), 0, 0.09))
+      const lift = open * smoothstep(t, 0.54, 0.78) * (1 - smoothstep(t, 1.34, 1.54))
+      const sweep = open * smoothstep(t, 0.81, 0.98) * (1 - smoothstep(t, 1.12, 1.35))
+      lead.wrist.position.x += 68 * lift + 15 * sweep
+      lead.wrist.position.y += 148 * lift + 27 * sweep
+      lead.wrist.position.z -= 110 * lift - 74 * sweep
+      lead.wrist.rotation.set(-0.24 * lift, -0.42 * sweep, -0.57 * lift + 0.26 * sweep)
+    }
     closedPalm.flex(recoil, examine, seat, time, (compact.visible || (slot === 2 && graphite)) && !m.reload ? m.inspect : 0)
     lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
 

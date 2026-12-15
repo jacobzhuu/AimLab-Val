@@ -145,7 +145,7 @@ export function createScene(canvas, lowLatency = false) {
   }
   let exit = 0
   function render(dt, time, motion) {
-    handed.visible = !(motion.sniper && motion.ads >= 0.64)
+    handed.visible = !(motion.sniper && (motion.optical ?? motion.ads) >= 0.74)
     handed.scale.x = motion.left ? -1 : 1
     // Keep the actual last rendered pose (even mid-inspect or mid-swing)
     // while it clears the bottom edge. A second switch cannot revive it.

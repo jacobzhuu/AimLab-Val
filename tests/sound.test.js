@@ -132,13 +132,13 @@ function edgePower(buffer, beginMs, endMs) {
   return sum / (data.length - 1)
 }
 
-test('guardian and phantom rotate cached textures independently, at stable levels', (t) => {
+test('bespoke voices rotate cached textures independently, at stable levels', (t) => {
   const { sound, sources } = fixture(t)
   const play = (weaponId) => {
     sound.play('pulse', { weaponId })
     return sources.at(-1).buffer
   }
-  for (const weaponId of ['guardian', 'phantom']) {
+  for (const weaponId of ['guardian', 'phantom', 'marshal', 'outlaw', 'operator', 'ares', 'odin']) {
     const takes = Array.from({ length: 3 }, (_, variant) => {
       const buffer = play(weaponId)
       const samples = buffer.getChannelData(0)
@@ -167,6 +167,43 @@ test('guardian keeps its second accent and dark tail, phantom peaks late and cle
     assert.ok(power(p, 50, 90) > 1.35 * power(p, 0, 15))
     assert.ok(edgePower(p, 0, 15) > 8 * edgePower(p, 50, 90))
     assert.ok(tail(p) > -35 && tail(p) < -21)
+  }
+})
+
+test('marshal decays early, outlaw has a second crest, operator sustains its diffuse return', (t) => {
+  const { sound, sources } = fixture(t)
+  for (let i = 0; i < 3; i++) {
+    for (const weaponId of ['marshal', 'outlaw', 'operator']) sound.play('pulse', { weaponId })
+    const [m, o, p] = sources.slice(-3).map(({ buffer }) => buffer)
+    const relative = (buffer, a, b) => 10 * Math.log10(power(buffer, a, b) / power(buffer, 0, 90))
+    assert.ok(relative(m, 220, 350) > -14 && relative(m, 220, 350) < -8)
+    assert.ok(relative(o, 220, 350) > -5 && relative(o, 220, 350) < 0)
+    assert.ok(relative(p, 220, 350) > -4 && relative(p, 220, 350) < 2)
+    assert.ok(relative(p, 550, 800) > relative(o, 550, 800) + 3)
+    assert.ok(edgePower(m, 0, 45) > edgePower(o, 0, 45) * 2)
+  }
+})
+
+test('ares has a delayed high tick and odin leaves a darker return under sustained playback', (t) => {
+  const { sound, sources } = fixture(t)
+  for (const [weaponId, frequency] of [['ares', 13], ['odin', 15.6]]) {
+    const n = 48
+    const mix = new Float32Array(Math.ceil((n / frequency + 1.2) * 32000))
+    for (let i = 0; i < n; i++) {
+      sound.play('pulse', { weaponId })
+      const { buffer } = sources.at(-1)
+      const tick = edgePower(buffer, 120, 146) / edgePower(buffer, 80, 110)
+      if (weaponId === 'ares') assert.ok(tick > 6)
+      else {
+        assert.ok(tick < 1)
+        assert.ok(power(buffer, 45, 72) > 2 * power(buffer, 0, 25))
+      }
+      const data = buffer.getChannelData(0)
+      const offset = Math.round(i * buffer.sampleRate / frequency)
+      assert.ok(offset + data.length <= mix.length)
+      for (let j = 0; j < data.length; j++) mix[offset + j] += data[j]
+    }
+    assert.ok(mix.every((x) => Math.abs(x) < 0.8))
   }
 })
 

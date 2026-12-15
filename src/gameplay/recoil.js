@@ -48,13 +48,36 @@ export const responses = {
     { ...rifleSwitch, width: 1.54, protect: 6 }),
   warden: curve([0, 0.18, 0.53, 1.08, 2.02, 3.31, 4.45, 5.02, 5.32], 0.77, 0.121, 7,
     { width: 1.59, protect: 6, chance: 0.10, turn: 0.54, returnTime: 0.4 }),
-  marshal: curve([0, 0.65], 1.03, 0.145, 1, { returnTime: 0.39 }),
-  outlaw: curve([0, 4], 0.44, 0.12, 1),
-  operator: curve([0, 1.18], 1.52, 0.19, 1, { returnTime: 0.59 }),
-  ares: curve([0, 0.16, 0.54, 1.18, 1.99, 2.88, 3.49, 3.88, 4.1, 4.26], 0.55, 0.076, 13,
-    { width: 1.36, protect: 6, chance: 0.13, turn: 0.39, returnTime: 0.44 }),
-  odin: curve([0, 0.18, 0.62, 1.32, 2.29, 3.23, 4.01, 4.44, 4.77, 4.85], 0.65, 0.064, 10,
-    { width: 1.5, protect: 7, chance: 0.12, turn: 0.42, returnTime: 0.48 }),
+  // Both views leave the lens at the flash, with a nearly linear return.
+  // The Marshal's return is longer if the event started inside the lens.
+  marshal: curve([0, 2.94], 0, 0.64, 1, { scopedDecay: 0.81, yaw: 0 }),
+  operator: curve([0, 3.77], 0, 1.64, 1, { scopedDecay: 1.64, yaw: 0.375 }),
+  // The unscoped and scoped views in the later 60 Hz clip have different
+  // shapes. These are camera samples at 30 Hz, separate from the 13.01
+  // accuracy penalty. Both are normalized to the 4.0 response parameter.
+  outlaw: curve([0, 4], 0, 0.5, 1, {
+    yaw: 0.845,
+    hip: [0.75, 0.71, 0.68, 0.64, 0.6, 0.57, 0.53, 0.5, 0.46, 0.42, 0.39, 0.28, 0.16, 0.04, 0, 0],
+    lens: [1.02, 1.01, 1, 0.97, 0.93, 0.89, 0.83, 0.77, 0.71, 0.64, 0.54, 0.38, 0.22, 0.1, 0.02, 0],
+  }),
+  // A short, repeated camera pulse over a slower displacement. The rise
+  // rows describe the moving baseline between pulses, in camera degrees.
+  // ADS footage has its own onset, especially Ares shots 2–6. Later
+  // values ease into an estimated plateau as the reference view pans.
+  ares: curve([0, 0, 0.04, 0.22, 0.53, 0.89, 1.2, 1.78, 2.2, 2.51, 2.85, 3.08, 3.31,
+    3.64, 3.88, 4.12, 4.32, 4.44, 4.57], 0.75, 8 / 30, 13, {
+    adsRise: [0, 0, 0.44, 0.88, 1.24, 1.37, 1.65, 1.95, 2.17, 2.35, 2.43, 2.62, 2.88,
+      3.02, 3.14, 3.19, 3.24, 3.30, 3.36],
+    width: 1.36, protect: 6, chance: 0.13, turn: 0.39, settle: 0.717,
+    pulseShape: [1, 0.9, 0.82, 0.64, 0.33, 0.22, 0.19, 0.17, 0.15, 0.12, 0.09, 0.07, 0.04, 0.02, 0.01, 0.01, 0],
+  }),
+  odin: curve([0, 0, 0.15, 0.45, 0.85, 1.24, 1.59, 1.94, 2.25, 2.56, 2.87,
+    3.08, 3.24, 3.36, 3.53, 3.62, 3.7], 0.79, 0.2, 10, {
+    adsRise: [0, 0, 0.14, 0.35, 0.59, 0.79, 1.09, 1.3, 1.49, 1.73, 1.94,
+      2.1, 2.22, 2.3, 2.39, 2.45, 2.5],
+    width: 1.5, protect: 7, chance: 0.12, turn: 0.42, settle: 0.7,
+    pulseShape: [1, 0.89, 0.72, 0.52, 0.3, 0.21, 0.16, 0.15, 0.11, 0.085, 0.057, 0.038, 0],
+  }),
 }
 
 export function sampleCurve(samples, position) {

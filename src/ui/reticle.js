@@ -40,7 +40,8 @@ export const centreMarkup = `<div id="brackets" aria-hidden="true"></div>
 export function sightState(w, motion, error, camera, settings, height) {
   const sniper = w?.category === 'sniper'
   const ring = w?.pellets > 1 && !settings.scatterReticle
-  const opacity = w?.zoom > 1 ? smooth(Math.max(0, Math.min(1, (motion.ads - 0.56) / 0.39))) : 0
+  const reveal = sniper ? motion.optical ?? motion.ads : motion.ads
+  const opacity = w?.zoom > 1 ? smooth(Math.max(0, Math.min(1, (reveal - 0.56) / 0.39))) : 0
   const optical = w?.id === 'vandal' && motion.legacySkin ? 'grove' : w?.id
   const radians = error?.radius ?? 0
   // A vertical NDC unit covers half the viewport. Don't multiply angular

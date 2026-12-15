@@ -53,6 +53,81 @@ test('public progression samples are met at the legal cadence', () => {
 
 const pixels1080 = (h) => Math.tan(offsets(h, 0, true).pitch) * 540 / Math.tan(verticalFov(16 / 9) * rad / 2)
 
+test('the two views that leave the lens return at different speeds after the flash', () => {
+  for (const [id, ads, peak, duration] of [
+    ['marshal', 0, 39, 0.64], ['marshal', 1, 39, 0.81],
+    ['operator', 0, 50, 1.64], ['operator', 1, 50, 1.64],
+  ]) {
+    const { h } = run(byId[id], 1, ads)
+    for (const fraction of [0, 0.5, 1]) {
+      h.time = fraction * duration
+      near(pixels1080(h), peak * (1 - fraction), 1)
+      near(offsets(h, 0, false).pitch, 0)
+    }
+  }
+})
+
+test('Outlaw holds the first scoped trace and carries its residual into a quick repeat', () => {
+  const w = byId.outlaw
+  const { h } = run(w, 1, 1)
+  const pixels = () => Math.tan(offsets(h, 1, true).pitch) * 540 / Math.tan(verticalFov(16 / 9, 1, 0, w.zoom) * rad / 2)
+  h.time = 0
+  const first = pixels()
+  near(first, 262, 3)
+  h.time = 1 / 3
+  near(pixels(), 137, 4)
+  h.time = 1 / w.adsRate
+  assert.ok(pixels() > 0)
+  impulse(h, w.slot, 1, 0, Math.random, w)
+  assert.ok(pixels() > first)
+  h.time = 0.5
+  near(pixels(), 0)
+  impulse(h, w.slot, 0, 0, Math.random, w)
+  near(pixels1080(h), 40, 1)
+})
+
+test('heavy camera pulses subside quickly while a sustained sequence returns more slowly', () => {
+  for (const [id, peaks, short, duration] of [
+    ['ares', [9.3, 10.2, 12.8, 17, 21.8, 25.6, 34.1, 39.2], 3.3, 0.717],
+    ['odin', [9, 12, 16.4, 21.7, 26.9, 31, 35.9], 3.2, 0.7],
+  ]) {
+    for (const [i, peak] of peaks.entries()) {
+      const { h } = run(byId[id], i + 1)
+      h.time = 0
+      near(pixels1080(h), peak, 2)
+      if (!i) {
+        h.time = 1 / 15
+        near(pixels1080(h), short, 0.35)
+      }
+      h.time = 0.34
+      if (!i) near(pixels1080(h), 0)
+      if (i >= 6) assert.ok(pixels1080(h) > 9)
+      h.time = duration
+      near(pixels1080(h), 0)
+    }
+    const { h } = run(byId[id], peaks.length, 1)
+    h.time = 0
+    const { dx, dy } = offsets(h, 1, true)
+    near(dx, 0)
+    near(dy, 0)
+  }
+})
+
+test('scoped heavy sequences follow distinct recorded peaks at the centre of the 1080p view', () => {
+  for (const [id, peaks] of [
+    ['ares', [13.1, 20.1, 27.6, 33.6, 35.8, 40.6, 45.7, 49.3]],
+    ['odin', [13.6, 15.7, 19.2, 23.3, 26.5, 31.8, 35.1, 38.1]],
+  ]) {
+    const w = byId[id]
+    const projection = 540 / Math.tan(verticalFov(16 / 9, 1, 0, w.zoom) * rad / 2)
+    for (const [i, peak] of peaks.entries()) {
+      const { h } = run(w, i + 1, 1)
+      h.time = 0
+      near(Math.tan(offsets(h, 1, true).pitch) * projection, peak, 1.3)
+    }
+  }
+})
+
 test('the six sidearm views follow separate single-shot traces against a fixed background', () => {
   for (const [id, peak, frames] of [
     ['sheriff', 51, 11], ['bandit', 21.3, 9], ['classic', 9.3, 7],

@@ -15,7 +15,7 @@ import './ui/shop.css'
 import './ui/reticle.css'
 import { mountShop } from './ui/shop.js'
 import { byId } from './gameplay/arsenal.js'
-import { aimTime, advanceSight, sightDelay } from './gameplay/sights.js'
+import { aimTime, advanceSight, afterShotSight, sightDelay } from './gameplay/sights.js'
 import { reloadCues, inspectCues } from './viewmodel/gestureCues.js'
 import { projectEquip, inspectDuration } from './viewmodel/equipMotion.js'
 import { createMouseLock } from './input/mouseLock.js'
@@ -153,6 +153,7 @@ async function boot() {
     recoil: 0,
     shotAge: Infinity,
     shotGap: Infinity,
+    shotCount: 0,
     shotLean: 0,
     shotAlternate: false,
     reload: 0,
@@ -309,6 +310,7 @@ async function boot() {
       recoil: 0,
       shotAge: Infinity,
       shotGap: Infinity,
+      shotCount: 0,
       shotLean: 0,
       shotAlternate: false,
       airborne: 0,
@@ -1016,6 +1018,7 @@ async function boot() {
   function resetAim() {
     releaseKick(control)
     motion.shotAge = motion.shotGap = Infinity
+    motion.shotCount = 0
     motion.shotLean = 0
     motion.shotAlternate = false
     control.adsProgress = motion.ads = motion.optical = 0
@@ -1298,9 +1301,11 @@ async function boot() {
       if (settings.error)
         impulse(control, s.slot, motion.ads, motion.crouch, Math.random, profile, body.grounded, !!group)
       motion.shotGap = motion.shotAge
+      motion.shotCount = motion.shotGap <= 1.5 / w.rate ? motion.shotCount + 1 : 1
       motion.shotAge = 0
       motion.shotAlternate = alt
       motion.shotLean = settings.error ? horizontalKick(control) / 1.54 : 0
+      afterShotSight(control, motion, w, s)
       syncCamera()
     }
     if (storm) {

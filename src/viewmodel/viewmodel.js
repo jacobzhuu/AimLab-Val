@@ -432,6 +432,13 @@ export function createViewmodel() {
         group.position.z -= (compact ? 0.02 : 0.2 + 0.0007 * Math.max(0, current.length - 983)) * sweep
       }
     }
+    if (motion.sniper && current && ads > 0 && motion.optical < 1) {
+      // Bring the dark glass to centre just before the lens replaces it.
+      const lift = smoothstep(ads, 0.16, 0.94)
+      const height = motion.weaponId === 'marshal' ? 0.112 : motion.weaponId === 'outlaw' ? 0.118 : 0.136
+      group.position.y += (scopedDrop(handFovScale, motion.weaponId) - height) * lift
+      group.position.z += 0.218 * lift
+    }
     const flex = clip ? applyShot(group, motion, clip, ads, offAxis) : recoil
     group.position.y -= 0.56 * drop
     group.rotation.x -= 0.16 * drop

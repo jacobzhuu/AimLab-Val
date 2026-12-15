@@ -83,6 +83,28 @@ test('the Sheriff lifts late while the Bandit moves back immediately and settles
   assert.ok(back(0.1).x < 0 && back(0.2).length() < 1e-8)
 })
 
+test('the five primary rigs hit distinct projected landmarks in their first movement', () => {
+  const prop = createRig()
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.005, 10)
+  for (const [weaponId, y, z, age, dx, dy] of [
+    ['marshal', 112, 18, 0.038, 378, 79],
+    ['outlaw', 118, 43, 0.039, 247, 69],
+    ['operator', 0, -1302, 0.183, 180, -219],
+    ['ares', 112, -76, 0.1, 126, 45],
+    ['odin', 126, 24, 0.1, 116, 65],
+  ]) {
+    const project = (shotAge) => {
+      prop.update(1 / 60, 0, { slot: 1, weaponId, shotAge })
+      prop.group.updateMatrixWorld(true)
+      return new Vector3(0, y, z).applyMatrix4(prop.equipped()[0].matrixWorld).project(camera)
+    }
+    const rest = project(Infinity)
+    const delta = project(age).sub(rest)
+    assert.ok(Math.abs(delta.x * 960 - dx) < 12, weaponId + ' horizontal ' + delta.x * 960)
+    assert.ok(Math.abs(-delta.y * 540 - dy) < 12, weaponId + ' vertical ' + -delta.y * 540)
+  }
+})
+
 test('ground travel drives cadence at any frame rate and a stop clears lateral motion', () => {
   function travel(fps) {
     const prop = createRig()
@@ -226,7 +248,9 @@ test('each timed hand pose has a distinct response, independent of frame rate an
       }
       assert.ok(signature.some(Boolean), w.id)
       signatures.add(signature.join('/'))
-      assert.deepEqual(sample(w, ads, 1), rest, w.id)
+      // The longer recovery still moves in the second half of its own cycle.
+    if (w.id === 'operator' && !ads) assert.notDeepEqual(sample(w, ads, 1), rest)
+    assert.deepEqual(sample(w, ads, Math.max(1, 1 / w.rate)), rest, w.id)
     }
     assert.equal(signatures.size, options.length)
   }

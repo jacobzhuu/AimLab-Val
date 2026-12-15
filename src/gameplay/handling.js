@@ -23,7 +23,7 @@ export function handling() {
 export function releaseKick(h) {
   h.time = Infinity
   h.weaponId = ''
-  h.stack = h.precisionStack = h.sequence = 0
+  h.stack = h.precisionStack = h.sequence = h.shotAds = 0
   h.turnFrom = h.turnAge = h.turnDuration = h.direction = 0
   h.hold = h.duration = h.heat = h.rise = h.side = h.impulse = h.decay = h.carryPitch = 0
   h.tap = 4
@@ -76,6 +76,16 @@ function sidearmPitch(h, profile, retention) {
   return h.impulse * sampleCurve(profile.trace, index) + h.carryPitch * retention
 }
 
+function outlawPitch(h, profile) {
+  // The accuracy clock ends just before the final 30 Hz sample. Fit
+  // only the last segment to that boundary to avoid a one-pixel step.
+  const last = profile.lens.length - 2
+  const i = h.time * 30 <= last ? h.time * 30 : last + (h.time - last / 30) / (h.duration - last / 30)
+  const hip = sampleCurve(profile.hip, i)
+  const lens = sampleCurve(profile.lens, i)
+  return h.rise * (hip + (lens - hip) * h.shotAds) + h.carryPitch * Math.max(0, 1 - h.time / h.hold)
+}
+
 export function impulse(h, slot, ads, crouch, random = Math.random, weapon, grounded = true, grouped = false) {
   const w = weapon ?? (slot === 2 ? byId.classic : byId.vandal)
   const p = responses[w.id]
@@ -87,19 +97,23 @@ export function impulse(h, slot, ads, crouch, random = Math.random, weapon, grou
   const running = ratio > 0.52
   const pitch = !grounded && w.id === 'spectre' ? 1.5 : running ? w.runPitch ?? 1 : 1
   const yaw = w.id === 'spectre' && (running || !grounded) ? 1.5 : 1
-  const sight = w.id === 'outlaw' ? 1 : 1 - 0.2 * ads
-  const vertical = sight * pitch * (1 - (heavy ? 0.4 : 0.12) * crouch)
+  const sight = w.category === 'sniper' ? 1 : 1 - 0.2 * ads
+  const vertical = (heavy ? 1 : sight) * pitch * (1 - (heavy ? 0.4 : 0.12) * crouch)
   const crouchYaw = w.id === 'vandal' && ratio <= deadzone ? 0.15 : 0.12
   const horizontal = sight * yaw * (1 - (heavy ? 0.4 : crouchYaw) * crouch)
   // Physical timing and the discrete sequence number serve different roles.
   // In particular, partial recovery must not silently shorten the protected run.
   const remaining = carry ? spreadRetention(h) : 0
-  h.carryPitch = p.trace && carry ? Math.min(p.carry * vertical, sidearmPitch(h, p, carry)) : 0
+  if (p.trace && carry) h.carryPitch = Math.min(p.carry * vertical, sidearmPitch(h, p, carry))
+  else if (w.id === 'outlaw' && carry) h.carryPitch = outlawPitch(h, p)
+  else h.carryPitch = 0
+  h.shotAds = ads
   h.sequence = carry ? h.sequence + 1 : 1
   h.stack = Math.min(p.rise.length - 1, h.stack * carry + 1)
   h.precisionStack = Math.min(14, h.precisionStack * remaining + 1)
   h.heat = spreadProgress(w, h.precisionStack, burst)
-  h.rise = sampleCurve(p.rise, h.stack) * vertical
+  const rise = sampleCurve(p.rise, h.stack)
+  h.rise = (p.adsRise ? rise + ads * (sampleCurve(p.adsRise, h.stack) - rise) : rise) * vertical
   if (burst && w.id === 'stinger') h.rise *= h.sequence <= w.burst ? 0.68 : 1.08
   const damping = heavy && h.sequence > 8 ? 0.74 : 1
   h.side = lateral(h, p, horizontal * damping, random, carry)
@@ -115,11 +129,24 @@ export function impulse(h, slot, ads, crouch, random = Math.random, weapon, grou
   // can recover fully between shots; burst intervals include the group gap.
   h.hold = gap >= h.duration ? 0.115 : Math.max(p.hold ?? 0.114, gap)
   if (burst && h.sequence % w.burst === 0) h.hold = w.burst / w.adsRate - (w.burst - 1) / w.burstRate
+  if (p.scopedDecay) {
+    h.hold = 0.016
+    h.duration = gap
+    h.decay = p.decay + (p.scopedDecay - p.decay) * ads
+    h.side = p.yaw * horizontal
+    h.direction = 1
+  }
+  if (heavy) {
+    // A tap settles before the longer return of a sustained sequence.
+    h.duration = p.decay + (p.settle - p.decay) * Math.min(1, (h.stack - 1) / 6)
+  }
   if (w.id === 'outlaw') {
     // Fit the public 2.25° peak and the community's ~2.14° earliest
     // second shot with a 150 ms return segment.
     h.hold = 1 / w.rate - 0.02
     h.duration = h.hold + w.recovery
+    h.side = p.yaw * horizontal
+    h.direction = 1
   }
   h.time = 0
 }
@@ -135,6 +162,25 @@ export function offsets(h, ads, enabled) {
   const side = horizontalKick(h) * recover * rad
   const cameraShare = 0.46 + 0.54 * ads
   const profile = responses[h.weaponId]
+  if (profile.scopedDecay) {
+    const back = Math.max(0, 1 - h.time / h.decay) * rad
+    return { pitch: h.rise * back, yaw: -h.side * back, dx: 0, dy: 0 }
+  }
+  if (h.weaponId === 'outlaw') {
+    const yaw = -h.side * Math.max(0, 1 - h.time / h.hold) * rad
+    return { pitch: outlawPitch(h, profile) * rad, yaw, dx: 0, dy: 0 }
+  }
+  if (profile.pulseShape) {
+    const tail = Math.min(1, (h.duration - h.time) / (h.duration - 0.055))
+    const pulse = h.impulse * sampleCurve(profile.pulseShape, h.time * 60)
+    const yaw = horizontalKick(h) * tail * rad
+    return {
+      pitch: (pulse + h.rise * tail) * rad,
+      yaw: -yaw * (0.46 + 0.04 * ads),
+      dx: yaw * 0.54 * (1 - ads),
+      dy: up * 0.38 * (1 - ads),
+    }
+  }
   // A measured trace already includes the camera's share of the lift.
   // Only the remaining, off-centre component belongs in the projected ray.
   const pitch = profile.trace
