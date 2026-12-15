@@ -13,13 +13,13 @@ npm ci
 npm run build
 ```
 
-**双击 `dist/IndoorRange.html` 进入靶场。** 这个文件由构建生成，内嵌代码、图片、字体和许可文本，可以单独复制到另一台电脑上。仓库根目录的 `index.html` 是 Vite 开发入口，需要通过开发服务器打开。
+**双击 `dist/IndoorRange.html` 进入靶场。** 这个文件由构建生成，内嵌代码、透明帧、音效、字体和许可文本，可以单独复制到另一台电脑上。仓库根目录的 `index.html` 是 Vite 开发入口，需要通过开发服务器打开。
 
 用支持 WebGL 2 的桌面浏览器打开页面。按 **Enter** 进入练习，按 **B** 从六类共 20 款装备中选择主副武器，按 **F3** 选择模式，按 **O** 调整操作和画质。更多按键见[操作指南](docs/guide.md)。装备参数参照 PC 版 13.11，见[截图、数值来源和近似范围](docs/arsenal-sources.md)。
 
 ### 第一人称动作预览
 
-运行 `npm run review:motion` 生成离线预览和逐项素材清单。当前 20 款沿用项目已有 3D 外观。构建后运行 `npm run review:shop` 可用本地购买截图生成商店对照页。具体路径、核验结果和采样方法见[第一人称画面与素材核验](docs/first-person.md)。
+运行 `npm run review:motion` 生成离线预览和逐项素材清单。默认右手视角已接入 17 款录屏手持、17 段换弹、6 段切入和 29 条录音。单文件约 257 MiB，日常开发可用 `npm run dev` 按需读取素材。构建后运行 `npm run review:shop` 可用本地购买截图生成商店对照页。具体路径、核验结果和采样方法见[第一人称画面与素材核验](docs/first-person.md)。
 
 ### Windows 双显卡电脑
 

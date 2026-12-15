@@ -7,7 +7,7 @@ import { verticalFov } from './gameplay/controller.js'
 import { createArena } from './arena/arena.js'
 import { disposeLocalModel } from './imports.js'
 import { clips } from './assets/first-person/frames.js'
-import { createPresentation } from './viewmodel/presentation.js'
+import { beginReplay, createPresentation } from './viewmodel/presentation.js'
 import { createRecordedLayer } from './viewmodel/recordedFrames.js'
 import { createViewmodel } from './viewmodel/viewmodel.js'
 import { hallDepth, isWindows } from './input/windows.js'
@@ -147,22 +147,24 @@ export function createScene(canvas, lowLatency = false) {
   }
   const present = createPresentation()
   const recorded = createRecordedLayer(clips)
+  if (recorded) window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) recorded.dispose()
+  })
+  function isImported(id) {
+    return (id === 'vandal' && customProp.prop) || (id === 'classic' && customProp.side)
+  }
+  function replay(motion, phase, time) {
+    return beginReplay(motion, phase, time, isImported(motion.weaponId))
+  }
   function prepare(item, legacySkin) {
     if (item.slot !== 1 && item.slot !== 2) return
+    const ready = recorded?.prepare(item.id)
     prop.prepare(item.slot, item.id, legacySkin)
-    recorded?.prepare(item.id)
+    return ready
   }
   function render(dt, time, motion, fx) {
     const lowered = fx?.hands ?? 0
-    const state = present(motion, time, lowered)
-    handed.visible = state.visible
-    handed.scale.x = motion.left ? -1 : 1
-    const exiting = state.phase === 'unequip'
-    const exit = exiting ? T.MathUtils.smoothstep(state.progress, 0, 1) : 0
-    if (!exiting) prop.update(dt, time, motion, handFovScale)
-    const drop = Math.max(exit, lowered)
-    handed.position.y = -0.79 * drop
-    handed.rotation.x = -0.41 * drop
+    const state = present(motion, time, lowered, isImported(motion.weaponId))
     gust.update(time, motion)
     // Render-only offsets must never feed back into collisions or aiming.
     const eye = camera.position.y
@@ -187,11 +189,23 @@ export function createScene(canvas, lowLatency = false) {
     gust.blur(renderer, motion, quality)
     renderer.clearDepth()
     if (recorded) {
-      const imported = (customProp.prop && state.id === 'vandal') || (customProp.side && state.id === 'classic')
-      if (imported || Math.abs(camera.aspect - 16 / 9) > 0.005) state.allowFrames = false
+      state.aspect = camera.aspect
       state.recorded = recorded.draw(renderer, state)
     }
-    if (!state.recorded) renderer.render(hands, handsCamera)
+    handed.visible = state.visible && !state.recorded
+    if (!state.recorded) {
+      handed.scale.x = motion.left ? -1 : 1
+      const exiting = state.phase === 'unequip'
+      const exit = exiting ? T.MathUtils.smoothstep(state.progress, 0, 1) : 0
+      if (!exiting) prop.update(dt, time, motion, handFovScale)
+      const drop = Math.max(exit, lowered)
+      handed.position.y = -0.79 * drop
+      handed.rotation.x = -0.41 * drop
+    }
+    // Wind ribbons share the hands scene, including while gliding with
+    // a recorded foreground. The hidden hand rig is never drawn twice.
+    if (!state.recorded || motion.glide || motion.tailwind || motion.liftTime >= 0 || motion.dashTime >= 0)
+      renderer.render(hands, handsCamera)
     // Submit both passes together without waiting for the GPU to finish.
     if (direct) context.flush()
     return state
@@ -274,6 +288,7 @@ export function createScene(canvas, lowLatency = false) {
     renderer,
     render,
     prepare,
+    replay,
     project,
     prop,
     resize,

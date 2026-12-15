@@ -1,4 +1,5 @@
 import { castTimes, dashDuration, tailwindDuration } from './gameplay/controller.js'
+import { createRecordedAudio } from './recordedAudio.js'
 
 // Air sounds brightest at maximum speed. The last two values scale both
 // cutoff frequencies at the beginning and end of the pass.
@@ -1284,8 +1285,8 @@ export function renderSkillCue(event, details = {}) {
   return { samples, rate }
 }
 
-export function createSound() {
-  let context, output, mix, room, breeze
+export function createSound(takes = {}) {
+  let context, output, mix, room, breeze, recorded
   const inflection = noiseGenerator(54371)
   let pulses,
     nextPulse = 0
@@ -1333,6 +1334,7 @@ export function createSound() {
     drifting = glide
     if (!active) {
       tailwind(0)
+      recorded?.stopAll()
       fadeVoices((v) => v.skill)
     }
     if (!context || (!active && !breeze) || (!changed && breeze)) return
@@ -1381,6 +1383,7 @@ export function createSound() {
   }
 
   function stopAction() {
+    recorded?.stopAction()
     fadeVoices((v) => v.action)
   }
 
@@ -1390,6 +1393,7 @@ export function createSound() {
     if (!Object.hasOwn(cues, key)) return
     const level = cueLevel(key, details)
     if (!level) return
+    if (event === 'pulse' && recorded?.fire(details)) return
     const skill = skills.includes(event)
     if (event === 'windStop') fadeVoices((v) => v.event === 'wind')
     const slot = details.slot === 2 || details.slot === 3 ? details.slot : 1
@@ -1530,6 +1534,7 @@ export function createSound() {
           output.connect(context.destination)
           mix = mixBus(context, output)
           room = roomBus(context, mix)
+          recorded = createRecordedAudio(context, mix, takes)
           // Warm the common cues before the first interaction. Synthesis
           // should never compete with the first tap or head contact.
           // Each pass gets an independent noise texture, already rendered.
@@ -1543,6 +1548,7 @@ export function createSound() {
         // Gameplay remains available if the device disallows audio.
         context?.close?.().catch(() => {})
         context = null
+        recorded = null
         breeze = null
       }
     },
@@ -1553,6 +1559,9 @@ export function createSound() {
     },
     play,
     stopAction,
+    prepare: id => volume && recorded?.warm(id),
+    captured: replay => recorded?.has(replay),
+    sync: (replay, clock) => recorded?.sync(volume ? replay : null, clock),
     tailwind,
     ambience,
   }

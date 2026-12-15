@@ -52,6 +52,7 @@ import { createScene } from './scene.js'
 import { createHUD } from './ui/hud.js'
 import { createField } from './targets/field.js'
 import { createSound } from './sound.js'
+import { audioTakes } from './assets/first-person/audio.js'
 import { loadLocalModel } from './imports.js'
 import { setBotColor } from './targets/bots.js'
 import {
@@ -118,7 +119,7 @@ async function boot() {
   ])
   const view = createScene(canvas, windowsLauncher)
   const { camera, scene } = view
-  const sound = createSound()
+  const sound = createSound(audioTakes)
   const player = vitals()
   const hud = createHUD(settings, player)
   const field = createField(scene, camera, view.worldMesh)
@@ -161,6 +162,7 @@ async function boot() {
     shotLean: 0,
     shotAlternate: false,
     reload: 0,
+    replay: null,
     charge: 1,
     slot: 1,
     storm: 0,
@@ -196,6 +198,7 @@ async function boot() {
     warmTimer = setTimeout(() => {
       if (card.isConnected && card.matches(':hover, :focus')) {
         view.prepare(byId[card.dataset.weapon], settings.legacySkin)
+        sound.prepare(card.dataset.weapon)
       }
     }, 80)
   }
@@ -308,6 +311,7 @@ async function boot() {
     Object.assign(skillsNow, skillState())
     clouds.clear()
     swapTime = s.cooldown = s.reload = 0
+    motion.replay = null
     motion.equipAge = Infinity
     motion.inspect = motion.reload = motion.swap = motion.sprint = motion.wind = 0
     motion.storm = motion.focus = motion.swing = 0
@@ -395,6 +399,7 @@ async function boot() {
     $('aim').classList.remove('active')
     clouds.clear()
     sound.stopAction()
+    motion.replay = null
     motion.equipAge = Infinity
     queuedTap = ''
     swapTime = 0
@@ -483,6 +488,7 @@ async function boot() {
     paint()
     canvas.focus({ preventScroll: true })
     sound.ambience(player.hp > 0, surface.outdoor, skillsNow.drift)
+    for (const item of s.loadout) sound.prepare(item.id)
     sound.tailwind(skillsNow.tailwind)
     if (fresh && s.mode === 'reflex') sound.play('start')
     lastPlay = last = performance.now()
@@ -623,7 +629,12 @@ async function boot() {
       sound.play('click')
     }
   }
-  function equipCue(name, pan) {
+  function equipCue(name, pan = 0) {
+    // A captured track owns every beat, including the final ready cue.
+    // Other slots and gestures still use their original cue crossings.
+    const take = motion.replay
+    if (sound.captured(take) && (name.startsWith(take.phase) ||
+        (name === 'swap' && take.phase === 'equip') || (name === 'ready' && take.phase === 'reload'))) return
     sound.play(name, { slot: s.slot, pan: pan * mirror() })
   }
   function beginEquip(id) {
@@ -631,9 +642,14 @@ async function boot() {
     queuedTap = ''
     syncEquipment()
     view.prepare(equipped(s), settings.legacySkin)
+    sound.prepare(motion.weaponId)
     swapTime = s.cooldown = phase === 'lobby' ? 0 : motion.equipDuration
     motion.equipAge = swapTime ? 0 : Infinity
-    if (!swapTime) return
+    if (!swapTime) {
+      motion.replay = null
+      return
+    }
+    view.replay(motion, 'equip', clock)
     if (id === 3) {
       startTrack(tide, 'draw')
       sound.play('tideDraw', { pan: 0.12 * mirror() })
@@ -704,6 +720,7 @@ async function boot() {
     sound.stopAction()
     queuedTap = ''
     motion.equipAge = Infinity
+    motion.replay = null
     sound.play(skills[i].sound, {
       resume,
       pan: kind === 'dash' ? motion.dashX * 0.52 : kind === 'cloud' ? -0.3 * mirror() : 0,
@@ -1000,6 +1017,7 @@ async function boot() {
       } else {
         sound.stopAction()
         motion.reload = 0
+        motion.replay = null
         motion.inspect = Number.EPSILON
         sound.play('inspect', { slot: s.slot })
       }
@@ -1116,18 +1134,19 @@ async function boot() {
       motion.inspect = 0
       sound.stopAction()
       queuedTap = ''
-      motion.reloadDuration = equipped(s).refill
+      motion.reloadDuration = view.replay(motion, 'reload', clock) ?? equipped(s).refill
       motion.reload = Number.EPSILON
-      sound.play('reload', { slot: s.slot })
+      equipCue('reload')
       return
     }
     if (beginReload(s, settings.unlimited)) {
       queuedTap = ''
       motion.reloadDuration = s.reloadDuration
+      view.replay(motion, 'reload', clock)
       if (settings.toggleADS) aim = false
       motion.inspect = 0
       sound.stopAction()
-      sound.play('reload', { slot: s.slot })
+      equipCue('reload')
       if (s.resupplying) hud.toast('备弹不足 · 自动补给')
     }
   }
@@ -1194,6 +1213,7 @@ async function boot() {
     if (w.zoom === 1) return
     if (motion.inspect || motion.reload) sound.stopAction()
     motion.inspect = motion.reload = 0
+    if (!s.reload && !swapTime) motion.replay = null
     if (toggle && aim && w.id === 'operator' && motion.zoom < 5) toggleZoom()
     else {
       if (!aim) motion.zoom = w.zoom
@@ -1275,6 +1295,7 @@ async function boot() {
     if (alt) fireHeld = false
     if (motion.inspect || motion.reload) sound.stopAction()
     motion.inspect = motion.reload = 0
+    motion.replay = null
     sound.play(storm ? 'blade' : 'pulse', {
       weaponId: w.id,
       legacySkin: motion.legacySkin,
@@ -1612,7 +1633,7 @@ async function boot() {
     if (prevReload && !s.finished) {
       const duration = motion.reloadDuration
       reloadCues(s.slot, duration - prevReload, duration - s.reload, equipCue, duration)
-      if (!s.reload) sound.play('ready', { slot: s.slot })
+      if (!s.reload) equipCue('ready')
     }
     if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
       sound.play('last')
@@ -1662,7 +1683,7 @@ async function boot() {
       motion.reload = (prev + dt) / duration
       if (motion.reload >= 1) {
         motion.reload = 0
-        sound.play('ready', { slot: s.slot })
+        equipCue('ready')
       }
     } else motion.reload = s.reload ? 1 - s.reload / s.reloadDuration : 0
     motion.recoil = math.damp(motion.recoil, 0, 19, dt)
@@ -1751,6 +1772,7 @@ async function boot() {
     const sim = panel ? 0 : Math.min(0.1, delta)
     if (phase === 'playing') {
       playTo(performance.now())
+      sound.sync(motion.replay, clock)
       motion.charge = s.capacity ? s.ammo / s.capacity : 1
       hud.update(s, skillsNow, motion)
     } else if (phase === 'lobby') {
@@ -1795,7 +1817,7 @@ async function boot() {
   }
   settingsChanged()
   home()
-  for (const item of s.loadout) view.prepare(item, settings.legacySkin)
+  await Promise.all(s.loadout.map(item => view.prepare(item, settings.legacySkin)))
   frame(performance.now() + 34)
   $('loading').remove()
 }

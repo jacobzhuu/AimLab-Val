@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFrames, appendAudio } from './pack-frames.mjs'
+import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 const read = (path) => readFileSync('dist/' + path, 'utf8')
 let page = read('index.html')
 page = page.replace(
@@ -18,7 +19,12 @@ page = page.replace(
   () => '<script type="text/plain" id="third-party-notices">' + licenses + '</script>\n</body>',
 )
 writeFileSync('dist/THIRD-PARTY-NOTICES.txt', licenses)
-writeFileSync('dist/IndoorRange.html', page)
+const standalone = 'dist/IndoorRange.html'
+const end = page.lastIndexOf('</body>')
+writeFileSync(standalone, page.slice(0, end))
+appendFrames(standalone, true)
+appendAudio(standalone)
+appendFileSync(standalone, page.slice(end))
 if (process.platform === 'win32') {
   const launcher = readFileSync(new URL('./Play-Windows.cmd', import.meta.url), 'utf8')
   writeFileSync('dist/Play-Windows.cmd', launcher.replace(/\r?\n/g, '\r\n'))

@@ -1,0 +1,181 @@
+{
+  "classic": {
+    "equip": {
+      "start": 49.62,
+      "end": 50.60333333333333,
+      "offset": 0
+    },
+    "reload": {
+      "start": 56.486666666666665,
+      "end": 58.57,
+      "offset": 0
+    },
+    "fire": {
+      "start": 54.338,
+      "end": 54.73,
+      "offset": 0
+    }
+  },
+  "shorty": {
+    "equip": {
+      "start": 63.12,
+      "end": 64.30333333333333,
+      "offset": 0
+    },
+    "reload": {
+      "start": 1.35,
+      "end": 3.515,
+      "offset": 0.0546041666667
+    },
+    "fire": {
+      "start": 68.723,
+      "end": 69.448,
+      "offset": 0
+    }
+  },
+  "frenzy": {
+    "equip": {
+      "start": 75.10333333333334,
+      "end": 76.23666666666666,
+      "offset": 0
+    },
+    "reload": {
+      "start": 82.07833333333333,
+      "end": 83.88666666666667,
+      "offset": 0
+    },
+    "fire": {
+      "start": 79.84,
+      "end": 80.207,
+      "offset": 0
+    }
+  },
+  "ghost": {
+    "equip": {
+      "start": 87.42,
+      "end": 88.42833333333333,
+      "offset": 0
+    },
+    "reload": {
+      "start": 93.90333333333334,
+      "end": 95.72,
+      "offset": 0
+    },
+    "fire": {
+      "start": 91.819,
+      "end": 92.162,
+      "offset": 0
+    }
+  },
+  "sheriff": {
+    "equip": {
+      "start": 100.43666666666667,
+      "end": 101.70333333333333,
+      "offset": 0
+    },
+    "reload": {
+      "start": 107.22,
+      "end": 109.87,
+      "offset": 0
+    },
+    "fire": {
+      "start": 105.305,
+      "end": 105.89,
+      "offset": 0
+    }
+  },
+  "stinger": {
+    "equip": {
+      "start": 114.35333333333334,
+      "end": 115.40333333333334,
+      "offset": 0
+    },
+    "reload": {
+      "start": 121.97,
+      "end": 124.45333333333333,
+      "offset": 0
+    },
+    "fire": {
+      "start": 120.099,
+      "end": 120.425,
+      "offset": 0
+    }
+  },
+  "spectre": {
+    "reload": {
+      "start": 11.875,
+      "end": 14.358333333333333,
+      "offset": 0
+    }
+  },
+  "bucky": {
+    "reload": {
+      "start": 14.358333333333333,
+      "end": 18.17,
+      "offset": 0
+    }
+  },
+  "judge": {
+    "reload": {
+      "start": 18.17,
+      "end": 20.636666666666667,
+      "offset": 0
+    }
+  },
+  "bulldog": {
+    "reload": {
+      "start": 20.636666666666667,
+      "end": 23.386666666666667,
+      "offset": 0
+    }
+  },
+  "guardian": {
+    "reload": {
+      "start": 23.386666666666667,
+      "end": 26.236666666666668,
+      "offset": 0
+    }
+  },
+  "phantom": {
+    "reload": {
+      "start": 26.236666666666668,
+      "end": 28.97,
+      "offset": 0
+    }
+  },
+  "vandal": {
+    "reload": {
+      "start": 28.97,
+      "end": 31.736666666666668,
+      "offset": 0
+    }
+  },
+  "marshal": {
+    "reload": {
+      "start": 31.736666666666668,
+      "end": 36.07,
+      "offset": 0
+    }
+  },
+  "operator": {
+    "reload": {
+      "start": 36.07,
+      "end": 40.20333333333333,
+      "offset": 0
+    }
+  },
+  "ares": {
+    "reload": {
+      "start": 40.20333333333333,
+      "end": 44.10333333333333,
+      "offset": 0
+    }
+  },
+  "odin": {
+    "reload": {
+      "start": 44.10333333333333,
+      "end": 49.62,
+      "offset": 0
+    }
+  }
+}

@@ -12,7 +12,7 @@
     --panel:#13212b; --lift:#1c303d; --warn:#f5c28d
   }
   body,h1,h2,p,figure { margin:0 }
-  main { width:min(96vw,1460px,max(990px,calc(178vh - 246px))); margin:0 auto; padding:12px 0 10px }
+  main { width:min(96vw,1460px,max(928px,calc(178vh - 365px))); margin:0 auto; padding:12px 0 10px }
   header,header div,.line,.actions,.timebar,figcaption,.switches,footer { display:flex; align-items:center; gap:10px }
   header,footer,.actions,.line { justify-content:space-between }
   header { margin-bottom:14px }
@@ -28,7 +28,7 @@
   button[aria-pressed=true],#play { background:var(--mint); color:#0d2628 }
   button:disabled { opacity:.55; cursor:default }
   main[aria-busy=true] .workspace { pointer-events:none }
-  #coverage { color:var(--warn); font-variant-numeric:tabular-nums; font-size:13px }
+  #coverage { color:var(--muted); font-variant-numeric:tabular-nums; font-size:13px }
   #export { padding-inline:15px; color:var(--mint); border:1px solid #396358; background:#172f30 }
   #export:hover { background:#23403f }
   .workspace { display:grid; grid-template-columns:236px minmax(0,1fr); gap:16px }
@@ -39,24 +39,38 @@
   .group button { padding:0 11px; height:clamp(32px,4.8vh,51px); display:flex; align-items:center; justify-content:space-between }
   .group img { width:50px; height:21px; object-fit:contain }
   .group [aria-pressed=true] img { filter:brightness(.17) }
+  .group [data-missing=true]:not([aria-pressed=true]) { color:var(--warn); background:transparent; border:1px dashed #655548 }
+  .group [data-missing=true] img { opacity:.35 }
   .screen { align-self:start; background:var(--panel); border-radius:8px; overflow:hidden }
-  figure { position:relative; aspect-ratio:16/9; overflow:hidden; background:#091017 }
+  figure { position:relative; aspect-ratio:16/9; overflow:hidden }
+  figure[data-backdrop=check] { background:repeating-conic-gradient(#8395a2 0 25%, #92a5b2 0 50%) 0 0/36px 36px }
+  figure[data-backdrop=dark] { background:#090c10 }
+  figure[data-backdrop=light] { background:#f4f5f7 }
+  figure[data-backdrop=green] { background:#21c576 }
+  figure[data-backdrop=violet] { background:#bd72db }
+  #empty:not([hidden]) { display:grid; place-items:center; position:absolute; inset:0; background:#0f1c27; color:var(--warn); padding:40px; text-align:center }
   main[aria-busy=true] figure::after {
     content:"正在渲染…"; position:absolute; inset:0; display:grid; place-content:center;
     background:#101d26; color:var(--mint); font-size:16px; letter-spacing:.08em
   }
   canvas { display:block; width:100%; aspect-ratio:16/9 }
-  figcaption { position:absolute; top:0; left:0; right:0; padding:13px; justify-content:space-between; pointer-events:none }
-  figcaption div { background:#091419da; padding:6px 12px; border-radius:4px; font-weight:600; font-size:13px }
+  figcaption { position:absolute; top:0; left:0; padding:13px; align-items:flex-start; flex-direction:column; gap:6px; pointer-events:none }
+  figcaption div { background:#091419e6; padding:6px 12px; border-radius:4px; font-weight:600; font-size:13px }
   figcaption b { font-size:17px; color:white }
   #name { border-left:3px solid var(--mint) }
   #name span { margin-left:9px; font-weight:500; color:#d9e7ee }
-  #source { color:var(--mint) }
-  .controls { padding:14px 16px 16px }
+  #source { color:var(--mint); font-variant-numeric:tabular-nums }
+  .controls { padding:12px 16px }
+  #meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px; font-size:12px; color:var(--muted); padding-bottom:10px; font-variant-numeric:tabular-nums }
+  .audio { font-size:12px; color:var(--muted); margin-top:9px; border-top:1px solid var(--edge); padding-top:9px }
+  #audioInfo { display:block; color:#bad6df }
+  #mute[aria-pressed=true] { background:#59412b; color:var(--warn) }
   .actions { gap:6px }
   .actions button { background:#1c303d; color:#f0f6f7; flex:1; display:flex; align-items:center; justify-content:center; gap:9px; padding:8px 3px; border:1px solid transparent }
   .actions button:hover { background:#314c59 }
   .actions button[aria-pressed=true] { background:#173a38; border-color:#5aba9f; color:var(--mint) }
+  .actions button[data-missing=true] { background:#111c25; color:#9cabb2; border:1px dashed #38434a }
+  .actions button[data-missing=true]:hover { border-color:var(--warn) }
   .actions small { font-weight:400; color:var(--warn); font-size:12px }
   .actions small.present { color:var(--muted) }
   .timebar { gap:15px; padding:13px 0 }
@@ -69,6 +83,20 @@
   footer { color:var(--muted); margin-top:11px; font-size:12px; flex-wrap:wrap }
   #status { color:var(--mint) }
   #status.error { color:#ffad98 }
+  @media(min-width:991px) and (max-height:740px) {
+    main { padding:6px 0 }
+    .eyebrow { display:none }
+    h1 { font-size:21px }
+    header { margin-bottom:6px }
+    #export { padding-block:5px }
+    .controls { padding:9px 12px }
+    #meta { padding-bottom:7px }
+    .timebar { padding:9px 0 }
+    .audio { margin-top:7px; padding-top:7px }
+    .group button { height:29px }
+    nav { gap:4px }
+    footer { margin-top:7px }
+  }
   @media(max-width:990px) {
     main { width:95vw; padding-top:12px }
     .workspace { grid-template-columns:minmax(0,1fr); gap:16px }
@@ -76,7 +104,7 @@
     .group button { height:36px }
     .group img { width:46% }
   }
-  @media(max-width:640px) {
+  @media(max-width:750px) {
     header { flex-wrap:wrap; gap:6px }
     header div:last-child { width:100%; justify-content:space-between }
     #export { padding:6px 9px }
@@ -85,13 +113,16 @@
     .actions small { font-size:10px }
     .line { flex-wrap:wrap; gap:6px }
     .line button,.line select { padding:7px 9px }
-    .switches:first-child { order:3; width:100% }
-    .switches:first-child button { flex:1 }
+    .switches:first-child,.audio .switches { order:3; width:100% }
+    .switches:first-child button,.audio button { flex:1 }
     nav { grid-template-columns:repeat(2,1fr) }
     .group button { padding:0 7px; font-size:13px }
     figcaption { padding:6px }
     figcaption div { font-size:11px; padding:4px 6px }
     figcaption b { font-size:14px }
+    #meta { font-size:11px }
+    #clock { font-size:11px }
+    .timebar { gap:8px }
   }
 </style>
 </head>
@@ -104,14 +135,16 @@
   <div class="workspace" inert>
     <nav aria-label="购买顺序"></nav>
     <section class="screen" aria-label="动作回放">
-      <figure>
-        <canvas width="1280" height="720" aria-label="项目第一人称渲染"></canvas>
-        <figcaption><div id="name"></div><div id="source">项目内置 3D</div></figcaption>
+      <figure data-backdrop="check">
+        <canvas width="3024" height="1701" aria-label="右手视角原皮录屏透明帧"></canvas>
+        <div id="empty" hidden></div>
+        <figcaption><div id="name"></div><div id="source"></div></figcaption>
       </figure>
       <div class="controls">
+        <div id="meta"><span id="capture"></span><span id="stamp"></span></div>
         <div class="actions" role="group" aria-label="跳至动作"></div>
         <div class="timebar">
-          <input id="time" type="range" min="0" step="0.0001" value="0" aria-label="回放进度">
+          <input id="time" type="range" min="0" step="any" value="0" aria-label="回放进度">
           <output id="clock" for="time"></output>
         </div>
         <div class="line">
@@ -125,14 +158,28 @@
               <option value=".125">0.125×</option><option value=".25">0.25×</option>
               <option value=".5">0.5×</option><option value="1" selected>1×</option>
             </select>
+            <select id="backdrop" aria-label="检查背景">
+              <option value="check">棋盘格</option>
+              <option value="light">亮底</option>
+              <option value="dark">暗底</option>
+              <option value="green">绿底</option>
+              <option value="violet">紫底</option>
+            </select>
+          </div>
+        </div>
+        <div class="line audio">
+          <div><p id="info"></p><span id="audioInfo"></span></div>
+          <div class="switches">
+            <button id="mute" aria-pressed="false">静音</button>
+            <button id="fire">试听开火声</button>
           </div>
         </div>
       </div>
     </section>
   </div>
   <footer>
-    <p>缺少实机素材的动作仅展示项目现有 3D 效果。空格播放或暂停，左右键按 1/60 秒步进。</p>
-    <p id="status" role="status">正在加载场景…</p>
+    <p>空格播放或暂停，左右键逐帧。连播跳过缺失项，动作后回到待机。点击缺失项可查看原因。</p>
+    <p id="status" role="status">正在加载录屏…</p>
   </footer>
 </main>
 <!-- bundle -->

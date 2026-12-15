@@ -1,0 +1,4 @@
+av==19.1.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+scipy==1.18.1
