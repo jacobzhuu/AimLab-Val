@@ -137,7 +137,7 @@ export function createScene(canvas, lowLatency = false) {
   resize()
   window.addEventListener('resize', () => resize())
   function project(motion) {
-    const fov = verticalFov(camera.aspect, motion.ads, motion.focus) + 2.4 * (motion.wind || 0)
+    const fov = verticalFov(camera.aspect, motion.ads, motion.focus, motion.zoom) + 2.4 * (motion.wind || 0)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
@@ -145,6 +145,7 @@ export function createScene(canvas, lowLatency = false) {
   }
   let exit = 0
   function render(dt, time, motion) {
+    handed.visible = !(motion.sniper && motion.ads >= 0.64)
     handed.scale.x = motion.left ? -1 : 1
     // Keep the actual last rendered pose (even mid-inspect or mid-swing)
     // while it clears the bottom edge. A second switch cannot revive it.
@@ -188,7 +189,7 @@ export function createScene(canvas, lowLatency = false) {
     renderer.setRenderTarget(rt)
     renderer.setClearColor(0x000000, 0)
     try {
-      prop.equipped().forEach((source, i) => {
+      prop.gallery().forEach((source, i) => {
         if (!slots[i]) return
         const canvas = canvases[i]
         let asset = source.clone()

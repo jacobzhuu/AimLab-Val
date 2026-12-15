@@ -1,3 +1,4 @@
+import { setShotRay } from './shotRay.js'
 import { isMelee, rearHit } from '../gameplay/damage.js'
 import { coverScale } from '../gameplay/cover.js'
 import { startView } from '../arena/layout.js'
@@ -520,10 +521,10 @@ export function createField(scene, camera, worldMesh) {
     ray.far = Infinity
     return coverScale(ray.ray, contacts, map ? null : type, distance)
   }
-  function cast(dx = 0, dy = 0, maxDistance = 50, type) {
+  function cast(dx = 0, dy = 0, maxDistance = 50, type, split) {
     ray.far = maxDistance
     camera.updateMatrixWorld()
-    ray.setFromCamera(center.set(dx, dy), camera)
+    setShotRay(ray, center, camera, dx, dy, split)
     const hits = []
     for (const b of active) {
       if (!b.group.visible) continue
@@ -567,6 +568,7 @@ export function createField(scene, camera, worldMesh) {
     trace,
     scaleTo,
     cast,
+    blocked: () => !!contact,
     deskCommand: () => (map ? undefined : deskCommand(contact)),
     spawn,
     impact,

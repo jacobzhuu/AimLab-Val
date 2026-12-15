@@ -1,17 +1,27 @@
-// Game values in head / body / leg order. Both Classic modes share the
-// same distance bands. Each pellet is scored independently.
-const vandal = [160, 40, 34]
-const classic = [78, 26, 22]
-const classicFar = [66, 22, 18]
-const storm = [100, 50, 42]
+import { byId } from './arsenal.js'
+
+// Legacy calls from the original practice modes use pulse, side and burst.
+export function profileFor(type) {
+  if (type === 'pulse') return byId.vandal
+  if (type === 'side' || type === 'burst') return byId.classic
+  if (type === 'buckyAir' || type === 'buckyPod') return byId.bucky
+  return byId[type]
+}
+
+export const splitDistance = 7.5
+const storm = [0, 100, 50, 42]
+const pod = [0, 40, 20, 15]
 
 export function hitDamage(type, zone, { distance = 0, damageScale = 1, back = false } = {}) {
   if (isMelee(type)) return (type === 'slash' ? 50 : 75) * (back ? 2 : 1)
-  let values = vandal
-  if (type === 'side' || type === 'burst') values = distance >= 30 ? classicFar : classic
-  if (type === 'storm') values = storm
-  const index = zone === 'head' ? 0 : zone === 'leg' ? 2 : 1
-  return Math.round(values[index] * damageScale)
+  let row = type === 'storm' ? storm : type === 'buckyPod' ? pod : null
+  if (!row) {
+    const bands = (profileFor(type) || byId.vandal).damage
+    row = bands[0]
+    for (let i = 1; i < bands.length && distance >= bands[i][0]; i++) row = bands[i]
+  }
+  const index = zone === 'head' ? 1 : zone === 'leg' ? 3 : 2
+  return Math.round(row[index] * damageScale)
 }
 
 export const meleeReach = 2.2

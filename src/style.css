@@ -1826,12 +1826,12 @@ footer {
 
 /* Full artwork retains its own aspect ratio. Only the outer margins fade
    into the frame, keeping the fine branch and chain silhouettes intact. */
-#dialog[data-menu='loadout'] {
+#dialog[data-menu='gallery'] {
   width: min(1090px, 100%);
   padding: clamp(15px, 2.3vw, 28px);
   background: linear-gradient(138deg, #192f40, #0c1824 70%);
 }
-#catalog {
+#gallery {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(310px, 32%);
   gap: 16px;
@@ -1979,7 +1979,7 @@ footer {
   width: 65%;
 }
 @media (max-width: 850px) {
-  #catalog {
+  #gallery {
     grid-template-columns: 1fr;
     gap: 9px;
   }
@@ -2040,10 +2040,10 @@ footer {
   }
 }
 @media (max-height: 620px) {
-  #dialog[data-menu='loadout'] {
+  #dialog[data-menu='gallery'] {
     padding: 12px 18px;
   }
-  #dialog[data-menu='loadout'] :is(header, footer) {
+  #dialog[data-menu='gallery'] :is(header, footer) {
     margin: 6px 0;
   }
   .art-caption {
@@ -2083,4 +2083,70 @@ footer {
   color: #edfffb;
   text-shadow: 0 1px 4px #05171b;
   pointer-events: none;
+}
+
+#slots div {
+  align-items: center;
+}
+#slots i, #slots svg {
+  width: 4.8em;
+  height: 1.38em;
+}
+#slots [data-index="2"] svg {
+  width: 2.8em;
+}
+#scope {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+.scope-lens {
+  position: relative;
+  width: min(92vw, 94vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #16191a, 0 0 0 4px #403f40, 0 0 0 7px #171b1f,
+    0 0 0 100vmax #080808, inset 0 0 4vmin 1vmin #04080eae;
+  background:
+    linear-gradient(90deg, #101011 0 13%, #10101100 13% 87%, #101011 87%) center/100% 3px no-repeat,
+    linear-gradient(#101011 0 13%, #10101100 13% 87%, #101011 87%) center/3px 100% no-repeat,
+    linear-gradient(#101011,#101011) center/100% 1px no-repeat,
+    linear-gradient(#101011,#101011) center/1px 100% no-repeat;
+}
+.scope-lens i, .scope-lens b {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.scope-lens i {
+  z-index: 1;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ff3d42;
+  box-shadow: 0 0 0 1px #151718, 0 0 4px #ff3d42;
+}
+#scope.unsteady i {
+  opacity: 0;
+}
+.scope-lens b {
+  width: 72%;
+  height: 72%;
+  opacity: .72;
+  background:
+    repeating-linear-gradient(90deg, #141617 0 1px, transparent 1px 12.5%) center/100% 7px no-repeat,
+    repeating-linear-gradient(#141617 0 1px, transparent 1px 12.5%) center/7px 100% no-repeat;
+}
+#scopeZoom {
+  position: absolute;
+  left: 100%;
+  bottom: 7%;
+  font: 600 2.2vh var(--num);
+  color: #edededb8;
+  transform: translateX(-100%);
 }

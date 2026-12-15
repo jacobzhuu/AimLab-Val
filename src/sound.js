@@ -212,9 +212,72 @@ const jumps = {
   ...jumpPair('Tile', 294, 1028, 2890),
 }
 
+// Original dry percussion for the range. Shape the edge, resonant body
+// and low sweep separately. Short voices shed bright energy early to leave
+// space for the next onset and the much quieter target-confirmation cue.
+function strike(bass, body, edge, decayMs, brightness, weight, texture) {
+  const t = decayMs / 1000
+  const layers = [
+    [0, -edge * 1.82, 0.53 * brightness, 0.005, edge * 0.36],
+    band(0, edge, edge * 0.62, 0.139 * brightness, t * 0.32, 0.0008),
+    band(0.001, body * 1.96, body * 1.36, 0.102 * weight, t * 0.49),
+    bend(0, body * 1.23, bass * 1.79, 0.004, 0.224 * weight, 0.002, t * 0.65),
+    band(0.002, body, body * 0.69, 0.128 * weight, t, 0.004),
+    bend(0.004, bass * 2.9, bass, t * 0.55, 0.208 * weight, t * 0.53, t),
+    band(t * 0.39, bass * 1.35, bass, 0.098 * weight, t, t * 0.67),
+    band(t * 1.3, body * 1.47, body, 0.037 * weight, t * 1.31, t * 0.43),
+    band(t * 2.1, body * 0.85, body * 0.45, 0.019 * weight, t * 2.1, t),
+  ]
+  if (texture === 'soft') {
+    layers.push(bend(0.003, body * 3, body * 1.2, 0.009, 0.089, 0.003, t * 0.63))
+  } else if (texture === 'scatter') {
+    for (const d of [0.006, 0.011, 0.021])
+      layers.push(band(d, edge * (0.95 - d * 24), edge * 0.69, 0.084, t * 0.52))
+  } else if (texture === 'ring') {
+    layers.push(
+      band(0.009, edge * 0.63, 177, 0.072, t * 0.89),
+      band(0.059, body * 2.6, body * 0.5, 0.062, t * 1.5, 0.017),
+      band(0.104, edge * 0.36, 788, 0.023, t * 1.34, 0.022),
+    )
+  } else {
+    layers.push(
+      band(t * 0.66, edge * 0.69, 994, 0.063, t * 0.37),
+      band(t * 1.06, body * 0.65, body * 0.38, 0.069, t * 0.57),
+    )
+  }
+  return layers
+}
+
+const strikes = {
+  classic: strike(127, 578, 4380, 27, 0.81, 0.82),
+  classicBurst: strike(99, 431, 3510, 42, 0.96, 1, 'scatter'),
+  shorty: strike(96, 644, 3870, 38, 0.85, 0.93, 'scatter'),
+  frenzy: strike(158, 714, 5320, 17, 0.72, 0.75),
+  ghost: strike(111, 462, 2140, 25, 0.36, 0.74, 'soft'),
+  bandit: strike(116, 383, 5540, 32, 0.91, 0.91),
+  sheriff: strike(83, 337, 3970, 47, 1, 1.05, 'ring'),
+  stinger: strike(137, 537, 4790, 16, 0.75, 0.76),
+  spectre: strike(118, 685, 2640, 19, 0.4, 0.7, 'soft'),
+  bucky: strike(71, 309, 3620, 56, 0.94, 1.09, 'scatter'),
+  judge: strike(88, 423, 2890, 35, 0.84, 0.96, 'scatter'),
+  bulldog: strike(108, 446, 4030, 23, 0.88, 0.95),
+  guardian: strike(82, 499, 5660, 41, 1, 1.03),
+  phantom: strike(87, 361, 2380, 30, 0.47, 0.9, 'soft'),
+  vandal: strike(91, 312, 3670, 34, 1, 1),
+  warden: strike(72, 388, 4940, 38, 0.9, 1.05),
+  marshal: strike(93, 522, 5980, 46, 0.93, 1, 'ring'),
+  outlaw: strike(76, 401, 3750, 54, 1, 1.06, 'ring'),
+  operator: strike(60, 274, 4740, 72, 1, 1.18, 'ring'),
+  ares: strike(93, 584, 3210, 25, 0.85, 0.94),
+  odin: strike(74, 349, 4280, 22, 0.83, 1),
+}
+const strikeCues = Object.fromEntries(Object.entries(strikes).map(([id, layers]) => ['strike_' + id, layers]))
+const strikeLayers = new Set(Object.values(strikes))
+
 // [delay, Hz, level, decay, optional end Hz or low cut, optional glide time]
 // Negative Hz selects filtered noise. All times are in seconds.
 const cues = {
+  ...strikeCues,
   // Broad low body underneath a dry crack. The energy in the upper
   // bands falls away well before the diffused, woody midrange does.
   pulse: [
@@ -755,7 +818,7 @@ function synth(context, layers, seed = layers.length) {
   }
   // Gentle saturation on the loudest transients only. Leave space for
   // simultaneous target feedback and preserve the quieter body of each tap.
-  const ceiling = layers === cues.pulse ? 0.78 : 0.86
+  const ceiling = layers === cues.pulse || strikeLayers.has(layers) ? 0.78 : 0.86
   const knee = ceiling - 0.28
   for (let i = 0; i < samples.length; i++) {
     const v = samples[i]
@@ -963,13 +1026,23 @@ const motions = [
   'tideThrow',
   'tideReel',
 ]
-const warmCues = ['spawn', ...Object.keys(steps), ...Object.keys(jumps), ...motions]
+const warmCues = ['spawn', ...Object.keys(steps), ...Object.keys(jumps), ...Object.keys(strikeCues), ...motions]
 const maxVoices = 24
 const breakSteps = [1, 1.06, 1.12, 1.19, 1.26]
 const lightKeys = ['tideLight', 'tideLightBack', 'tideLightCross']
 const orbitKeys = ['tideOrbit', 'tideOrbitBack', 'tideOrbitLift']
 
 function cueKey(event, details, foot = 0) {
+  if (event === 'pulse' || event === 'side' || event === 'burst') {
+    const id = details.weaponId
+    const burst = event === 'burst' || details.burst
+    const legacy = details.legacySkin && (id === 'vandal' || id === 'classic')
+    if (!legacy && Object.hasOwn(strikes, id))
+      return 'strike_' + (id === 'classic' && burst ? 'classicBurst' : id)
+    if (details.slot === 3) return 'pulse3'
+    if (event !== 'pulse' || details.slot === 2 || id === 'classic') return burst ? 'pulseBurst' : 'pulse2'
+    return 'pulse'
+  }
   if (event === 'storm' && details.resume) return 'stormResume'
   if (event === 'blade' && details.burst && details.count !== 1) return 'bladeVolley'
   if (event === 'step' || event === 'land' || event === 'jump') {
@@ -1104,15 +1177,14 @@ export function createSound() {
   }
 
   function play(event, details = {}) {
-    if (!context || !volume || !Object.hasOwn(cues, event)) return
+    if (!context || !volume) return
     let key = cueKey(event, details, foot)
+    if (!Object.hasOwn(cues, key)) return
     const level = cueLevel(key, details)
     if (!level) return
     const skill = skills.includes(event)
     if (event === 'windStop') fadeVoices((v) => v.event === 'wind')
     const slot = details.slot === 2 || details.slot === 3 ? details.slot : 1
-    if (event === 'pulse' && slot !== 1) key += slot
-    if (event === 'pulse' && slot === 2 && details.burst) key = 'pulseBurst'
     if ((event === 'hit' || event === 'head') && (details.fx === 'slash' || details.fx === 'heavy'))
       key = 'bladeHit'
     if (event === 'tideLight' && Number.isInteger(details.stroke)) key = lightKeys[details.stroke] ?? event
@@ -1139,9 +1211,9 @@ export function createSound() {
     } else source.buffer = cached(key)
     if (event === 'step' || event === 'jump' || event === 'land') {
       source.playbackRate.value = 1 + inflection() * 0.026
-    } else if (event === 'pulse') {
+    } else if (event === 'pulse' || event === 'side' || event === 'burst') {
       const spread = key === 'pulse' ? 0.016 : 0.028
-      source.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread
+      source.playbackRate.value = 1 + inflection() * spread
     } else if (key === 'bladeHit') {
       source.playbackRate.value = details.fx === 'heavy' ? 0.81 : 1
     } else if (event === 'down') {

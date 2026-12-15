@@ -1,7 +1,7 @@
 // Physical bindings work across keyboard layouts, including Ctrl + movement
 // when Ctrl is held for crouching. Do not blanket-block all browser shortcuts.
 const bindings = new Set([
-  ...Array.from('WASDVYRFGTCQEXMBOPLK', (letter) => 'Key' + letter),
+  ...Array.from('WASDVYRFGTCQEXMBOPLKZ', (letter) => 'Key' + letter),
   'Digit1',
   'Digit2',
   'Digit3',

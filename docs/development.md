@@ -43,11 +43,11 @@ git show v19:src/main.js
 | 模块 | 主要职责 | 常用文件 |
 | --- | --- | --- |
 | [arena](../src/arena/) | 大厅、屋顶、庭院、栈桥、控制台与通行边界 | `layout.js`、`arena.js`、`structure.js`、`walk.js` |
-| [gameplay](../src/gameplay/) | 训练规则、计分、移动、技能时序与命中判定 | `training.js`、`locomotion.js`、`controller.js`、`cover.js`、`damage.js` |
+| [gameplay](../src/gameplay/) | 训练规则、装备参数、移动、技能时序与命中判定 | `training.js`、`arsenal.js`、`handling.js`、`locomotion.js`、`controller.js`、`cover.js`、`damage.js` |
 | [input](../src/input/) | 键盘、鼠标锁定、Windows 输入和渲染优化 | `gameKeys.js`、`mouseLock.js`、`windows.js` |
-| [targets](../src/targets/) | 练习机器人、靶车、空中目标及命中特效 | `field.js`、`bots.js`、`board.js`、`outdoorTargets.js` |
-| [ui](../src/ui/) | 训练面板、设置、装备目录、图标和俯视图 | `hud.js`、`catalog.js`、`map.js` |
-| [viewmodel](../src/viewmodel/) | 第一人称手部、装备模型、动作与技能特效 | `viewmodel.js`、`fieldKit.js`、`equipMotion.js`、`skyKit.js` |
+| [targets](../src/targets/) | 练习机器人、靶车、空中目标及命中特效 | `field.js`、`shotRay.js`、`bots.js`、`board.js`、`outdoorTargets.js` |
+| [ui](../src/ui/) | 训练面板、设置、装备目录、图标和俯视图 | `hud.js`、`shop.js`、`shop.css`、`silhouettes.js`、`catalog.js`、`map.js` |
+| [viewmodel](../src/viewmodel/) | 第一人称手部、装备模型、动作与技能特效 | `viewmodel.js`、`graphite.js`、`compactShells.js`、`fieldKit.js`、`equipMotion.js`、`skyKit.js` |
 | [art](../src/art/) | 运行时引用的场景纹理和菜单图片 | WebP 文件 |
 
 场景维护细节见[场景校准](range.md#维护位置)。外观与技能的逐帧测量表分别位于 [audit/data](../scripts/audit/data/) 和 [skills/data](../scripts/skills/data/)。文件名中的版本号对应测量时所用的历史预览。

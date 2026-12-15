@@ -3,6 +3,7 @@ import { stepLength } from '../gameplay/controller.js'
 import { skyHands, castDrop } from './skyKit.js'
 import { createGrove } from './grove.js'
 import { applyEquip, applyDisplay } from './equipMotion.js'
+import { createGraphite } from './graphite.js'
 import { createFieldKit } from './fieldKit.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -264,10 +265,29 @@ export function createViewmodel() {
   carrier.add(grove)
   const animateGrove = createGrove(grove, buildPart, paint)
   const poseKit = createFieldKit(group, buildPart, sweep, paint, grove)
+  const graphite = createGraphite(buildPart, paint)
+  let custom = null
+  const selected = [null, null]
+  let current = null
+  function finish(slot, id, legacySkin) {
+    if (slot === 1 && id === 'vandal' && (legacySkin || custom)) return null
+    if (slot === 2 && id === 'classic' && (legacySkin || poseKit.hasSide())) return null
+    return graphite(id, slot)
+  }
+  function selectShell(slot, id, legacySkin) {
+    if (slot > 2) return null
+    const shell = finish(slot, id, legacySkin)
+    if (selected[slot - 1] !== shell) {
+      const previous = selected[slot - 1]
+      if (previous) group.remove(previous.model)
+      selected[slot - 1] = shell
+      if (shell) group.add(shell.model)
+    }
+    return shell
+  }
   const equipPose = new Float64Array(6)
   const pulse = makePulse(group)
-  let phase = 0,
-    custom = null
+  let phase = 0
 
   function setCustom(model, role = 'prop') {
     if (role !== 'prop') return poseKit.setCustom(role, model)
@@ -281,6 +301,7 @@ export function createViewmodel() {
   const scopeDepth = 0.547
   function scopedDrop(handFovScale) {
     const slope = 0.074 * 2 * Math.tan(PI / 6) * handFovScale
+    if (current) return current.height(slope) + scopeDepth * slope
     if (custom) return 0.155 + slope * (scopeDepth + 0.96)
     return 0.1042 + slope * (scopeDepth + 0.622)
   }
@@ -309,9 +330,15 @@ export function createViewmodel() {
       relay = slot === 3,
       blades = skyHands(motion)
     const drop = castDrop(motion)
-    carrier.visible = slot === 1 && !blades
-    const ads = carrier.visible ? (motion.ads ?? 0) : 0
-    pulse.setOrigin(compact ? -364 : -970)
+    const next = selectShell(slot, motion.weaponId, motion.legacySkin)
+    if (current && current !== next) current.model.visible = false
+    current = next
+    if (current) current.model.visible = !blades
+    const primary = slot === 1 && !blades
+    carrier.visible = primary && !current
+    const ads = primary ? (motion.ads ?? 0) : 0
+    const weight = current?.weight ?? 1
+    pulse.setOrigin(current ? -current.length : compact ? -364 : -970)
     // Close lateral travel before the zoom finishes. The pose follows the
     // camera directly; there is no second smoothing pass on look input.
     const idle = 1 - ads
@@ -325,8 +352,8 @@ export function createViewmodel() {
     const roll = examine * sin(inspect * PI * 2.3 - 0.5)
     const sway = offAxis * (1 - display) * (1 - swap)
     const side = (left ? -1 : 1) * sway
-    const timedPrimary = carrier.visible && motion.shotAge !== undefined
-    const kick = timedPrimary ? 0 : recoil * (1 - 0.58 * ads)
+    const timedPrimary = primary && motion.shotAge !== undefined
+    const kick = timedPrimary ? 0 : recoil * weight * (1 - 0.58 * ads)
     const dip = land * (0.2 + 1.16 * sin(2 * PI * (1 - land))) * sway
     // Preserve the original centered view while giving each tool a distinct
     // idle balance. A swap travels below the frame before changing silhouette.
@@ -389,8 +416,15 @@ export function createViewmodel() {
     if (!blades && !relay) {
       applyEquip(group, motion, false, equipPose)
       applyDisplay(group, motion, equipPose)
+      if (current && inspect > 0 && !reload) {
+        // Leave room for the longer silhouettes on the broadside pass.
+        const sweep = smoothstep(inspect, 0.06, 0.18) * (1 - smoothstep(inspect, 0.41, 0.54))
+        group.position.x += (compact ? -0.139 : 0.117) * sweep
+        group.position.y += (compact ? 0.048 : 0.125) * sweep
+        group.position.z -= (compact ? 0.02 : 0.2 + 0.0007 * Math.max(0, current.length - 983)) * sweep
+      }
     }
-    if (timedPrimary) primaryResponse(group, motion, ads, offAxis)
+    if (timedPrimary) primaryResponse(group, motion, ads, offAxis * weight)
     group.position.y -= 0.56 * drop
     group.rotation.x -= 0.16 * drop
     // The two free hands are animated in camera space, outside the carrier.
@@ -404,11 +438,22 @@ export function createViewmodel() {
             swayY: 0.65 * swayY * sway - 1.25 * dip,
           }
         : motion
-    poseKit(elapsed, kitMotion, display, roll, reach, seat, phase)
+    poseKit(elapsed, kitMotion, display, roll, reach, seat, phase, current)
     if (isGrove) animateGrove(elapsed, recoil, display, charge)
     pulse.update(dt, ads, compact, !relay && !blades && swap < 0.58, motion.shotAge, isGrove)
   }
   update(0, 0)
-  const equipped = () => [custom || grove, ...poseKit.getKit()]
-  return { group, update, fire: pulse.trigger, setCustom, equipped }
+  const gallery = () => [custom || grove, ...poseKit.getKit()]
+  function equipped() {
+    const [compact, blades] = poseKit.getKit()
+    return [selected[0]?.model || custom || grove, selected[1]?.model || compact, blades]
+  }
+  // A drop can occur during the short stow interval, before the new pose
+  // is visible. Resolve that id independently of the last rendered frame.
+  function dropped(slot, id, legacySkin = false) {
+    const shell = id ? finish(slot, id, legacySkin) : selected[slot - 1]
+    return shell?.rest || gallery()[slot - 1]
+  }
+  const isImported = (source) => source === custom || (poseKit.hasSide() && source === poseKit.getKit()[0])
+  return { group, update, fire: pulse.trigger, setCustom, equipped, dropped, gallery, isImported }
 }

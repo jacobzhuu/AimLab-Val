@@ -1,0 +1,128 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { byId, weapons } from '../src/gameplay/arsenal.js'
+import { shopMarkup, mountShop } from '../src/ui/shop.js'
+
+test('the free range lists each current gun exactly once with art, credits and both equipped slots', () => {
+  const html = shopMarkup('outlaw', 'bandit', true, { left: 1, outline: 2 })
+  const cards = [
+    ...html.matchAll(
+      /<button class="shop-card" data-weapon="(\w+)" aria-pressed="(\w+)">([\s\S]*?)<\/button>/g,
+    ),
+  ]
+  assert.deepEqual(cards.map(([, id]) => id).sort(), weapons.map((w) => w.id).sort())
+  assert.deepEqual(
+    cards
+      .filter(([, , flag]) => flag === 'true')
+      .map(([, id]) => id)
+      .sort(),
+    ['bandit', 'outlaw'],
+  )
+  for (const [, id, , body] of cards) {
+    assert.ok(body.includes(byId[id].name))
+    assert.ok(body.includes(byId[id].price ? byId[id].price.toLocaleString('en-US') : '免费'))
+    assert.match(body, /<svg [^>]*fill-rule="evenodd"/)
+  }
+  assert.equal((html.match(/data-category=/g) || []).length, 6)
+  assert.match(html, /data-setting="left" data-value="1" aria-pressed="true"/)
+  assert.match(html, /data-setting="outline" data-value="2" aria-pressed="true"/)
+  assert.match(html, /data-action="skin" aria-pressed="true"/)
+  assert.match(html, /data-slot="3"/)
+  assert.doesNotMatch(html, /undefined|NaN/)
+})
+
+test('hovering or focusing a card only updates stats, across every damage band and class', () => {
+  const buttons = weapons.map(({ id }) => {
+    const button = new EventTarget()
+    button.dataset = { weapon: id }
+    button['aria-pressed'] = String(['classic', 'vandal'].includes(id))
+    button.getAttribute = (key) => button[key]
+    button.setAttribute = (key, value) => {
+      button[key] = value
+    }
+    button.tag = {}
+    button.querySelector = (selector) => selector === '.shop-owned' && button.tag
+    button.classList = {
+      add: () => (button.viewing = true),
+      remove: () => (button.viewing = false),
+    }
+    button.addEventListener('click', () => assert.fail('preview must not equip an item'))
+    return button
+  })
+  const catalog = new EventTarget()
+  const detail = {}
+  catalog.querySelector = (selector) => selector === '.shop-detail' && detail
+  catalog.querySelectorAll = (selector) => selector === '[data-weapon]' && buttons
+  mountShop(catalog, 2, (slot) => slot === 1)
+  const dropped = buttons.find((b) => b.dataset.weapon === 'vandal')
+  assert.equal(dropped.tag.textContent, '取回')
+  assert.equal(dropped.getAttribute('aria-pressed'), 'false')
+  assert.ok(detail.innerHTML.includes('标配'))
+  for (const [index, button] of buttons.entries()) {
+    button.dispatchEvent(new Event(index % 2 ? 'focus' : 'pointerenter'))
+    const w = byId[button.dataset.weapon]
+    assert.equal(buttons.filter((b) => b.viewing).length, 1)
+    assert.ok(button.viewing)
+    assert.ok(detail.innerHTML.includes(w.name))
+    assert.doesNotMatch(detail.innerHTML, /undefined|NaN/)
+    const cues = {
+      operator: 'Z 切换',
+      stinger: '四连发',
+      bulldog: '三连发',
+      odin: '12–15.6',
+      outlaw: '2.3 / 3.8',
+      shorty: '共 15 颗',
+    }
+    if (cues[w.id]) assert.ok(detail.innerHTML.includes(cues[w.id]), w.id)
+    const values = [...detail.innerHTML.matchAll(/<td>(\d+)<\/td>/g)].map(([, value]) => Number(value))
+    assert.deepEqual(
+      values,
+      [1, 2, 3].flatMap((zone) => w.damage.map((row) => row[zone])),
+    )
+  }
+})
+
+test('arrows follow the closest row of an uneven grid and keep settings shortcuts intact', () => {
+  let focused = null
+  const catalog = new EventTarget()
+  const detail = {}
+  const buttons = [
+    ['classic', 0, 0],
+    ['bandit', 0, 100],
+    ['stinger', 100, 20],
+    ['spectre', 100, 180],
+    ['vandal', 200, 70],
+  ].map(([id, x, y]) => {
+    const button = new EventTarget()
+    button.dataset = { weapon: id }
+    button.getAttribute = () => String(id === 'vandal' || id === 'classic')
+    button.classList = { add() {}, remove() {} }
+    button.getBoundingClientRect = () => ({ x, y, width: 98, height: 80 })
+    button.focus = () => {
+      focused = button
+      button.dispatchEvent(new Event('focus'))
+    }
+    return button
+  })
+  catalog.querySelector = () => detail
+  catalog.querySelectorAll = () => buttons
+  catalog.closest = () => focused
+  mountShop(catalog, 1)
+  function press(key, extra = {}) {
+    return !catalog.dispatchEvent(
+      Object.assign(new Event('keydown', { cancelable: true }), { key, ...extra }),
+    )
+  }
+  assert.equal(press('ArrowLeft'), true)
+  assert.equal(focused.dataset.weapon, 'vandal')
+  press('ArrowLeft')
+  assert.equal(focused.dataset.weapon, 'stinger')
+  press('ArrowDown')
+  assert.equal(focused.dataset.weapon, 'spectre')
+  press('ArrowLeft')
+  assert.equal(focused.dataset.weapon, 'bandit')
+  assert.equal(press('ArrowUp', { altKey: true }), false)
+  assert.equal(press('Tab'), false)
+  assert.equal(press('Enter'), false)
+  assert.equal(focused.dataset.weapon, 'bandit')
+})

@@ -47,10 +47,10 @@ test('primary base spread affects sampling and projection but stays out of the e
   const h = handling()
   for (const [ads, crouch, degrees] of [
     [0, 0, 0.25],
-    [0, 1, 0.21],
+    [0, 1, 0.25 * 0.85],
     [1, 0, 0.157],
-    [1, 1, 0.13],
-    [0.5, 0.5, 0.18675],
+    [1, 1, 0.157 * 0.85],
+    [0.5, 0.5, 0.2035 * 0.925],
   ]) {
     const error = dispersion(h, { slot: 1, ads, crouch }, true, speed(1), true)
     close(error.radius, degrees * rad)
@@ -147,7 +147,7 @@ test('primary speed penalty ramps through walk and run, with a landing floor and
 test('secondary retains its own response, and disabling errors hides both base and accumulated terms', () => {
   const h = handling()
   const side = { ...pose, slot: 2 }
-  assert.deepEqual(dispersion(h, side, true, speed(2), true), zero)
+  assert.deepEqual(dispersion(h, side, true, speed(2), true), { ...zero, radius: 0.4 * rad })
   impulse(h, 1, 1, 1)
   close(h.impulse, 0.62 * 0.8 * 0.88)
   for (const state of [pose, side]) {
@@ -157,13 +157,13 @@ test('secondary retains its own response, and disabling errors hides both base a
       close(h.stack, 0)
       close(h.heat, 0.21)
       close(h.duration, 0.3052)
-      close(dispersion(h, side, true, speed(2), true).radius, 1.35 * 0.21 ** 1.45 * rad)
+      close(dispersion(h, side, true, speed(2), true).radius, (0.4 + 1.4 * 0.21 ** 1.45) * rad)
     }
     assert.deepEqual(dispersion(h, state, false, speed(state.slot), false), zero)
     assert.deepEqual(offsets(h, 0, false), offsets(handling(), 0, true))
   }
   h.time = h.duration
-  assert.deepEqual(dispersion(h, side, true, speed(2), true), zero)
+  assert.deepEqual(dispersion(h, side, true, speed(2), true), { ...zero, radius: 0.4 * rad })
   impulse(h, 1, 0, 0)
   close(h.stack, 1)
 })

@@ -7,15 +7,16 @@ const reloadBeats = {
 const inspectBeats = { 1: [0.5, 0.91], 2: [0.43, 0.9] }
 const reloadNames = ['reloadLift', 'reloadTurn', 'reloadSnap', 'reloadReturn']
 const inspectNames = ['inspectTurn', 'inspectReturn']
-function emit(beats, names, from, to, cue) {
+function emit(beats, names, from, to, cue, scale = 1) {
   if (!beats || !(to > from)) return
   for (let i = 0; i < beats.length; i++) {
-    const t = beats[i]
+    const t = beats[i] * scale
     if (from + 1e-9 < t && to + 1e-9 >= t && to - t < 0.12) cue(names[i], i % 2 ? 0.19 : 0.07)
   }
 }
-export function reloadCues(slot, prev, now, cue) {
-  emit(reloadBeats[slot], reloadNames, prev, now, cue)
+export function reloadCues(slot, prev, now, cue, duration) {
+  const scale = duration ? duration / (slot === 1 ? 2.5 : 1.75) : 1
+  emit(reloadBeats[slot], reloadNames, prev, now, cue, scale)
 }
 export function inspectCues(slot, prev, now, cue) {
   emit(inspectBeats[slot], inspectNames, prev, now, cue)

@@ -1,7 +1,9 @@
+import { profileFor } from './damage.js'
 import { Matrix3, Matrix4, Vector3 } from 'three'
 
-// Game tuning in scene units. Public stats give Low / Medium tiers, not
+// Game tuning in scene units. Public stats give three tiers, not
 // a per-material falloff curve. Only explicitly tagged scenery is eligible.
+const budgets = { low: 0.42, medium: 1, high: 1.6 }
 const resistance = { wood: 0.78, crate: 0.41, partition: 2.2, sack: 1.48 }
 
 // Store one range per primitive before batching. Three's faceIndex stays
@@ -50,7 +52,7 @@ function overlap(ray, world, part, distance) {
 
 export function coverScale(ray, contacts, type, distance) {
   if (!contacts.length) return 1
-  const budget = type === 'pulse' ? 1 : type === 'side' || type === 'burst' ? 0.42 : 0
+  const budget = budgets[profileFor(type)?.penetration]
   if (!budget) return 0
   let cost = 0
   const seen = new Set()

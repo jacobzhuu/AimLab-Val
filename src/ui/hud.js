@@ -1,3 +1,5 @@
+import { shopMarkup } from './shop.js'
+import { silhouette } from './silhouettes.js'
 import { portrait } from './portraits.js'
 import { icon } from './icons.js'
 import { skills, active, dashReady, dashWindow, castTimes } from '../gameplay/controller.js'
@@ -56,6 +58,7 @@ const helpers = [
   ['左键', '发射'],
   ['右键', '开镜 / 特殊动作'],
   ['Y', '检视 · 连按加速'],
+  ['Z', '冥驹切换倍率'],
   ['R', '重新装填'],
   ['1 2 3', '切换装备'],
   ['G', '放下装备'],
@@ -77,6 +80,9 @@ const hudTemplate = `
 <div id="shade"></div>
 <section id="hud" aria-label="训练面板">
   
+  <div id="scope" hidden aria-hidden="true">
+    <div class="scope-lens"><i></i><b></b><span id="scopeZoom"></span></div>
+  </div>
   <div class="performance">客户端 FPS　<span id="fps">—</span>　<span id="inputState"></span></div>
   <div id="errorGraph" role="group" aria-label="最近 18 发射击误差" hidden>
     <div><b id="moveState">稳定</b><span id="moveSpeed">0.00 m/s</span></div>
@@ -133,7 +139,7 @@ const hudTemplate = `
   <div id="slots">${devices
     .slice()
     .reverse()
-    .map((d) => `<div data-index="${d.id}"><span>${d.name}</span><b>${d.id}</b></div>`)
+    .map((d) => `<div data-index="${d.id}"><span>${d.name}</span><i></i><b>${d.id}</b></div>`)
     .join('')}</div>
   <div id="caption"></div>
   <div class="touchcontrols">
@@ -169,7 +175,14 @@ export function createHUD(settings) {
     }
     bars.append(bar)
   }
-  const loadoutName = (i) => (imported[['prop', 'side', 'melee'][i]] ? '自定义' : devices[i].name)
+  let loadout = devices
+  const legacyName = (i) => imported[['prop', 'side', 'melee'][i]] ? '自定义' : devices[i].name
+  function loadoutName(i) {
+    const w = loadout[i]
+    const original = w.id === 'vandal' || w.id === 'classic' || i === 2
+    if (original && (settings.legacySkin || i === 2 || imported[i ? 'side' : 'prop'])) return legacyName(i)
+    return w.name
+  }
   function sync() {
     $('errorGraph').hidden = !settings.graph
     if (!settings.graph) clearSamples()
@@ -183,11 +196,19 @@ export function createHUD(settings) {
       slot.querySelector('small').textContent = name || '内置模型'
       slot.querySelector('button').hidden = !name
     }
-    for (let i = 0; i < 3; i++)
-      for (const name of document.querySelectorAll(
-        '[data-index="' + (i + 1) + '"] span,[data-slot="' + (i + 1) + '"] strong',
-      ))
+    for (let i = 0; i < 3; i++) {
+      for (const name of document.querySelectorAll('[data-index="' + (i + 1) + '"] span'))
         setText(name, loadoutName(i))
+      for (const node of document.querySelectorAll('[data-index="' + (i + 1) + '"] i')) {
+        const id = i === 2 ? 'knife' : loadout[i].id
+        if (node.dataset.id !== id) {
+          node.innerHTML = silhouette(id)
+          node.dataset.id = id
+        }
+      }
+      for (const name of document.querySelectorAll('#gallery [data-slot="' + (i + 1) + '"] strong'))
+        setText(name, legacyName(i))
+    }
     const muted = !settings.volume
     $('sound').title = muted ? '打开声音' : '静音'
     $('sound').setAttribute('aria-label', $('sound').title)
@@ -219,7 +240,9 @@ export function createHUD(settings) {
     }
   }
   function screen(phase, panel, s, record, newRecord, report, lockReason) {
+    loadout = s.loadout
     app.dataset.phase = phase
+    $('dialog').classList.toggle('shop-open', panel === 'loadout')
     $('hud').inert = !!panel
     if (panel || phase === 'lobby') {
       clearTimeout(msgId)
@@ -274,9 +297,11 @@ export function createHUD(settings) {
       <p>靶场技能不限次数。逐风就绪后，Q 和 E 可同时按或前后衔接。超时后可立即重新准备。</p>
       <footer>${call('loadout', '更换装备')}${call('back', '返回靶场', true)}</footer>`
     } else if (panel === 'loadout') {
-      title = '装备选择'
-      sub = 'B　/　LOADOUT'
-      body = `<div id="catalog">
+      body = shopMarkup(loadout[0].id, loadout[1].id, settings.legacySkin, settings)
+    } else if (panel === 'gallery') {
+      title = '原有外观'
+      sub = 'COLLECTION'
+      body = `<div id="gallery">
         <section class="art-view">
           <div class="art-stage"><canvas role="img"></canvas></div>
           <div class="art-caption">
@@ -289,7 +314,7 @@ export function createHUD(settings) {
         <div class="loadout">${devices
         .map(
           (d) =>
-            `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><canvas data-preview="${d.id}" aria-hidden="true"></canvas><div><strong>${loadoutName(d.id - 1)}</strong><small>${d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '双持'}</b></button>`,
+            `<button data-slot="${d.id}" aria-pressed="${d.id === s.slot}"><kbd>${d.id}</kbd><canvas data-preview="${d.id}" aria-hidden="true"></canvas><div><strong>${legacyName(d.id - 1)}</strong><small>${d.title}</small></div><b>${d.capacity ? d.capacity + ' 发' : '双持'}</b></button>`,
         )
         .join('')}</div>
         </div>
@@ -297,14 +322,14 @@ export function createHUD(settings) {
         ${row('持握方向', options('left', ['右手', '左手']))}
         ${row('机器人轮廓', options('outline', ['黄色', '红色', '紫色']))}
         </div>
-        <footer>${call('equipment', '自定义模型')}${call('back', '完成', true)}</footer>`
+        <footer>${call('equipment', '自定义模型')}${call('loadout', '返回装备选择', true)}</footer>`
     } else if (panel === 'equipment') {
       title = '自定义模型'
       sub = 'LOCAL MODELS'
       body = `${[
         ['map', '训练地图'],
-        ['prop', '主装备模型'],
-        ['side', '副装备模型'],
+        ['prop', '狂徒模型'],
+        ['side', '标配模型'],
         ['melee', '近战模型'],
         ['bot', '机器人'],
       ]
@@ -314,7 +339,7 @@ export function createHUD(settings) {
         )
         .join('')}
         <p id="assetMessage" role="status">选择含内嵌贴图的未压缩 GLB 2.0，仅本次有效。地图以米为单位，Y 轴向上，出生点 (0, 1.66, 12)，面向 −Z。外部地图只开放训练区。</p>
-        <footer>${call('loadout', '装备选择')}${call('back', '完成', true)}</footer>`
+        <footer>${call('gallery', '原有外观')}${call('loadout', '返回装备选择', true)}</footer>`
     } else if (panel === 'settings') {
       title = '偏好设置'
       sub = 'O　/　PREFERENCES'
@@ -364,7 +389,7 @@ export function createHUD(settings) {
         <footer class="menu">${call('resume', '继续训练', true)}${call('retry', '重新开始')}${call('mode', '靶场设置')}${call('agent', '捷风技能')}${call('loadout', '装备选择')}${call('map', '靶场地图')}${call('settings', '偏好设置')}${call('full', '切换全屏')}${call('finish', '结束训练')}</footer>`
     }
     $('dialog').dataset.menu = panel
-    $('dialog').innerHTML =
+    $('dialog').innerHTML = panel === 'loadout' ? body :
       `<header><div><small>${sub}</small><h2 id="dialogTitle">${title}</h2></div>${btn('back', 'close', '关闭')}</header>${body}`
     $('dialog').scrollTop = 0
     sync()
@@ -468,10 +493,10 @@ export function createHUD(settings) {
     setText($('caption'), limits[s.mode] ? formatTime(second(s)) : storm ? '飓刃' : loadoutName(s.slot - 1))
     setText($('ammo'), storm ? state.blades : s.slot === 3 ? '◇' : s.ammo)
     setText($('reserve'), storm ? '刃' : s.slot === 3 ? '双刃' : s.reserve[s.slot - 1])
-    $('ammo').classList.toggle('low', !storm && s.ammo <= 5 && s.slot !== 3)
+    $('ammo').classList.toggle('low', !storm && s.ammo <= Math.floor(s.capacity / 5) && s.slot !== 3)
     $('refill').hidden = !s.reload
     if (s.reload) {
-      const progress = 1 - s.reload / devices[s.slot - 1].refill
+      const progress = 1 - s.reload / s.reloadDuration
       $('refill').querySelector('i').style.transform = 'scaleX(' + progress + ')'
     }
     if (app.dataset.phase === 'lobby') {

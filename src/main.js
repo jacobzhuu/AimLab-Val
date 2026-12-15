@@ -11,6 +11,9 @@ import {
 } from './gameplay/actionTrack.js'
 import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from './gameplay/skillSequence.js'
 import './style.css'
+import './ui/shop.css'
+import { mountShop } from './ui/shop.js'
+import { byId } from './gameplay/arsenal.js'
 import { reloadCues, inspectCues } from './viewmodel/gestureCues.js'
 import { projectEquip, inspectDuration } from './viewmodel/equipMotion.js'
 import { createMouseLock } from './input/mouseLock.js'
@@ -35,7 +38,7 @@ import {
   calibratedSensitivity,
 } from './gameplay/handling.js'
 import { createBoard } from './targets/board.js'
-import { meleeReach } from './gameplay/damage.js'
+import { meleeReach, splitDistance } from './gameplay/damage.js'
 import { drawMap } from './ui/map.js'
 import { createMarker } from './viewmodel/marker.js'
 import { turnScale, speed, stepLength, skills, expend, skillState, advanceTailwind } from './gameplay/controller.js'
@@ -49,8 +52,11 @@ import { setBotColor } from './targets/bots.js'
 import {
   advance,
   beginReload,
+  cancelBurst,
   switchSlot,
-  devices,
+  equipped,
+  refillAll,
+  feedsIndividually,
   practice,
   defaults,
   restoreSettings,
@@ -168,7 +174,18 @@ async function boot() {
   }
   let phase = 'lobby',
     panel = '',
-    s = session(freeMode(), settings.level)
+    s = session(freeMode(), settings.level, read('loadout', []))
+  const loadoutIds = () => [s.loadout[0].id, s.loadout[1].id]
+  function syncEquipment() {
+    const w = equipped(s)
+    motion.slot = s.slot
+    motion.weaponId = s.slot === 3 ? undefined : w.id
+    motion.legacySkin = !!settings.legacySkin
+    motion.equipDuration = w.equip
+    motion.reloadDuration = w.refill
+    motion.zoom = w.zoom ?? 1
+    motion.sniper = w.category === 'sniper'
+  }
   let yaw = 0,
     pitch = startView.pitch,
     lastPlay = performance.now(),
@@ -208,9 +225,10 @@ async function boot() {
     hud.screen(phase, panel, s, record, newRecord, report, lockReason)
     hud.sync()
     hud.update(s, skillsNow, motion)
-    if (panel === 'loadout') {
+    if (panel === 'loadout') mountShop($('catalog'), s.slot, marker.missing)
+    if (panel === 'gallery') {
       const previews = document.querySelectorAll('[data-preview]')
-      const catalog = $('catalog')
+      const catalog = $('gallery')
       view.preview(previews).then((angle) => {
         if (catalog.isConnected) showCatalog(catalog, s.slot, previews, angle)
       })
@@ -223,6 +241,7 @@ async function boot() {
   function clearControls() {
     sound.stopAction()
     queuedTap = tide.queue = ''
+    cancelBurst(s)
     pressed.clear()
     motion.queuedSkill = null
     heavyHeld = false
@@ -237,6 +256,7 @@ async function boot() {
     lastWheel = -Infinity
     resumeSkill = null
     control.adsProgress = motion.ads = 0
+    motion.zoom = equipped(s).zoom ?? 1
     mouseInside = false
     $('aim').classList.remove('active')
     $('stick').firstElementChild.style.transform = ''
@@ -255,6 +275,7 @@ async function boot() {
     sound.tailwind(0)
     sound.stopAction()
     queuedTap = ''
+    cancelBurst(s)
     if (tide.clip !== 'draw') cancelTrack(tide)
     if (!motion.volleyCount && (!skillsNow.armed || motion.summon >= 1)) {
       resetCasting(motion)
@@ -295,8 +316,9 @@ async function boot() {
     newRecord = false
     marker.reset()
     const prior = s
-    s = session(mode, settings.level)
+    s = session(mode, settings.level, loadoutIds())
     switchSlot(s, prior.slot)
+    syncEquipment()
     s.cooldown = 0
     if (fromDesk) {
       // A button press is a real impact, including the last round in a magazine.
@@ -343,12 +365,8 @@ async function boot() {
     reset(freeMode(), { reposition: true })
   }
   function settingsChanged(key) {
-    if (settings.unlimited) {
-      s.charges = devices.map((d) => d.capacity)
-      s.reserve = devices.map((d) => d.capacity * 2)
-      s.ammo = s.capacity
-      s.reload = 0
-    }
+    if (settings.unlimited) refillAll(s)
+    motion.legacySkin = !!settings.legacySkin
     if (phase === 'paused' && settings.unlimited) s.usedUnlimited = true
     dirty = true
     if (!key || key === 'quality') view.resize(settings.quality)
@@ -451,9 +469,9 @@ async function boot() {
     }
     report = s
     const ended = s
-    s = session('free', settings.level)
+    s = session('free', settings.level, loadoutIds())
     s.armor = s.initialArmor = settings.armor
-    for (const k of ['slot', 'capacity', 'charges', 'reserve', 'ammo', 'reload', 'cooldown']) s[k] = ended[k]
+    for (const k of ['slot', 'capacity', 'charges', 'reserve', 'ammo', 'reload', 'reloadDuration', 'cooldown']) s[k] = ended[k]
     field.expire()
     fireHeld = heavyHeld = false
     queuedTap = ''
@@ -463,6 +481,8 @@ async function boot() {
   }
   function back() {
     if (panel === 'mouse') open('pause')
+    else if (panel === 'gallery') open('equipment')
+    else if (panel === 'equipment') open('loadout')
     else if (phase === 'paused') start()
     else {
       panel = ''
@@ -529,6 +549,7 @@ async function boot() {
     if (!command || command === 'display') return
     fireHeld = heavyHeld = false
     queuedTap = tide.queue = ''
+    cancelBurst(s)
     if (command === 'start') begin(practice(s.mode) ? settings.challenge : freeMode(), { fromDesk: true })
     else if (command === 'practice') begin(freeMode(), { fromDesk: true })
     else {
@@ -547,7 +568,8 @@ async function boot() {
   function beginEquip(id) {
     sound.stopAction()
     queuedTap = ''
-    swapTime = s.cooldown = phase === 'lobby' ? 0 : devices[id - 1].equip
+    syncEquipment()
+    swapTime = s.cooldown = phase === 'lobby' ? 0 : motion.equipDuration
     motion.equipAge = swapTime ? 0 : Infinity
     if (!swapTime) return
     if (id === 3) {
@@ -555,21 +577,21 @@ async function boot() {
       sound.play('tideDraw', { pan: 0.12 * mirror() })
     } else equipCue('swap', 0.15)
   }
-  function equip(id, keyPress = false) {
+  function equip(id, keyPress = false, weaponId) {
     motion.queuedSkill = null
     if (skillsNow.guiding) {
       clouds.release()
       skillsNow.guiding = motion.cloudSteering = false
     }
     if (marker.missing(id)) {
-      if (panel === 'loadout') marker.collect(id)
+      if (panel === 'loadout' || panel === 'gallery') marker.collect(id)
       else {
         hud.toast('装备已放下 · 靠近按 F 拾取，或按 B 取回')
         return
       }
     }
     const wasStorm = skillsNow.armed
-    if (!switchSlot(s, id) && !wasStorm) {
+    if (!switchSlot(s, id, weaponId) && !wasStorm) {
       // A fresh press of 3 can exit an ongoing spin. Never reset a strike
       // or shorten its recovery by reselecting the current slot.
       if (keyPress && id === 3 && tide.clip === 'inspect' && !s.cooldown && !skillsNow.lock) {
@@ -589,7 +611,10 @@ async function boot() {
     }
     motion.volleyProgress = 1
     motion.volleyCount = motion.swing = motion.volley = motion.storm = 0
-    motion.slot = id
+    if (weaponId) {
+      save('loadout', loadoutIds())
+      hud.sync()
+    }
     aim = fireHeld = false
     resetAim()
     motion.inspect = motion.reload = motion.recoil = 0
@@ -623,7 +648,7 @@ async function boot() {
     })
     // A quick cast interrupts the previous equip/reload pose. The
     // activation and return clocks now control when input is available.
-    swapTime = motion.swap = s.reload = motion.reload = 0
+    swapTime = motion.swap = s.reload = motion.reload = s.burstLeft = 0
     s.cooldown = 0
     motion.inspect = 0
     fireHeld = aim = false
@@ -701,7 +726,7 @@ async function boot() {
       hud.toast('已应用灵敏度　' + value.toFixed(3))
     },
     start: () => start(),
-    resume: () => start(),
+    resume: () => panel === 'loadout' ? back() : start(),
     windowMode: () => {
       windowed = true
       start()
@@ -724,6 +749,12 @@ async function boot() {
     loadout: () => open('loadout'),
     settings: () => open('settings'),
     equipment: () => open('equipment'),
+    gallery: () => open('gallery'),
+    skin: () => {
+      settings.legacySkin = !settings.legacySkin
+      settingsChanged('legacySkin')
+      paint()
+    },
     mode: () => open('mode'),
     sound: () => {
       settings.volume = settings.volume ? 0 : lastVolume
@@ -754,8 +785,18 @@ async function boot() {
     if (el.dataset.clear) {
       modelChange(el.dataset.clear, null, '')
       $('assetMessage').textContent = '已还原内置模型'
+    } else if (el.dataset.weapon) {
+      const weapon = byId[el.dataset.weapon]
+      equip(weapon.slot, false, weapon.id)
+      back()
     } else if (el.dataset.slot) {
-      equip(Number(el.dataset.slot))
+      const slot = Number(el.dataset.slot)
+      if (panel === 'gallery' && slot !== 3) {
+        settings.legacySkin = true
+        settingsChanged('legacySkin')
+        equip(slot, false, slot === 1 ? 'vandal' : 'classic')
+      } else equip(slot)
+      if (panel === 'gallery') panel = 'loadout'
       back()
     } else if (el.dataset.ability) {
       if (phase === 'playing' && el.dataset.ability === '0' && e.detail > 0) return
@@ -886,7 +927,8 @@ async function boot() {
       tide.queue = 'inspect'
       return
     }
-    if (k === 'KeyY' && !s.reload && !swapTime && !skillsNow.lock && !skillsNow.armed) {
+    if (k === 'KeyY' && !s.reload && !swapTime && !skillsNow.lock && !skillsNow.armed && !s.burstLeft) {
+      if (queuedTap === 'burst') queuedTap = ''
       aim = false
       if (s.slot === 3) {
         if (!s.cooldown && !fireHeld && !heavyHeld) inspectTide()
@@ -898,12 +940,13 @@ async function boot() {
       }
     }
     if (k === 'KeyR') reload()
+    if (k === 'KeyZ' && aim) toggleZoom()
     if (k === 'KeyF') interact()
     if (
       k === 'KeyG' &&
       !skillsNow.armed &&
       body.grounded &&
-      marker.put(s.slot, camera.position, body.height, yaw)
+      marker.put(s.slot, camera.position, body.height, yaw, motion.weaponId, motion.legacySkin)
     ) {
       equip([1, 2, 3].find((id) => !marker.missing(id)))
       sound.play('interact')
@@ -947,6 +990,7 @@ async function boot() {
       const elapsed = time - lastWheel
       lastWheel = time
       if (elapsed < 100) return
+      if (aim && toggleZoom()) return
       for (let step = 1; step <= 2; step++) {
         const id = 1 + ((s.slot + 2 + Math.sign(e.deltaY) * step) % 3)
         if (!marker.missing(id)) {
@@ -970,8 +1014,8 @@ async function boot() {
     control.adsProgress = motion.ads = 0
     syncCamera()
   }
-  function currentError() {
-    return dispersion(control, motion, body.grounded, speed(s.slot), settings.error)
+  function currentError(w = equipped(s)) {
+    return dispersion(control, motion, body.grounded, equipped(s).speed ?? speed(3), settings.error, w)
   }
   function turn(dx, dy) {
     yaw -= dx
@@ -981,7 +1025,7 @@ async function boot() {
     // The render and shot paths apply the newest input directly.
   }
   function look(dx, dy, isTouch = false) {
-    const scale = turnScale(settings, motion.ads, isTouch)
+    const scale = turnScale(settings, motion.ads, isTouch, motion.zoom)
     if (measuring) measuredAngle += (dx * scale * 180) / Math.PI
     turn(dx * scale, dy * scale)
   }
@@ -989,7 +1033,7 @@ async function boot() {
     requestJump(body)
   }
   function reload() {
-    if (skillsNow.armed || swapTime || skillsNow.lock) return
+    if (skillsNow.armed || swapTime || skillsNow.lock || s.burstLeft) return
     // In free practice infinite ammunition would otherwise hide the entire
     // animation. This preview only drives the pose; any action cancels it.
     if (
@@ -1004,16 +1048,20 @@ async function boot() {
       aim = false
       motion.inspect = 0
       sound.stopAction()
+      if (queuedTap === 'burst') queuedTap = ''
+      motion.reloadDuration = equipped(s).refill
       motion.reload = Number.EPSILON
       sound.play('reload', { slot: s.slot })
       return
     }
     if (beginReload(s, settings.unlimited)) {
+      if (queuedTap === 'burst') queuedTap = ''
+      motion.reloadDuration = s.reloadDuration
       if (settings.toggleADS) aim = false
       motion.inspect = 0
       sound.stopAction()
       sound.play('reload', { slot: s.slot })
-      if (s.resupplying) hud.toast('备用能量不足 · 自动补给')
+      if (s.resupplying) hud.toast('备弹不足 · 自动补给')
     }
   }
   function inspectTide() {
@@ -1067,6 +1115,26 @@ async function boot() {
     }
     hud.feedback(result, s.combo)
   }
+  function toggleZoom() {
+    if (motion.weaponId !== 'operator' || skillsNow.armed) return false
+    motion.zoom = motion.zoom === 5 ? 2.5 : 5
+    return true
+  }
+  function secondary(toggle) {
+    if (skillsNow.armed || s.slot === 3) return pressAction(true)
+    const w = equipped(s)
+    if (w.id === 'classic' || w.id === 'bucky') return pressAction(true)
+    if (w.zoom === 1) return
+    if (motion.inspect || motion.reload) sound.stopAction()
+    motion.inspect = motion.reload = 0
+    if (toggle && aim && w.id === 'operator' && motion.zoom < 5) toggleZoom()
+    else {
+      if (!aim) motion.zoom = w.zoom
+      aim = toggle ? !aim : true
+    }
+    if (!aim && queuedTap === 'burst') queuedTap = ''
+    $('aim').classList.toggle('active', aim)
+  }
   function pressAction(alt = false) {
     // A short tap just before the end of a draw survives mouse-up. Never
     // queue ordinary inter-shot inputs, or carry a tap into another slot.
@@ -1078,6 +1146,12 @@ async function boot() {
         queuedTap = alt ? 'alt' : 'primary'
         return
       }
+    }
+    if (!skillsNow.armed && s.slot !== 3) {
+      const w = equipped(s)
+      // Holding a single-shot button during cooldown must not schedule
+      // a surprise shot when the cooldown expires.
+      if (!w.auto || (w.burst && aim)) fireHeld = false
     }
     if (s.slot !== 3 && swapTime > 0 && swapTime <= 0.065 && !skillsNow.lock) {
       if (!s.ammo && !settings.unlimited) return
@@ -1092,55 +1166,81 @@ async function boot() {
     fire(alt)
   }
   function fire(alt = false) {
-    if (phase !== 'playing' || measuring || s.cooldown > 0 || s.reload > 0 || skillsNow.lock > 1e-9) return
-    const kick = syncCamera()
-    const storm = skillsNow.armed,
-      melee = !storm && s.slot === 3,
-      burst = !storm && alt && s.slot === 2
-    if (melee) {
+    if (phase !== 'playing' || measuring || s.cooldown > 0 || skillsNow.lock > 1e-9) return
+    const w = equipped(s)
+    const storm = skillsNow.armed
+    if (!storm && s.slot === 3) {
       motion.inspect = 0
       sound.stopAction()
       s.cooldown = startTrack(tide, alt ? 'heavy' : 'light')
       return
     }
+    if (!storm && s.reload && !feedsIndividually(w)) return
     if (!storm && !s.ammo && !settings.unlimited) return
-    const type = storm ? 'storm' : burst ? 'burst' : s.slot === 2 ? 'side' : 'pulse'
-    const count = storm && alt ? skillsNow.blades : burst ? Math.min(3, settings.unlimited ? 3 : s.ammo) : 1
-    const error = currentError()
-    if (storm || burst) {
-      s.cooldown = storm ? startVolley(skillsNow, motion, alt) : 0.44
-      if (burst && !settings.unlimited) s.ammo -= count
-    } else if (!spendRound(s, settings.unlimited, motion.ads)) return
-    if (!storm) {
+    const group = !storm && w.burst && (aim || s.burstLeft)
+    if (group && !s.burstLeft && motion.ads < 1 - 1e-9 && !s.reload) {
+      // Only one group is queued through the transition, even on a short tap.
+      queuedTap = 'burst'
+      fireHeld = false
+      return
+    }
+    const burst = !storm && alt && w.id === 'classic'
+    const air = !storm && alt && w.id === 'bucky'
+    let type = storm ? 'storm' : air ? 'buckyPod' : w.id
+    const profile = burst ? w.alternate : w
+    let count = storm ? (alt ? skillsNow.blades : 1)
+      : burst ? Math.min(profile.pellets, settings.unlimited ? Infinity : s.ammo)
+        : air ? 1 : w.pellets
+    const kick = syncCamera()
+    const error = currentError(profile)
+    if (storm) s.cooldown = startVolley(skillsNow, motion, alt)
+    else {
+      if (!spendRound(s, settings.unlimited, group ? 1 : w.burst ? 0 : motion.ads, alt)) return
       motion.recoil = 1
       view.prop.fire()
+      if (!w.auto || group) fireHeld = false
     }
-    if ((!storm && s.slot === 2) || alt) fireHeld = false
+    if (alt) fireHeld = false
     if (motion.inspect || motion.reload) sound.stopAction()
     motion.inspect = motion.reload = 0
     sound.play(storm ? 'blade' : 'pulse', {
+      weaponId: w.id,
+      legacySkin: motion.legacySkin,
       burst: storm ? alt : burst,
       count,
       slot: s.slot,
       outdoor: surface.outdoor,
       pan: storm ? motion.volleySide * 0.28 * mirror() : 0,
     })
-    let down = false, command
+    let down = false, command, split
     const offset = Math.random() * Math.PI * 2
+    const scatter = !storm && w.pellets > 1
+    let attempted = false, feedbackHit = false
     camera.updateMatrixWorld()
     for (let n = 0; n < count; n++) {
       const phi = offset + n * 2.4
-      const extra = n ? (storm ? 0.061 : 0.033) * (0.6 + Math.random() * 0.4) : 0
-      const spread = storm
-        ? extra
-        : (s.slot === 1 ? Math.random() ** 0.76 : Math.sqrt(Math.random())) * error.radius + extra
+      const extra = n && storm ? 0.061 * (0.6 + Math.random() * 0.4) : 0
+      const pod = type === 'buckyPod'
+      const radius = pod ? error.movement : error.radius
+      const distribution = (scatter || burst) && !pod
+        ? Math.sqrt((n + Math.random()) / count)
+        : Math.random() ** (s.slot === 1 ? 0.76 : 0.5)
+      const spread = storm ? extra : distribution * radius
       const { dx, dy } = projectError(
         camera,
         kick.dx + spread * Math.cos(phi),
         kick.dy + spread * Math.sin(phi),
       )
-      const ring = surface.outdoor && !hud.imported.map && board.hit(camera, dx, dy, type)
-      const hit = !ring && field.cast(dx, dy, 50, type)
+      const limit = pod ? splitDistance : scatter ? 50 : Infinity
+      const ring = surface.outdoor && !hud.imported.map && board.hit(camera, dx, dy, type, split, limit)
+      const hit = !ring && field.cast(dx, dy, Math.min(100, limit), type, split)
+      if (pod && !ring && !hit && !field.blocked()) {
+        type = 'buckyAir'
+        split = { dx, dy }
+        count = 5
+        n = -1
+        continue
+      }
       // Use the nearest surface along the spread-adjusted ray. Complete
       // the entire volley before applying at most one panel command.
       const button = !storm && !ring && !hit && field.deskCommand()
@@ -1151,22 +1251,35 @@ async function boot() {
       }
       const bot = hit?.object?.userData.bot,
         zone = hit?.object?.userData.zone
-      const result = registerHit(s, bot, zone, type, hit)
+      const result = registerHit(s, bot, zone, type, hit, scatter)
       if (!result) break
+      attempted = true
       if (ring) {
-        s.hits++
-        sound.play('hit')
+        if (!scatter) s.hits++
+        if (!feedbackHit) sound.play('hit')
+        feedbackHit = true
         if (!ring.kind) hud.ring(ring)
         else if (ring.feedback) hud.feedback(ring.feedback, s.combo)
+        if (ring.kind === 'control') break
       } else {
-        feedback(result, hit, storm ? 'storm' : undefined, motion.volleySide * mirror())
+        if (!scatter || !feedbackHit || result.down) {
+          feedback(result, hit, storm ? 'storm' : undefined, motion.volleySide * mirror())
+          if (result.hit) feedbackHit = true
+        }
         if (result.down) down = true
       }
+    }
+    // A scatter pattern consumes one attempt. Missed pellets in a hit must
+    // neither reset the streak nor flood the audio mixer with confirmations.
+    if (scatter && attempted) {
+      s.shots++
+      if (feedbackHit) s.hits++
+      else s.combo = 0
     }
     if (!storm) {
       // Record the error that was actually sampled, before adding this impulse.
       hud.sample(error)
-      if (settings.error) impulse(control, s.slot, motion.ads, motion.crouch)
+      if (settings.error) impulse(control, s.slot, motion.ads, motion.crouch, Math.random, profile)
       if (s.slot === 1) {
         motion.shotGap = motion.shotAge
         motion.shotAge = 0
@@ -1213,13 +1326,7 @@ async function boot() {
       return
     }
     if (!activeInput() || measuring || e.altKey || e.metaKey) return
-    if (e.button === 2 && (skillsNow.armed || s.slot !== 1)) return pressAction(true)
-    if (e.button === 2) {
-      if (motion.inspect || motion.reload) sound.stopAction()
-      motion.inspect = motion.reload = 0
-      aim = settings.toggleADS ? !aim : true
-      return
-    }
+    if (e.button === 2) return secondary(settings.toggleADS)
     if (e.button !== 0) return
     fireHeld = true
     pressAction()
@@ -1235,7 +1342,11 @@ async function boot() {
   }
   window.addEventListener('mouseup', (e) => {
     if (e.button === 2) heavyHeld = false
-    if (e.button === 2 && !settings.toggleADS) aim = false
+    if (e.button === 2 && !settings.toggleADS) {
+      if (queuedTap === 'burst') queuedTap = ''
+      aim = false
+      $('aim').classList.remove('active')
+    }
     if (e.button === 0) fireHeld = false
   })
   canvas.addEventListener('pointerdown', (e) => {
@@ -1279,11 +1390,7 @@ async function boot() {
       if (phase !== 'playing') return
       e.preventDefault()
       el.setPointerCapture(e.pointerId)
-      if (action === 'aim' && (skillsNow.armed || s.slot !== 1)) return pressAction(true)
-      if (action === 'aim') {
-        aim = !aim
-        el.classList.toggle('active', aim)
-      }
+      if (action === 'aim') return secondary(true)
       if (action === 'fire') {
         fireHeld = true
         pressAction()
@@ -1331,8 +1438,10 @@ async function boot() {
       (key('ArrowRight') - key('ArrowLeft')) * keySpeed * dt,
       (key('ArrowDown') - key('ArrowUp')) * keySpeed * dt,
     )
-    const scoped = aim && !s.reload && !swapTime && s.slot === 1 && !skillsNow.armed && !skillsNow.lock
-    control.adsProgress = transition(control.adsProgress, scoped, dt, 0.16)
+    const w = equipped(s)
+    const cycling = w.id === 'operator' && s.cooldown > 0.28 && motion.shotAge < 1 / w.rate
+    const scoped = aim && !cycling && !s.reload && !swapTime && w.zoom > 1 && !skillsNow.armed && !skillsNow.lock
+    control.adsProgress = transition(control.adsProgress, scoped, dt, motion.sniper ? 0.25 : 0.16)
     motion.ads = smooth(control.adsProgress)
     motion.wind = math.damp(motion.wind, boost ? 1 : 0, boost ? 30 : 22, dt)
     motion.sprint = math.damp(motion.sprint, boost && !aim ? 1 : 0, 11, dt)
@@ -1350,8 +1459,8 @@ async function boot() {
         ducking,
         glide: pressed.has('Space'),
         walk,
-        maxSpeed: speed(slot, walk, ducking, scoped),
-        airSpeed: speed(slot, walk, false, scoped),
+        maxSpeed: speed(slot, walk, ducking, scoped, false, w),
+        airSpeed: speed(slot, walk, false, scoped, false, w),
         obstacles: hud.imported.map ? [] : field.obstacles(),
         customMap: !!hud.imported.map,
       },
@@ -1369,7 +1478,7 @@ async function boot() {
       motion.wind = 0
     }
     // Never use the low-pass filtered hand animation for accuracy.
-    const runningSpeed = speed(slot)
+    const runningSpeed = slot === 3 ? speed(3) : w.speed
     motion.velocity = control.velocity = result.speed
     control.landing = Math.max(
       0,
@@ -1422,8 +1531,8 @@ async function boot() {
       sound.play('last')
     }
     if (prevReload && !s.finished) {
-      const duration = devices[s.slot - 1].refill
-      reloadCues(s.slot, duration - prevReload, duration - s.reload, equipCue)
+      const duration = motion.reloadDuration
+      reloadCues(s.slot, duration - prevReload, duration - s.reload, equipCue, duration)
       if (!s.reload) sound.play('ready', { slot: s.slot })
     }
     if (limits[s.mode] && Math.floor(s.elapsed) !== prevTime && s.elapsed >= limits[s.mode] - 5)
@@ -1461,15 +1570,15 @@ async function boot() {
     }
     if (s.slot !== 3 && (motion.inspect >= 1 || aim || s.reload)) motion.inspect = 0
     if (settings.unlimited && motion.reload > 0 && s.slot !== 3 && !s.reload && !skillsNow.lock && !aim) {
-      const duration = devices[s.slot - 1].refill
+      const duration = motion.reloadDuration
       const prev = motion.reload * duration
-      reloadCues(s.slot, prev, prev + dt, equipCue)
+      reloadCues(s.slot, prev, prev + dt, equipCue, duration)
       motion.reload = (prev + dt) / duration
       if (motion.reload >= 1) {
         motion.reload = 0
         sound.play('ready', { slot: s.slot })
       }
-    } else motion.reload = s.reload ? 1 - s.reload / devices[s.slot - 1].refill : 0
+    } else motion.reload = s.reload ? 1 - s.reload / s.reloadDuration : 0
     motion.recoil = math.damp(motion.recoil, 0, 19, dt)
     field.update(dt, clock, s.elapsed)
     advanceTrack(tide, dt, tideCue)
@@ -1478,9 +1587,11 @@ async function boot() {
     const event = tideTimings[tide.clip]?.cues[tide.index]
     const next = event ? event[0] - tide.time : Infinity
     const buffered = motion.queuedSkill?.delay ?? Infinity
+    const burstDelay = aim && equipped(s).burst && !s.burstLeft && !skillsNow.armed
+      ? (1 - control.adsProgress) * 0.16 : 0
     const remaining =
-      fireHeld || heavyHeld || queuedTap || tide.queue
-        ? Math.max(s.cooldown, s.reload, skillsNow.lock)
+      fireHeld || heavyHeld || queuedTap || tide.queue || s.burstLeft
+        ? Math.max(s.cooldown, s.reload, skillsNow.lock, burstDelay)
         : Infinity
     const stow = motion.volleyCount && !skillsNow.armed ? s.cooldown : Infinity
     return Math.min(
@@ -1493,6 +1604,7 @@ async function boot() {
     )
   }
   function repeatAction() {
+    if (s.burstLeft) return fire()
     if (queuedTap) {
       const alt = queuedTap === 'alt'
       queuedTap = ''
@@ -1584,7 +1696,15 @@ async function boot() {
       )
     }
     const scoped = math.smoothstep(motion.ads, 0.56, 0.95)
-    $('brackets').style.opacity = scoped
+    const lens = $('scope')
+    lens.hidden = !motion.sniper || !scoped
+    if (!lens.hidden) {
+      lens.style.opacity = scoped
+      lens.classList.toggle('unsteady', currentError().radius > 0.00001)
+      const label = motion.zoom + '×'
+      if ($('scopeZoom').textContent !== label) $('scopeZoom').textContent = label
+    }
+    $('brackets').style.opacity = motion.sniper ? 0 : scoped
     $('crosshair').style.opacity = 1 - scoped
     view.refresh(report || s, settings, phase)
     if (!hud.imported.map) board.update(sim, clock)

@@ -1,20 +1,20 @@
 const radians = Math.PI / 180
 const halfAngle = (Math.tan(51.5 * radians) * 9) / 16
-export function verticalFov(aspect, ads = 0, focus = 0) {
-  const zoom = (1 + ads * 0.25) * (1 + 0.09 * focus)
+export function verticalFov(aspect, ads = 0, focus = 0, magnification = 1.25) {
+  const zoom = (1 + ads * (magnification - 1)) * (1 + 0.09 * focus)
   return (2 * Math.atan((halfAngle * Math.max(1, Math.min(1.63, 16 / 9 / aspect))) / zoom)) / radians
 }
-export const turnScale = (settings, ads, touch) =>
+export const turnScale = (settings, ads, touch, magnification = 1.25) =>
   (touch ? 0.0105 : 0.07 * radians) *
   settings.sensitivity *
-  ((1 + (settings.adsScale - 1) * ads) / (1 + 0.25 * ads))
+  ((1 + (settings.adsScale - 1) * ads) / (1 + (magnification - 1) * ads))
 
 // One contact every ~0.33 s at the normal 5.4 m/s pace.
 export const stepLength = 1.8
 
-export function speed(slot, walk, crouch, ads, boost) {
-  const run = [0, 5.4, 5.73, 6.75][slot]
-  return (crouch ? run * 0.34 : walk ? run * 0.52 : ads ? run * 0.76 : run) * (boost ? 1.23 : 1)
+export function speed(slot, walk, crouch, ads, boost, weapon) {
+  const run = slot === 3 ? 6.75 : weapon?.speed ?? (slot === 1 ? 5.4 : 5.73)
+  return (crouch ? run * 0.34 : walk ? run * 0.52 : ads ? run * (weapon?.adsSpeedScale ?? 0.76) : run) * (boost ? 1.23 : 1)
 }
 
 // Range abilities share no resource pool. Only the current action takes time.

@@ -1,7 +1,7 @@
 import { gloveMaterials, tailoredCuff } from './handSurface.js'
 import { fingertip } from './fingers.js'
 import { createJewelPose } from './jewelMotion.js'
-import { applyEquip } from './equipMotion.js'
+import { applyEquip, poseAge } from './equipMotion.js'
 import { createGrips, createTriggerPalm } from './grips.js'
 import { buildTide } from './tides.js'
 import { createSkyKit, skyHands, windWake } from './skyKit.js'
@@ -312,14 +312,14 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
   const cradle = new T.Quaternion(),
     handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
-  function update(time, m, examine, roll, reach, seat, phase) {
+  function update(time, m, examine, roll, reach, seat, phase, graphite) {
     const { slot = 1, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 } = m
     const blades = skyHands(m)
     const ability = m.castKind ? 0 : m.ability || 0
     const dual = slot === 3 && !blades
     const [pistol, melee] = externals
-    compact.visible = slot === 2 && !blades && !pistol.children.length
-    pistol.visible = slot === 2 && !blades
+    compact.visible = slot === 2 && !blades && !graphite && !pistol.children.length
+    pistol.visible = slot === 2 && !blades && !graphite
     melee.visible = dual
     sky.visible = dual || blades
     sky.quaternion.copy(parent.quaternion).invert()
@@ -344,7 +344,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     support.wrist.scale.setScalar(1)
     lead.wrist.position.set(58, -205, 144)
     lead.wrist.rotation.set(0, 0.03 * recoil + 0.02 * examine, 0.02 * roll)
-    closedPalm.flex(recoil, examine, seat, time, compact.visible && !m.reload ? m.inspect : 0)
+    closedPalm.flex(recoil, examine, seat, time, (compact.visible || (slot === 2 && graphite)) && !m.reload ? m.inspect : 0)
     lead.pose(0.1 * swap, time, recoil, examine, 0.09 * recoil + 0.08 * roll)
 
     const hand = support.wrist
@@ -357,6 +357,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.08 * turn)
     const extension = applyEquip(hand, m, true, supportPose)
     const opening = poseJewel(hand, m)
+    graphite?.animate(m, hand)
     // The timber rolls in the open support palm. Counter-rotate both the
     // wrist and the offset around the same contact axis. Keeping the
     // wrist fixed to the prop puts the sleeve through it mid-turn.
@@ -386,10 +387,11 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     const spread = Math.min(1, extension + opening + 0.08 * turn + 0.41 * free + ability)
     // Move the elbow out to the side as the glove reaches up, then
     // tuck it under the resting pose again before the last settling beat.
+    const age = poseAge(m)
     const lift =
-      slot === 1 && Number.isFinite(m.equipAge)
-        ? T.MathUtils.smoothstep(m.equipAge, 0.08, 0.31) *
-          (1 - T.MathUtils.smoothstep(m.equipAge, 0.63, 0.89))
+      slot === 1 && Number.isFinite(age)
+        ? T.MathUtils.smoothstep(age, 0.08, 0.31) *
+          (1 - T.MathUtils.smoothstep(age, 0.63, 0.89))
         : 0
     support.pose(
       spread,
@@ -405,6 +407,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     socket.clear()
     if (model) socket.add(model)
   }
+  update.hasSide = () => externals[0].children.length > 0
   update.getKit = () => [externals[0].children[0] || compact, externals[1].children[0] || pair[1].node]
   return update
 }

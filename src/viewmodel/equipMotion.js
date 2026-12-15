@@ -16,14 +16,26 @@ const beats = {
     [0.582, 'equipSettle', 0.2],
   ],
 }
+// Preserve the short, fixed exit in scene.render. Only stretch the
+// incoming clip, including its audio cues, to the new readiness time.
+function equipScale(m) {
+  const reference = devices[m.slot - 1].equip
+  return ((m.equipDuration || reference) - stowDuration) / (reference - stowDuration)
+}
+export function poseAge(m) {
+  if (!Number.isFinite(m.equipAge) || !m.equipDuration) return m.equipAge
+  return stowDuration + (m.equipAge - stowDuration) / equipScale(m)
+}
 export function projectEquip(m, remaining, cue) {
   const last = m.equipAge
   if (!Number.isFinite(last)) return
-  const age = devices[m.slot - 1].equip - remaining
+  const age = (m.equipDuration || devices[m.slot - 1].equip) - remaining
   // Cross each beat only once, including when a frame ends on the beat.
   // Skip stale sounds after a suspended tab or an unusually long frame.
   if (beats[m.slot]) {
-    for (const [time, name, pan] of beats[m.slot]) {
+    const scale = equipScale(m)
+    for (const [beat, name, pan] of beats[m.slot]) {
+      const time = scale === 1 ? beat : stowDuration + (beat - stowDuration) * scale
       if (last < time && age >= time && age - time < 0.12) cue(name, pan)
     }
   }
@@ -94,7 +106,7 @@ const rad = Math.PI / 180
 export function applyEquip(node, m, supporting, pose) {
   const keyframes = (supporting ? reach : rise)[m.slot]
   if (!keyframes || !Number.isFinite(m.equipAge)) return 0
-  interpolate(keyframes, m.equipAge, supporting ? 7 : 6, pose)
+  interpolate(keyframes, poseAge(m), supporting ? 7 : 6, pose)
   const scale = supporting ? 1 : 0.001
   node.position.x += pose[0] * scale
   node.position.y += pose[1] * scale
