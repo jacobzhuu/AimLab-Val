@@ -1,13 +1,19 @@
 const radians = Math.PI / 180
-const halfAngle = (Math.tan(51.5 * radians) * 9) / 16
-export function verticalFov(aspect, ads = 0, focus = 0, magnification = 1.25) {
-  const zoom = (1 + ads * (magnification - 1)) * (1 + 0.09 * focus)
-  return (2 * Math.atan((halfAngle * Math.max(1, Math.min(1.63, 16 / 9 / aspect))) / zoom)) / radians
+// Magnification divides the horizontal angle, not tan(angle / 2).
+// At 1.25x the 103° reference becomes 82.4° (1.436x screen scale).
+export function horizontalFov(ads, magnification) {
+  return 103 / (1 + ads * (magnification - 1))
 }
-export const turnScale = (settings, ads, touch, magnification = 1.25) =>
-  (touch ? 0.0105 : 0.07 * radians) *
-  settings.sensitivity *
-  ((1 + (settings.adsScale - 1) * ads) / (1 + (magnification - 1) * ads))
+export function verticalFov(aspect, ads = 0, focus = 0, magnification = 1.25) {
+  const halfAngle = Math.tan(horizontalFov(ads, magnification) * radians / 2) * 9 / 16
+  const correction = Math.max(1, Math.min(1.63, 16 / 9 / aspect))
+  return 2 * Math.atan(halfAngle * correction / (1 + 0.09 * focus)) / radians
+}
+export function turnScale(settings, ads, touch, magnification = 1.25, sniper = false) {
+  const coefficient = sniper ? settings.scopeScale ?? settings.adsScale : settings.adsScale
+  return (touch ? 0.0105 : 0.07 * radians) * settings.sensitivity *
+    (1 + (coefficient - 1) * ads) / (1 + (magnification - 1) * ads)
+}
 
 // One contact every ~0.33 s at the normal 5.4 m/s pace.
 export const stepLength = 1.8

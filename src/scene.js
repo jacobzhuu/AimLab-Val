@@ -137,7 +137,7 @@ export function createScene(canvas, lowLatency = false) {
   resize()
   window.addEventListener('resize', () => resize())
   function project(motion) {
-    const fov = verticalFov(camera.aspect, motion.ads, motion.focus, motion.zoom) + 2.4 * (motion.wind || 0)
+    const fov = verticalFov(camera.aspect, motion.optical, motion.focus, motion.zoom) + 2.4 * (motion.wind || 0)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()

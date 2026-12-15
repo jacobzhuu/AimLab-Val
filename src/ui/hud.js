@@ -1,3 +1,4 @@
+import { scopeMarkup, centreMarkup, createSights } from './reticle.js'
 import { shopMarkup } from './shop.js'
 import { silhouette } from './silhouettes.js'
 import { portrait } from './portraits.js'
@@ -80,9 +81,7 @@ const hudTemplate = `
 <div id="shade"></div>
 <section id="hud" aria-label="训练面板">
   
-  <div id="scope" hidden aria-hidden="true">
-    <div class="scope-lens"><i></i><b></b><span id="scopeZoom"></span></div>
-  </div>
+  ${scopeMarkup}
   <div class="performance">客户端 FPS　<span id="fps">—</span>　<span id="inputState"></span></div>
   <div id="errorGraph" role="group" aria-label="最近 18 发射击误差" hidden>
     <div><b id="moveState">稳定</b><span id="moveSpeed">0.00 m/s</span></div>
@@ -116,8 +115,7 @@ const hudTemplate = `
    ${btn('sound', 'sound', '静音')}${btn('settings', 'settings', '偏好设置')}${btn('full', 'expand', '全屏')}${btn('pause', 'pause', '暂停')}
   </div>
   <div class="center">
-    <svg id="brackets" viewBox="0 0 120 90" fill="none" aria-hidden="true"><path d="M53 3H34L4 17V73L34 87H53M67 3H86L116 17V73L86 87H67" stroke="white" stroke-width="1.6"/><circle cx="60" cy="45" r="1.35" fill="var(--cross)"/></svg>
-    <div id="crosshair" class="reticle">${cross}</div>
+    ${centreMarkup}
     <div id="marker">${cross}</div>
     <div id="hitname"></div>
     <div id="refill" hidden>装填中<div><i></i></div></div>
@@ -160,10 +158,11 @@ export function createHUD(settings) {
   function clearSamples() {
     for (const bar of bars.children) bar.removeAttribute('style')
   }
-  function sample({ movement, repeat, radius }) {
+  function sample({ movement, repeat }) {
     if (!settings.graph) return
     // Reuse the oldest column. Full height represents 9 degrees of error.
     // A clean, fully recovered tap still gets a mark along the baseline.
+    const radius = movement + repeat
     const bar = bars.firstElementChild
     bar.style.height = radius ? Math.max(5, Math.min(100, (radius * 2000) / Math.PI)) + '%' : '2px'
     if (!radius) bar.style.background = 'var(--gold)'
@@ -219,6 +218,8 @@ export function createHUD(settings) {
     app.style.setProperty('--thick', settings.width + 'px')
     app.style.setProperty('--gap', settings.gap + 'px')
     app.style.setProperty('--dot', settings.dot)
+    $('adsCross').classList.toggle('dot-only', !!settings.adsReticle)
+    $('scope').classList.toggle('no-dot', !settings.scopeDot)
     document.querySelectorAll('[data-setting]').forEach((b) => {
       const v = settings[b.dataset.setting]
       b.setAttribute('aria-pressed', String(b.dataset.value === String(typeof v === 'boolean' ? +v : v)))
@@ -347,7 +348,8 @@ export function createHUD(settings) {
       <div>
       ${range('瞄准灵敏度', 'sensitivity', 0.01, 3, 0.001)}
       ${row('鼠标输入', options('rawMouse', ['标准', '原始']))}
-      ${range('开镜倍率系数', 'adsScale', 0.1, 2, 0.001)}
+      ${range('开镜灵敏度系数', 'adsScale', 0.1, 2, 0.001)}
+      ${range('狙击镜灵敏度系数', 'scopeScale', 0.1, 2, 0.001)}
       ${row('开镜方式', options('toggleADS', ['按住', '切换']))}
       ${row('鼠标滚轮', options('wheelJump', ['切换装备', '下滚跳', '上滚跳']))}
       ${row('射击误差与后坐力', options('error', ['关闭', '开启']))}
@@ -360,6 +362,9 @@ export function createHUD(settings) {
       ${range('中心间距', 'gap', 0, 10)}
       ${row('中心点', options('dot', ['关闭', '开启']))}
       ${row('动态准星', options('dynamic', ['关闭', '开启']))}
+      ${row('开镜准星', options('adsReticle', ['沿用主准星', '中心点']))}
+      ${row('霰弹准星', options('scatterReticle', ['圆环', '沿用主准星']))}
+      ${row('狙击镜中心点', options('scopeDot', ['关闭', '开启']))}
       ${row('射击误差图', options('graph', ['关闭', '开启']))}
       </div></div>
       <div class="helpkeys">${helpers.map(([k, name]) => keyhelp(k, name)).join('')}</div>
@@ -456,14 +461,12 @@ export function createHUD(settings) {
     }
     setText(windClock, ready ? (Math.ceil(left * 10 - 1e-8) / 10).toFixed(1) : '')
   }
-  function live(state, prompt, error, motion, score) {
+  function live(state, prompt, motion, score) {
     setText($('prompt'), prompt)
     if (settings.graph) {
       setText($('moveState'), motion.stability)
       setText($('moveSpeed'), motion.velocity.toFixed(2) + ' m/s')
     }
-    const gap = settings.dynamic ? Math.round(error * innerHeight * 0.37) : 0
-    $('crosshair').style.setProperty('--bloom', gap + 'px')
     for (let i = 0; i < icons.length; i++) icons[i].classList.toggle('active', active(state, i))
     updateWind(state)
     setText(bladeCount, state.blades || '')
@@ -529,6 +532,7 @@ export function createHUD(settings) {
     sync,
     showSlot,
     live,
+    sights: createSights(settings),
     ring,
     sample,
     clearSamples,

@@ -47,7 +47,7 @@ test('every shop choice drives the active slot, cooldown, reserve and range band
 })
 
 test('movement, lens scale and first-shot error use the selected item', () => {
-  const halfFov = (ads, zoom) => Math.tan(verticalFov(16 / 9, ads, 0, zoom) * Math.PI / 360)
+  const halfFov = (ads, zoom) => Math.atan(16 / 9 * Math.tan(verticalFov(16 / 9, ads, 0, zoom) * Math.PI / 360))
   for (const w of weapons) {
     const h = handling()
     for (const ads of [0, 1]) {

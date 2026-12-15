@@ -28,6 +28,11 @@ const shapes = {
   odin: [1108, 66, 842, 'arch', 'block', 'parallel', 'case', 1.14],
 }
 
+// Keep the handling of a given model independent of its finish or import.
+export function motionWeight(id) {
+  return Object.hasOwn(shapes, id) ? shapes[id].at(-1) : 1
+}
+
 const coal = 0x191d24, dark = 0x252933, rubber = 0x12151c, matte = 0x333b46
 const slate = 0x454d5a, rim = 0x606c7b, steel = 0x85909c, amber = 0xf2aa57
 const sides = [-1, 1]
@@ -308,7 +313,8 @@ export function createGraphite(buildPart, paint) {
       if (slope === lastSlope) return lastHeight
       lastSlope = slope
       let max = -Infinity
-      for (const mesh of [shell, top]) {
+      // The open 2x sight replaces its physical crest in the zoomed pose.
+      for (const mesh of id === 'warden' ? [shell] : [shell, top]) {
         if (!mesh) continue
         const p = mesh.geometry.attributes.position
         for (let i = 0; i < p.count; i++) max = Math.max(max, p.getY(i) - p.getZ(i) * slope)
@@ -316,8 +322,7 @@ export function createGraphite(buildPart, paint) {
       lastHeight = max / 1000
       return lastHeight
     }
-    function animate(m, wrist) {
-      const recoil = m.recoil || 0
+    function animate(m, wrist, recoil = m.recoil ?? 0) {
       const t = m.reload || 0
       cell.quaternion.identity()
       if (compact) {
@@ -344,6 +349,7 @@ export function createGraphite(buildPart, paint) {
         cell.position.lerp(transport, travel)
         cell.quaternion.slerp(wrist.quaternion, travel)
       }
+      if (id === 'warden') top.visible = !(m.ads >= 0.7)
       top.position.z = 13 * recoil * shape[7] +
         48 * smoothstep(t, 0.703, 0.78) * (1 - smoothstep(t, 0.78, 0.825))
     }
@@ -352,7 +358,7 @@ export function createGraphite(buildPart, paint) {
     // A floor copy shares all buffers, but should never inherit the
     // moving pieces of a handoff interrupted by a drop.
     const rest = model.clone()
-    return { model, rest, height, animate, length: shape[0], weight: shape.at(-1) }
+    return { model, rest, height, animate, length: shape[0], weight: motionWeight(id) }
   }
   return function get(id, slot) {
     if (!Object.hasOwn(shapes, id)) return null

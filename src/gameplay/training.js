@@ -59,6 +59,10 @@ export const defaults = {
   sensitivity: 0.4,
   rawMouse: 0,
   adsScale: 1,
+  scopeScale: 1,
+  adsReticle: 0,
+  scatterReticle: 0,
+  scopeDot: 1,
   challenge: 'reflex',
   count: 5,
   strafe: 0,
@@ -88,6 +92,8 @@ export function restoreSettings(saved = {}) {
   for (const key of Object.keys(defaults)) {
     if (Object.hasOwn(saved, key)) settings[key] = saved[key]
   }
+  // Previously one preference controlled both. Keep the saved zoom feel.
+  if (!Object.hasOwn(saved, 'scopeScale')) settings.scopeScale = settings.adsScale
   return settings
 }
 

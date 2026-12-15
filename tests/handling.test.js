@@ -5,6 +5,7 @@ import {
   impulse,
   dispersion,
   offsets,
+  horizontalKick,
   smooth,
   transition,
   projectError,
@@ -23,12 +24,12 @@ const pose = { slot: 1, ads: 0, crouch: 0 }
 const zero = { radius: 0, movement: 0, repeat: 0 }
 const baseline = { ...zero, radius: 0.25 * rad }
 
-test('16:10 laptop and 16:9 desktop give the same horizontal view, no zoom-dependent gain jump', () => {
+test('16:10 laptop and 16:9 desktop give the same horizontal view, angular gain follows the reference FOV ratio', () => {
   for (const aspect of [16 / 10, 16 / 9, 4 / 3]) {
     const half = (ads) => Math.tan((verticalFov(aspect, ads) * rad) / 2) * aspect
     close((Math.atan(half(0)) * 2) / rad, 103)
     for (const ads of [0, 0.16, 0.5, 0.99, 1]) {
-      close(turnScale(defaults, ads, false) / half(ads), turnScale(defaults, 0, false) / half(0))
+      close(turnScale(defaults, ads, false) / Math.atan(half(ads)), turnScale(defaults, 0, false) / Math.atan(half(0)))
     }
   }
   close((1000 * turnScale({ ...defaults, sensitivity: 0.323 }, 0, false)) / rad, 22.61)
@@ -94,7 +95,7 @@ test('primary camera pulse falls before the remaining burst error starts recover
 test('primary sustained response settles into bounded horizontal runs and reverses in either direction', () => {
   for (const sign of [-1, 1]) {
     const h = handling()
-    const random = () => (sign < 0 ? 0.2 : 0.8)
+    const random = () => h.sequence === 1 ? (sign < 0 ? 0.2 : 0.8) : 0.04
     const direction = []
     let previous = 0
     for (let i = 0; i < 25; i++) {
@@ -107,9 +108,9 @@ test('primary sustained response settles into bounded horizontal runs and revers
       previous = error.repeat
       close(offsets(h, 1, true).dy, 0)
       close(offsets(h, 1, true).dx, 0)
-      close(kick.dx - kick.yaw, h.side * rad)
+      close(kick.dx - kick.yaw, horizontalKick(h) * rad)
       assert.ok(Math.abs(h.side) <= 1.54)
-      direction.push(Math.sign(h.side))
+      direction.push(Math.sign(horizontalKick(h)))
     }
     assert.deepEqual(direction.slice(0, 6), [0, 0, sign, sign, sign, sign])
     assert.ok(direction.slice(6, 12).includes(-sign))
@@ -119,7 +120,7 @@ test('primary sustained response settles into bounded horizontal runs and revers
   }
 })
 
-test('primary speed penalty ramps through walk and run, with a landing floor and an airborne cap', () => {
+test('primary speed penalty ramps through walk and run, with an additional landing penalty and an airborne cap', () => {
   const h = handling()
   const sample = (ratio, ground = true) => {
     h.velocity = speed(1) * ratio
@@ -139,8 +140,8 @@ test('primary speed penalty ramps through walk and run, with a landing floor and
     close(error.radius, baseline.radius + error.movement)
   }
   h.landing = 0.1
-  close(sample(0).movement, 2.5 * rad)
-  close(sample(1).movement, 6 * rad)
+  close(sample(0).movement, 7 * rad)
+  close(sample(1).movement, 13 * rad)
   close(sample(0, false).movement, 10 * rad)
 })
 
@@ -153,11 +154,11 @@ test('secondary retains its own response, and disabling errors hides both base a
   for (const state of [pose, side]) {
     if (state.slot === 2) {
       impulse(h, 2, 0, 0)
-      assert.ok(!h.primary)
-      close(h.stack, 0)
-      close(h.heat, 0.21)
-      close(h.duration, 0.3052)
-      close(dispersion(h, side, true, speed(2), true).radius, (0.4 + 1.4 * 0.21 ** 1.45) * rad)
+      assert.equal(h.weaponId, 'classic')
+      close(h.stack, 1)
+      close(h.heat, 0.2 ** 1.45)
+      close(h.duration, 0.31)
+      close(dispersion(h, side, true, speed(2), true).radius, (0.4 + 1.4 * 0.2 ** 1.45) * rad)
     }
     assert.deepEqual(dispersion(h, state, false, speed(state.slot), false), zero)
     assert.deepEqual(offsets(h, 0, false), offsets(handling(), 0, true))

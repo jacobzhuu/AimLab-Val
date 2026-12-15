@@ -76,7 +76,8 @@ test('centred zoom keeps all projected vertices below the reticle across hand ca
               clearance = Math.min(clearance, -point.y / 2)
           }
         })
-        assert.ok(clearance > 0.063 && clearance < 0.08, w.id + ' ' + clearance)
+        const lowerEdge = w.id === 'warden' ? 0.207 : 0.074
+        assert.ok(clearance > lowerEdge - 0.011 && clearance < lowerEdge + 0.006, w.id + ' ' + clearance)
       }
     }
   }

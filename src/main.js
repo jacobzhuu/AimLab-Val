@@ -12,8 +12,10 @@ import {
 import { beginSkill, advanceSkills, startVolley, deferSkill, takeSkills } from './gameplay/skillSequence.js'
 import './style.css'
 import './ui/shop.css'
+import './ui/reticle.css'
 import { mountShop } from './ui/shop.js'
 import { byId } from './gameplay/arsenal.js'
+import { aimTime, advanceSight, sightDelay } from './gameplay/sights.js'
 import { reloadCues, inspectCues } from './viewmodel/gestureCues.js'
 import { projectEquip, inspectDuration } from './viewmodel/equipMotion.js'
 import { createMouseLock } from './input/mouseLock.js'
@@ -25,10 +27,10 @@ import { locomotion, requestJump, movePlayer } from './gameplay/locomotion.js'
 import { primeReaction } from './gameplay/reaction.js'
 import {
   handling,
-  deadzone,
+  movementThreshold,
+  sampleRadius,
+  horizontalKick,
   settleAfterLanding,
-  smooth,
-  transition,
   offsets,
   impulse,
   releaseKick,
@@ -146,11 +148,13 @@ async function boot() {
     moving: 0,
     sprint: 0,
     ads: 0,
+    optical: 0,
     airborne: 0,
     recoil: 0,
     shotAge: Infinity,
     shotGap: Infinity,
     shotLean: 0,
+    shotAlternate: false,
     reload: 0,
     charge: 1,
     slot: 1,
@@ -255,7 +259,7 @@ async function boot() {
     stickX = stickY = 0
     lastWheel = -Infinity
     resumeSkill = null
-    control.adsProgress = motion.ads = 0
+    control.adsProgress = motion.ads = motion.optical = 0
     motion.zoom = equipped(s).zoom ?? 1
     mouseInside = false
     $('aim').classList.remove('active')
@@ -301,10 +305,12 @@ async function boot() {
       strafe: 0,
       land: 0,
       ads: 0,
+      optical: 0,
       recoil: 0,
       shotAge: Infinity,
       shotGap: Infinity,
       shotLean: 0,
+      shotAlternate: false,
       airborne: 0,
       swayX: 0,
       swayY: 0,
@@ -928,7 +934,7 @@ async function boot() {
       return
     }
     if (k === 'KeyY' && !s.reload && !swapTime && !skillsNow.lock && !skillsNow.armed && !s.burstLeft) {
-      if (queuedTap === 'burst') queuedTap = ''
+      queuedTap = ''
       aim = false
       if (s.slot === 3) {
         if (!s.cooldown && !fireHeld && !heavyHeld) inspectTide()
@@ -1011,7 +1017,8 @@ async function boot() {
     releaseKick(control)
     motion.shotAge = motion.shotGap = Infinity
     motion.shotLean = 0
-    control.adsProgress = motion.ads = 0
+    motion.shotAlternate = false
+    control.adsProgress = motion.ads = motion.optical = 0
     syncCamera()
   }
   function currentError(w = equipped(s)) {
@@ -1025,7 +1032,7 @@ async function boot() {
     // The render and shot paths apply the newest input directly.
   }
   function look(dx, dy, isTouch = false) {
-    const scale = turnScale(settings, motion.ads, isTouch, motion.zoom)
+    const scale = turnScale(settings, motion.optical, isTouch, motion.zoom, motion.sniper)
     if (measuring) measuredAngle += (dx * scale * 180) / Math.PI
     turn(dx * scale, dy * scale)
   }
@@ -1048,14 +1055,14 @@ async function boot() {
       aim = false
       motion.inspect = 0
       sound.stopAction()
-      if (queuedTap === 'burst') queuedTap = ''
+      queuedTap = ''
       motion.reloadDuration = equipped(s).refill
       motion.reload = Number.EPSILON
       sound.play('reload', { slot: s.slot })
       return
     }
     if (beginReload(s, settings.unlimited)) {
-      if (queuedTap === 'burst') queuedTap = ''
+      queuedTap = ''
       motion.reloadDuration = s.reloadDuration
       if (settings.toggleADS) aim = false
       motion.inspect = 0
@@ -1152,6 +1159,11 @@ async function boot() {
       // Holding a single-shot button during cooldown must not schedule
       // a surprise shot when the cooldown expires.
       if (!w.auto || (w.burst && aim)) fireHeld = false
+      if (alt && w.alternate && s.cooldown > 0 && s.cooldown <= w.alternate.queue &&
+          !swapTime && !s.reload && !skillsNow.lock && (s.ammo || settings.unlimited)) {
+        queuedTap = 'alt'
+        return
+      }
     }
     if (s.slot !== 3 && swapTime > 0 && swapTime <= 0.065 && !skillsNow.lock) {
       if (!s.ammo && !settings.unlimited) return
@@ -1221,10 +1233,14 @@ async function boot() {
       const phi = offset + n * 2.4
       const extra = n && storm ? 0.061 * (0.6 + Math.random() * 0.4) : 0
       const pod = type === 'buckyPod'
-      const radius = pod ? error.movement : error.radius
+      // The projected pod already includes movement. Its separated samples
+      // start there, with their own spread and no second movement penalty.
+      const radius = pod ? error.movement : split
+        ? (settings.error ? w.splitSpread * (1 - motion.crouch * (1 - w.crouchScale)) * Math.PI / 180 : 0)
+        : error.radius
       const distribution = (scatter || burst) && !pod
         ? Math.sqrt((n + Math.random()) / count)
-        : Math.random() ** (s.slot === 1 ? 0.76 : 0.5)
+        : sampleRadius(Math.random(), error.movement)
       const spread = storm ? extra : distribution * radius
       const { dx, dy } = projectError(
         camera,
@@ -1279,12 +1295,12 @@ async function boot() {
     if (!storm) {
       // Record the error that was actually sampled, before adding this impulse.
       hud.sample(error)
-      if (settings.error) impulse(control, s.slot, motion.ads, motion.crouch, Math.random, profile)
-      if (s.slot === 1) {
-        motion.shotGap = motion.shotAge
-        motion.shotAge = 0
-        motion.shotLean = settings.error ? control.side / 1.54 : 0
-      }
+      if (settings.error)
+        impulse(control, s.slot, motion.ads, motion.crouch, Math.random, profile, body.grounded, !!group)
+      motion.shotGap = motion.shotAge
+      motion.shotAge = 0
+      motion.shotAlternate = alt
+      motion.shotLean = settings.error ? horizontalKick(control) / 1.54 : 0
       syncCamera()
     }
     if (storm) {
@@ -1426,7 +1442,7 @@ async function boot() {
     })
   }
 
-  function move(dt) {
+  function move(dt, delay) {
     const key = (k) => Number(pressed.has(k))
     const right = key('KeyD') - key('KeyA') + stickX
     const forward = key('KeyW') - key('KeyS') + stickY
@@ -1439,10 +1455,7 @@ async function boot() {
       (key('ArrowDown') - key('ArrowUp')) * keySpeed * dt,
     )
     const w = equipped(s)
-    const cycling = w.id === 'operator' && s.cooldown > 0.28 && motion.shotAge < 1 / w.rate
-    const scoped = aim && !cycling && !s.reload && !swapTime && w.zoom > 1 && !skillsNow.armed && !skillsNow.lock
-    control.adsProgress = transition(control.adsProgress, scoped, dt, motion.sniper ? 0.25 : 0.16)
-    motion.ads = smooth(control.adsProgress)
+    const scoped = advanceSight(control, motion, w, aim && !skillsNow.armed, Math.max(delay, s.reload ? dt : 0), dt)
     motion.wind = math.damp(motion.wind, boost ? 1 : 0, boost ? 30 : 22, dt)
     motion.sprint = math.damp(motion.sprint, boost && !aim ? 1 : 0, 11, dt)
 
@@ -1491,7 +1504,7 @@ async function boot() {
           ? '空中'
           : control.landing
             ? '落地'
-            : result.speed > runningSpeed * deadzone
+            : result.speed > runningSpeed * movementThreshold(w)
               ? '移动'
               : '稳定'
     const lateral = (body.vx * Math.cos(yaw) - body.vz * Math.sin(yaw)) / runningSpeed
@@ -1540,6 +1553,7 @@ async function boot() {
     if (!s.ammo && !s.reload && !s.cooldown && s.slot !== 3) reload()
   }
   function simulate(dt) {
+    const delay = sightDelay(equipped(s), s, motion, swapTime, skillsNow.lock)
     timers(dt)
     clock += dt
     motion.shotAge += dt
@@ -1548,7 +1562,7 @@ async function boot() {
     projectEquip(motion, swapTime, equipCue)
     const wasDashing = skillsNow.dash > 0
     const finishing = motion.volleyCount && !skillsNow.armed
-    move(dt)
+    move(dt, delay)
     syncCamera()
     advanceSkills(
       skillsNow,
@@ -1587,8 +1601,9 @@ async function boot() {
     const event = tideTimings[tide.clip]?.cues[tide.index]
     const next = event ? event[0] - tide.time : Infinity
     const buffered = motion.queuedSkill?.delay ?? Infinity
-    const burstDelay = aim && equipped(s).burst && !s.burstLeft && !skillsNow.armed
-      ? (1 - control.adsProgress) * 0.16 : 0
+    const w = equipped(s)
+    const burstDelay = aim && w.burst && !s.burstLeft && !skillsNow.armed
+      ? Math.max(s.reload, swapTime, skillsNow.lock) + (1 - control.adsProgress) * aimTime(w) : 0
     const remaining =
       fireHeld || heavyHeld || queuedTap || tide.queue || s.burstLeft
         ? Math.max(s.cooldown, s.reload, skillsNow.lock, burstDelay)
@@ -1675,6 +1690,9 @@ async function boot() {
     marker.update(clock)
     motion.swayX = math.damp(motion.swayX, 0, 10, sim)
     motion.swayY = math.damp(motion.swayY, 0, 10, sim)
+    const firearm = !skillsNow.armed && s.slot !== 3
+    const error = firearm ? currentError() : null
+    hud.sights(firearm ? equipped(s) : null, motion, error, camera)
     if (phase === 'playing') {
       const spawn = field.takeSpawnCue()
       if (spawn) sound.play('spawn', spawn)
@@ -1690,22 +1708,10 @@ async function boot() {
               : !hud.imported.map && board.near(camera)
                 ? 'F　清空环靶记录'
                 : '',
-        skillsNow.armed || s.slot === 3 ? 0 : projectError(camera, 0, currentError().radius).dy,
         motion,
         report || s,
       )
     }
-    const scoped = math.smoothstep(motion.ads, 0.56, 0.95)
-    const lens = $('scope')
-    lens.hidden = !motion.sniper || !scoped
-    if (!lens.hidden) {
-      lens.style.opacity = scoped
-      lens.classList.toggle('unsteady', currentError().radius > 0.00001)
-      const label = motion.zoom + '×'
-      if ($('scopeZoom').textContent !== label) $('scopeZoom').textContent = label
-    }
-    $('brackets').style.opacity = motion.sniper ? 0 : scoped
-    $('crosshair').style.opacity = 1 - scoped
     view.refresh(report || s, settings, phase)
     if (!hud.imported.map) board.update(sim, clock)
     view.render(sim, clock, motion)

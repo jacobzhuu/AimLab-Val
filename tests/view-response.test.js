@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { createViewmodel } from '../src/viewmodel/viewmodel.js'
+import { byId, weapons } from '../src/gameplay/arsenal.js'
 
 function createRig() {
   const previous = globalThis.document
@@ -158,6 +159,74 @@ test('draw, ready, inspection and zoom use the same meshes and finishes in both 
           assert.equal(mesh.geometry, geometry)
           assert.equal(mesh.material, material)
         }
+      }
+    }
+  }
+})
+
+// Compare deltas so different idle positions or mesh dimensions alone cannot
+// give two models distinct signatures. Freeze breathing and foot travel.
+test('each timed hand pose has a distinct response, independent of frame rate and skin', () => {
+  const prop = createRig()
+  function sample(w, ads, shotAge, fps = 60, legacySkin = false, shotAlternate = false) {
+    prop.update(1 / fps, 0, {
+      slot: w.slot, weaponId: w.id, shotAge, shotAlternate, ads, legacySkin,
+      shotGap: 1 / (w.burstRate || w.rate), shotLean: 0.4,
+    })
+    return [...prop.group.position.toArray(), ...prop.group.rotation.toArray().slice(0, 3)]
+  }
+  for (const ads of [0, 1]) {
+    const signatures = new Set()
+    const options = weapons.filter((w) => !ads || w.zoom > 1)
+    for (const w of options) {
+      const rest = sample(w, ads, Infinity)
+      const signature = []
+      for (const t of [0.013, 0.062, 0.152, 0.27]) {
+        const actual = sample(w, ads, t, 30)
+        assert.deepEqual(actual, sample(w, ads, t, 240), w.id)
+        if (ads) {
+          assert.equal(actual[0], 0)
+          assert.equal(actual[4], 0)
+          assert.equal(actual[5], 0)
+        }
+        const delta = actual.map((x, i) => x - rest[i])
+        signature.push(...delta.map((x) => Math.round(x * 10000)))
+        if (w.id === 'vandal' || w.id === 'classic') {
+          const base = sample(w, ads, Infinity, 60, true)
+          const skin = sample(w, ads, t, 60, true)
+          for (const [i, x] of delta.entries()) assert.ok(Math.abs(skin[i] - base[i] - x) < 1e-9, w.id)
+        }
+      }
+      assert.ok(signature.some(Boolean), w.id)
+      signatures.add(signature.join('/'))
+      assert.deepEqual(sample(w, ads, 1), rest, w.id)
+    }
+    assert.equal(signatures.size, options.length)
+  }
+  const classic = byId.classic
+  const rest = sample(classic, 0, Infinity)
+  assert.deepEqual(sample(classic, 0, 0.24), rest)
+  assert.notDeepEqual(sample(classic, 0, 0.24, 60, false, true), rest)
+  assert.deepEqual(sample(classic, 0, 0.5, 60, false, true), rest)
+})
+
+test('repeated timed zoom poses and flashes leave the centre clear in landscape and portrait', () => {
+  const prop = createRig()
+  for (const aspect of [16 / 9, 9 / 16]) {
+    const scale = Math.min(1.7, Math.max(1, 1.52 / aspect))
+    const fov = (360 / Math.PI) * Math.atan(Math.tan(Math.PI / 6) * scale)
+    const camera = new PerspectiveCamera(fov, aspect, 0.005, 10)
+    for (const w of weapons.filter((w) => w.zoom > 1)) {
+      prop.fire()
+      for (const shotAge of [0.01, 0.061, 0.115, 0.23]) {
+        const frame = {
+          slot: 1, weaponId: w.id, shotAge, shotGap: 1 / (w.burstRate || w.adsRate),
+          shotLean: -1, ads: 1, moving: 1, swayX: 1, swayY: -1,
+        }
+        prop.update(1 / 60, 0, frame, scale)
+        prop.group.updateMatrixWorld(true)
+        const clearance = nearestEdge(prop.group, camera)
+        assert.ok(clearance > 0.05, w.id + ' clearance ' + clearance)
       }
     }
   }

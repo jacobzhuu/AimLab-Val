@@ -34,12 +34,12 @@ const near = (actual, expected) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, `Expected ${expected}, got ${actual}`)
 const radians = Math.PI / 180
 
-test('16:9 projects to 103 horizontal degrees and zoom factors compose in projection space', () => {
+test('16:9 projects to 103 horizontal degrees and ADS divides the angle before projection', () => {
   const aspect = 16 / 9
   const halfHeight = (ads, focus) => Math.tan((verticalFov(aspect, ads, focus) * radians) / 2)
   near((2 * Math.atan(halfHeight(0, 0) * aspect)) / radians, 103)
-  near(halfHeight(0, 0) / halfHeight(1, 0), 1.25)
-  near(halfHeight(0, 0) / halfHeight(1, 1), 1.25 * 1.09)
+  near(2 * Math.atan(halfHeight(1, 0) * aspect) / radians, 82.4)
+  near(halfHeight(1, 0) / halfHeight(1, 1), 1.09)
   near(verticalFov(21 / 9), verticalFov(aspect))
   assert.ok(verticalFov(9 / 16) > verticalFov(aspect))
   near(verticalFov(9 / 16), verticalFov(0.1))

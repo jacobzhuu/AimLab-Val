@@ -312,8 +312,8 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
   const cradle = new T.Quaternion(),
     handOrientation = new T.Quaternion(),
     rotation = new T.Euler()
-  function update(time, m, examine, roll, reach, seat, phase, graphite) {
-    const { slot = 1, ads = 0, swap = 0, recoil = 0, moving = 0, swayX = 0 } = m
+  function update(time, m, examine, roll, reach, seat, phase, graphite, recoil = m.recoil ?? 0) {
+    const { slot = 1, ads = 0, swap = 0, moving = 0, swayX = 0 } = m
     const blades = skyHands(m)
     const ability = m.castKind ? 0 : m.ability || 0
     const dual = slot === 3 && !blades
@@ -357,7 +357,7 @@ export function createFieldKit(parent, buildPart, sweep, paint, grove) {
     hand.rotation.set(-0.06 * examine, 0.08 * turn, 0.08 * turn)
     const extension = applyEquip(hand, m, true, supportPose)
     const opening = poseJewel(hand, m)
-    graphite?.animate(m, hand)
+    graphite?.animate(m, hand, recoil)
     // The timber rolls in the open support palm. Counter-rotate both the
     // wrist and the offset around the same contact axis. Keeping the
     // wrist fixed to the prop puts the sleeve through it mid-turn.

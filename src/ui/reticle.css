@@ -1,0 +1,138 @@
+#brackets, #scatterRing, #adsCross, #scope {
+  pointer-events: none;
+}
+#brackets, #scatterRing {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+#brackets, #adsCross {
+  opacity: 0;
+}
+#brackets {
+  width: min(23vh, 42vw);
+  color: #ffe59a;
+}
+#brackets[data-optic='grove'] {
+  color: #ff637a;
+}
+.sight-frame, .round-optic svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.sight-frame {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px #3b1e0acc) drop-shadow(0 0 2px currentColor);
+}
+.round-optic {
+  position: relative;
+  width: min(42vh, 74vw);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  color: #2c2420;
+  box-shadow: inset 0 0 0 .25vh #090e15, inset 0 0 2.3vh #0e1825ad,
+    0 0 0 .6vh #3a4046, 0 0 0 .83vh #161a1f, 0 0 0 1.4vh #30353d,
+    0 0 0 1.6vh #121820, 0 .3vh 1.1vh 1.3vh #04091080;
+}
+.round-optic::before {
+  content: '';
+  position: absolute;
+  inset: -1.15vh;
+  border-radius: 50%;
+  border: .28vh solid #5e646a;
+  border-bottom-color: #232933;
+}
+#adsCross.dot-only i {
+  display: none;
+}
+#adsCross.dot-only::after, #scatterRing::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 1;
+  width: max(3px, var(--thick));
+  height: max(3px, var(--thick));
+  border-radius: 50%;
+  background: var(--cross);
+  box-shadow: 0 0 0 1px #0e1b2780;
+}
+#scatterRing {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid var(--cross);
+  box-shadow: 0 0 0 1px #0e1b2744, inset 0 0 0 1px #0e1b2744;
+}
+#scope {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#scope[data-optic='marshal'] {
+  --rim: #52473e;
+  --outer: .9vh;
+  --opening: 97vh;
+}
+#scope[data-optic='outlaw'] {
+  --rim: #3f4449;
+  --outer: 1.5vh;
+  --opening: 96vh;
+}
+#scope[data-optic='operator'] {
+  --rim: #36383d;
+  --outer: 1.9vh;
+  --opening: 94vh;
+}
+.scope-lens {
+  position: relative;
+  width: min(93vw, var(--opening, 94vh));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 .3vh #13151a, 0 0 0 .56vh #57595e,
+    0 0 0 var(--outer, 1vh) var(--rim, #333), 0 0 0 100vmax #090a0d,
+    inset 0 0 4vmin .7vmin #04080eac;
+  background:
+    linear-gradient(90deg, #141416 0 18%, transparent 18% 82%, #141416 82%) center/100% 3px no-repeat,
+    linear-gradient(#141416,#141416) center/100% 1px no-repeat,
+    linear-gradient(#141416,#141416) center/1px 100% no-repeat;
+}
+.scope-lens i, .scope-lens b {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.scope-lens i {
+  width: clamp(4px, .42vh, 6px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ff3943;
+  box-shadow: 0 0 0 1px #151718, 0 0 3px #ff3d42;
+}
+#scope.unsteady i, #scope.no-dot i {
+  opacity: 0;
+}
+.scope-lens b {
+  height: 42%;
+  transform: translateX(-50%);
+  width: 3.6%;
+  background:
+    repeating-linear-gradient(transparent 0 calc(20% - 1px), #101113 calc(20% - 1px) 20%) center/100% 100% no-repeat,
+    repeating-linear-gradient(transparent 0 calc(10% - 1px), #101113 calc(10% - 1px) 10%) center/50% 100% no-repeat;
+}
+#scopeZoom {
+  position: absolute;
+  left: 100%;
+  bottom: 7%;
+  font: 600 2.2vh var(--num);
+  color: #edededb8;
+  transform: translateX(-100%);
+}

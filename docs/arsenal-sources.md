@@ -24,6 +24,26 @@
 | 莽侠 | [条目](https://wiki.playvalorant.com/en-us/Outlaw)列出补充一发和两发的时长，表中换弹时间取完整换弹值。[13.01](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-13-01/) 更新了第二发的散布和恢复时间。 |
 | 战神、奥丁 | [9.05](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-9-05/) 和 [9.10](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-9-10/) 给出蹲姿与移动精度调整。[战神](https://wiki.playvalorant.com/en-us/Ares)的连续散布会收窄，[奥丁](https://wiki.playvalorant.com/en-us/Odin)的常规射速会逐步增加。 |
 
+## 后坐力和精度校准
+
+按 PC 版更新记录核对。表里的发数按实际射击间隔计算，首发计作第 1 发。可在[校准测试](../tests/aimResponse.test.js)中复查连续输入下的结果。
+
+| 项目 | 公开依据与本地取值 |
+| --- | --- |
+| 横向换向 | [11.08](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-11-08/) 给出的前期换向保护为狂徒 6 发、幻影 8 发、骇灵 5 发。狂徒、幻影、獠犬的换向概率为 10%，换向过程持续 0.6 秒。骇灵的换向过程为 0.28 秒。保护期内仍有横向偏移。 |
+| 连发散布 | [6.11](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-6-11/) 中狂怒在第 5 发达到最大散布和最大上扬。[11.08](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-11-08/) 中蜂刺在第 6 发达到 1.5°。骇灵采用同版的 1.3°，[社区条目](https://wiki.playvalorant.com/en-us/Spectre)所列 1.4° 与之有出入。悍狼第 2、3 发采用 [13.09](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-1309/) 的 0.2°、0.5°。 |
+| 移动和姿态 | [1.09](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-1-09/) 给出冥驹 15% 的移动误差阈值和落地后 0.225 秒的 7° 额外误差。常规阈值按 [3.0](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-3-0/) 取 27.5%。跑动上扬倍率参照 [6.11](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-6-11/)。战神的持续收窄和蹲姿修正见 [4.01](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-4-01/) 和 [9.05](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-9-05/)。 |
+| 标配右键 | [2.0](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-2-0/) 的输入缓冲为 0.225 秒，散布峰值为 6°。结合[标配条目](https://wiki.playvalorant.com/en-us/Classic)，本地拟合的最快连续第三次齐射约为 5.78°。 |
+| 莽侠 | [8.0](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-8-0/) 说明首发后保留开镜。[13.01](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-13-01/) 的首发后散布峰值为 2.25°，后坐力为 4，恢复段为 0.15 秒。结合[莽侠条目](https://wiki.playvalorant.com/en-us/Outlaw)拟合恢复起点，最快第二发约为 2.14°。 |
+
+[后坐力曲线](../src/gameplay/recoil.js)和[动作响应](../src/viewmodel/shotMotion.js)由本项目编写。未公开的逐发上扬、横摆幅度、镜头瞬时震动、手部回弹和点射效率换算均为近似值。测试能检查公开采样点和不同帧率下的行为，无法证明完整随机分布与客户端一致。
+
+## 开镜画面与准星
+
+- [3.03](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-3-03/) 将普通开镜准星、霰弹主准星选项和狙击镜中心点分开设置。镜框由本项目绘制，悍狼的圆镜和外围可见范围参考[实机画面](https://news.17173.com/content/09282026/175422217.shtml)。各镜框共用画面中心，完整开镜后视角已包含的后坐力不再重复计入落点。
+- 在 16∶9 下，以 103° 除以标称倍率计算水平视场角，参见[视场角与灵敏度换算](https://tsuiha.com/valorant_sensi_fov/)。狂徒 1.25× 对应 82.4°，画面中心附近的物体显示为原来的约 1.436 倍。
+- 用项目素材 `../media/参考素材/Riot-References/Gaia-Vandal.mp4` 的 7.000 秒画面作基准，跟踪 18 处固定背景。7.200 至 7.267 秒的 5 帧相对缩放约为 1.000、1.102、1.212、1.338、1.436。普通开镜采用约 67 毫秒的末段变焦。其他装备的抬手时长和过渡曲线仍为本地估计。
+
 ## 数值约定
 
 - 距离分段的下界包含在该段内，每行按起始距离、头部、身体、腿部排列。多弹丸的面板伤害按单颗计。

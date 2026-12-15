@@ -1,4 +1,5 @@
 import { byId } from './arsenal.js'
+import { responses, sampleCurve, spreadProgress } from './recoil.js'
 
 // All aim error is in angular units. Projection into the current camera is
 // the last step, so neither pixel density nor a resize can alter the result.
@@ -14,114 +15,117 @@ export function transition(t, target, dt, duration) {
 }
 
 export function handling() {
-  return {
-    time: Infinity,
-    duration: 0,
-    hold: 0,
-    heat: 0,
-    primary: false,
-    stack: 0,
-    sinceTurn: 0,
-    direction: 0,
-    rise: 0,
-    side: 0,
-    impulse: 0,
-    velocity: 0,
-    landing: 0,
-    adsProgress: 0,
-    crouchProgress: 0,
-  }
+  const h = { velocity: 0, landing: 0, adsProgress: 0, crouchProgress: 0 }
+  releaseKick(h)
+  return h
 }
+
 export function releaseKick(h) {
   h.time = Infinity
-  h.primary = false
-  h.stack = h.sinceTurn = h.direction = 0
-  h.hold = h.duration = h.heat = h.rise = h.side = h.impulse = 0
+  h.weaponId = ''
+  h.stack = h.precisionStack = h.sequence = 0
+  h.turnFrom = h.turnAge = h.turnDuration = h.direction = 0
+  h.hold = h.duration = h.heat = h.rise = h.side = h.impulse = h.decay = 0
+  h.tap = 4
 }
 
-// Keep the immediate camera jolt separate from the slower bias carried
-// into later samples. Nothing writes back to the user's pitch or yaw.
 export function recovery(h) {
   if (h.time >= h.duration) return 0
-  const hold = h.hold || (h.primary ? 0.114 : 0.095)
-  return 1 - smooth(clamp((h.time - hold) / (h.duration - hold), 0, 1))
+  return 1 - smooth(clamp((h.time - h.hold) / (h.duration - h.hold), 0, 1))
 }
 
-// An original, bounded angular response. The first few shots are almost
-// vertical. A sustained burst follows a direction instead of redrawing a
-// random horizontal offset on every frame.
-const lift = [0, 0.105, 0.44, 1.03, 1.82, 2.75, 3.53, 4.04, 4.34, 4.45]
-function primaryImpulse(h, ads, crouch, random, response) {
-  const carried = h.primary ? recovery(h) : 0
-  const scale = (1 - 0.2 * ads) * (1 - 0.12 * crouch) * response
-  const previous = h.stack * carried
-  h.stack = Math.min(lift.length - 1, previous + 1)
-  const i = Math.min(lift.length - 2, Math.floor(h.stack))
-  h.rise = (lift[i] + (lift[i + 1] - lift[i]) * (h.stack - i)) * scale
-  if (!carried) {
+// Tap efficiency affects accumulated inaccuracy independently of camera motion.
+// The exact transfer function is not public. Preserve the end-of-recovery time.
+function spreadRetention(h) {
+  return recovery(h) ** (1 + (h.tap - 4) * 0.1)
+}
+
+export const movementThreshold = (weapon) => weapon?.deadzone ?? deadzone
+
+function directionAt(h) {
+  if (!h.turnDuration) return h.direction
+  const phase = smooth(Math.min(1, (h.turnAge + h.time) / h.turnDuration))
+  return h.turnFrom + (h.direction - h.turnFrom) * phase
+}
+
+function lateral(h, profile, scale, random, carry) {
+  if (!profile.width) return 0
+  if (!carry) {
     h.direction = random() < 0.5 ? -1 : 1
-    h.sinceTurn = 0
+    h.turnAge = h.turnDuration = 0
   } else {
-    h.sinceTurn += h.time
-  }
-  if (h.stack > 6 && (h.sinceTurn >= 0.6 || random() < 0.1)) {
-    h.direction *= -1
-    h.sinceTurn = 0
+    const before = directionAt(h)
+    h.turnAge += h.time
+    // A switch is a chance per eligible shot. The switch clock controls
+    // travel to the opposite side and never forces a periodic reversal.
+    if (h.sequence > profile.protect && h.turnAge >= h.turnDuration && random() < profile.chance) {
+      h.turnFrom = before
+      h.direction *= -1
+      h.turnAge = 0
+      h.turnDuration = profile.turn
+    }
   }
   const drift = smooth(clamp((h.stack - 2) / 5, 0, 1))
-  const target = h.direction * drift * (1.36 + random() * 0.18) * scale
-  h.side = h.side * carried * 0.52 + target * 0.48
-  h.impulse = (0.62 + 0.08 * drift) * scale
-  h.heat = Math.min(1, h.stack / 7)
-  h.duration = 0.375
-  h.primary = true
-  h.time = 0
-}
-// Animation and recoil envelopes are fitted locally. Accuracy endpoints,
-// movement penalties and clock rates come from the same rows as the shop.
-const response = {
-  shorty: 2.4, frenzy: 1.55, ghost: 0.87, bandit: 1.48, sheriff: 2.5,
-  stinger: 1.12, spectre: 0.8, bucky: 2.2, judge: 1.45, bulldog: 0.94,
-  guardian: 1.42, phantom: 0.88, warden: 1.32, marshal: 1.7, operator: 2.6,
-  ares: 0.96, odin: 1.08,
+  return drift * profile.width * (0.88 + random() * 0.12) * scale
 }
 
-export function impulse(h, slot, ads, crouch, random = Math.random, weapon) {
-  const strength = response[weapon?.id] ?? 1
-  if (slot === 1) {
-    primaryImpulse(h, ads, crouch, random, strength)
-    h.duration = weapon?.recovery ?? (weapon?.category === 'sniper' ? 0.55 : 0.375)
-    if (weapon?.id === 'outlaw') {
-      h.rise = 4
-      h.heat = 1
-      h.hold = weapon.recovery
-      h.duration = h.hold + 0.35
-    }
-    return
+export function impulse(h, slot, ads, crouch, random = Math.random, weapon, grounded = true, grouped = false) {
+  const w = weapon ?? (slot === 2 ? byId.classic : byId.vandal)
+  const p = responses[w.id]
+  if (!p) return
+  const carry = h.weaponId === w.id ? recovery(h) : 0
+  const burst = !!w.burst && (grouped || ads >= 1)
+  const heavy = w.category === 'heavy'
+  const ratio = h.velocity / (w.speed ?? byId.classic.speed)
+  const running = ratio > 0.52
+  const pitch = !grounded && w.id === 'spectre' ? 1.5 : running ? w.runPitch ?? 1 : 1
+  const yaw = w.id === 'spectre' && (running || !grounded) ? 1.5 : 1
+  const sight = w.id === 'outlaw' ? 1 : 1 - 0.2 * ads
+  const vertical = sight * pitch * (1 - (heavy ? 0.4 : 0.12) * crouch)
+  const crouchYaw = w.id === 'vandal' && ratio <= deadzone ? 0.15 : 0.12
+  const horizontal = sight * yaw * (1 - (heavy ? 0.4 : crouchYaw) * crouch)
+  // Physical timing and the discrete sequence number serve different roles.
+  // In particular, partial recovery must not silently shorten the protected run.
+  const remaining = carry ? spreadRetention(h) : 0
+  h.sequence = carry ? h.sequence + 1 : 1
+  h.stack = Math.min(p.rise.length - 1, h.stack * carry + 1)
+  h.precisionStack = Math.min(14, h.precisionStack * remaining + 1)
+  h.heat = spreadProgress(w, h.precisionStack, burst)
+  h.rise = sampleCurve(p.rise, h.stack) * vertical
+  if (burst && w.id === 'stinger') h.rise *= h.sequence <= w.burst ? 0.68 : 1.08
+  const damping = heavy && h.sequence > 8 ? 0.74 : 1
+  h.side = lateral(h, p, horizontal * damping, random, carry)
+  h.impulse = p.pulse * vertical
+  h.decay = p.decay
+  h.weaponId = w.id
+  h.tap = w.tap ?? 4
+  h.duration = p.returnTime ?? w.recovery
+  if (burst) h.duration = w.recovery
+  const gap = burst ? 1 / w.burstRate : 1 / (w.rate + ((w.adsRate ?? w.rate) - w.rate) * ads)
+  // Keep continuous fire on its sampled curve. The slow single-shot profiles
+  // can recover fully between shots; burst intervals include the group gap.
+  h.hold = gap >= h.duration ? 0.115 : Math.max(0.114, gap)
+  if (burst && h.sequence % w.burst === 0) h.hold = w.burst / w.adsRate - (w.burst - 1) / w.burstRate
+  if (w.id === 'outlaw') {
+    // Fit the public 2.25° peak and the community's ~2.14° earliest
+    // second shot with a 150 ms return segment.
+    h.hold = 1 / w.rate - 0.02
+    h.duration = h.hold + w.recovery
   }
-  if (h.primary) releaseKick(h)
-  const amount = recovery(h)
-  const prev = h.heat * amount
-  const scale = strength * 0.6 * (1 - 0.23 * ads) * (1 - 0.15 * crouch)
-  h.heat = Math.min(1, prev + 0.21)
-  h.duration = weapon?.recovery ?? (0.28 + 0.12 * h.heat)
-  if (weapon?.id === 'classicBurst') {
-    h.heat = Math.min(1, 0.275 + prev * 3)
-    h.duration = 0.92
-  }
-  h.rise = Math.min(4.4 * scale, h.rise * amount + (0.31 + 0.65 * prev) * scale)
-  h.side = clamp(h.side * amount * 0.86 + (random() * 2 - 1) * prev ** 2 * scale * 1.1, -1.55, 1.55)
-  h.impulse = (0.27 + prev * 0.14) * scale
   h.time = 0
 }
+
+export function horizontalKick(h) {
+  return h.side ? directionAt(h) * h.side : 0
+}
+
 export function offsets(h, ads, enabled) {
   if (!enabled || h.time >= h.duration) return { pitch: 0, yaw: 0, dx: 0, dy: 0 }
   const recover = recovery(h)
   const up = h.rise * recover * rad
-  const side = h.side * recover * rad
+  const side = horizontalKick(h) * recover * rad
   const cameraShare = 0.46 + 0.54 * ads
-  const falloff = h.primary ? 1 - smooth(clamp(h.time / 0.093, 0, 1)) : Math.exp(-24 * h.time)
-  const pulse = h.impulse * falloff * rad
+  const pulse = h.impulse * (1 - smooth(clamp(h.time / h.decay, 0, 1))) * rad
   return {
     pitch: up * cameraShare + pulse,
     yaw: -side * cameraShare,
@@ -130,16 +134,16 @@ export function offsets(h, ads, enabled) {
   }
 }
 
-function movementPenalty(ratio, [low, walk, run]) {
-  if (ratio <= deadzone) return 0
-  if (ratio <= 0.34) return (low * (ratio - deadzone)) / (0.34 - deadzone)
+function movementPenalty(ratio, [low, walk, run], threshold) {
+  if (ratio <= threshold) return 0
+  if (ratio <= 0.34) return (low * (ratio - threshold)) / (0.34 - threshold)
   if (ratio <= 0.52) return low + ((walk - low) * (ratio - 0.34)) / 0.18
   return walk + ((run - walk) * (ratio - 0.52)) / 0.48
 }
+
 export function dispersion(h, motion, grounded, runningSpeed, enabled, weapon) {
   if (!enabled) return { movement: 0, repeat: 0, radius: 0 }
   const ratio = Math.min(1, h.velocity / runningSpeed)
-  const heat = h.heat * recovery(h)
   const { ads, crouch } = motion
   if (!weapon) weapon = byId[motion.weaponId] ?? (motion.slot === 2 ? byId.classic : byId.vandal)
   if (!weapon.moveSpread) return { movement: 0, repeat: 0, radius: 0 }
@@ -147,20 +151,26 @@ export function dispersion(h, motion, grounded, runningSpeed, enabled, weapon) {
   const stance = 1 - crouch * (1 - mix(weapon.crouchScale, weapon.adsCrouchScale))
   const first = mix(weapon.spread, weapon.adsSpread)
   const sustained = mix(weapon.maxSpread, weapon.adsMaxSpread)
-  let deviation = (sustained - first) * heat ** (weapon.slot === 2 ? 1.45 : 1.65)
-  if (weapon.id === 'warden' && h.stack > 0) {
-    const follow = h.stack <= 1 ? 0.2 : h.stack <= 2 ? 0.5
-      : 0.5 + (weapon.maxSpread - 0.5) * Math.min(1, (h.stack - 2) / 5)
-    deviation = (follow - weapon.spread) * recovery(h)
+  let deviation = (sustained - first) * h.heat * spreadRetention(h)
+  // The Classic right-click nominal peak is 6°. The fastest legal third
+  // volley samples about 5.78° after the curve begins returning at 0.1 s.
+  if (weapon.peakSpread && h.weaponId === weapon.id && h.heat >= 1 && h.time < h.hold) {
+    const t = clamp((h.time - 0.1) / (h.hold - 0.1), 0, 1)
+    deviation += (weapon.peakSpread - sustained) * (1 - smooth(t))
   }
   const movement = grounded
-    ? Math.max(h.landing > 0 ? 2.5 : 0, movementPenalty(ratio, weapon.moveSpread))
+    ? (h.landing > 1e-9 ? 7 : 0) + movementPenalty(ratio, weapon.moveSpread, movementThreshold(weapon))
     : weapon.moveSpread[3]
   return {
     movement: movement * rad,
     repeat: Math.max(0, deviation) * stance * rad,
     radius: (movement + (first + deviation) * stance) * rad,
   }
+}
+
+// Uniform area when moving. A stationary sample is weighted toward the centre.
+export function sampleRadius(value, movement) {
+  return movement > 0 ? Math.sqrt(value) : value ** 0.76
 }
 
 export function projectError(camera, angleX, angleY) {
